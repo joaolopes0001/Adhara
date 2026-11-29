@@ -511,7 +511,7 @@ export const ptBR: Pack = {
     '{what}: ficou fora do inventário ou do teto de observações de uma das leituras. | {what}: ficaram fora do inventário ou do teto de observações de uma das leituras.',
   '{what}: was left out of the inventory of one of the scans. | {what}: were left out of the inventory of one of the scans.':
     '{what}: ficou fora do inventário de uma das leituras. | {what}: ficaram fora do inventário de uma das leituras.',
-  '{others} not compared: its file was analysed in only one of the scans. | {others} not compared: their files were analysed in only one of the scans.':
+  '{others} not compared: its file was analyzed in only one of the scans. | {others} not compared: their files were analyzed in only one of the scans.':
     '{others} não comparada: o arquivo dela foi analisado em só uma das leituras. | {others} não comparadas: os arquivos delas foram analisados em só uma das leituras.',
   'Relations and observations of {projects} not compared: the open projects, or their order, changed since the baseline.':
     'Relações e observações de {projects} não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a referência.',

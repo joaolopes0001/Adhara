@@ -141,8 +141,8 @@ export function describeUnanalysed(delta: Delta) {
   );
   return plural(
     total,
-    '{others} not compared: its file was analysed in only one of the scans.',
-    '{others} not compared: their files were analysed in only one of the scans.',
+    '{others} not compared: its file was analyzed in only one of the scans.',
+    '{others} not compared: their files were analyzed in only one of the scans.',
     { others },
   );
 }
