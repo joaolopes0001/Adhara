@@ -1,35 +1,35 @@
-# Segurança
+# Security
 
-## Como relatar uma vulnerabilidade
+## How to report a vulnerability
 
-Use o relato privado do GitHub: na aba **Security** deste repositório, **Report a vulnerability**. Não abra uma issue pública para uma vulnerabilidade. Descreva o que foi possível fazer, os passos para reproduzir, a versão do aplicativo (`git describe --tags --always` no clone de onde instalou, ou o commit) e a saída de `aae --version` e o sistema; use diretórios sintéticos e não envie conteúdo de documentos privados.
+Use GitHub's private reporting: in the **Security** tab of this repository, **Report a vulnerability**. Do not open a public issue for a vulnerability. Describe what you were able to do, the steps to reproduce, the app version (`git describe --tags --always` in the clone you installed from, or the commit), the output of `aae --version` and your system; use synthetic directories and do not send the contents of private documents.
 
-Não há prazo de resposta prometido nem programa de recompensa.
+There is no promised response time and no bounty program.
 
-## O que o aplicativo é, do ponto de vista de segurança
+## What the app is, from a security point of view
 
-Um servidor local, que escuta só em `127.0.0.1` e exige um token de sessão em todas as rotas de API, menos a que entrega o token. Ele lê arquivos do usuário que o executa e grava em dois casos: cria diretórios novos, depois da revisão na interface, e, com a edição ligada num projeto, altera documentos Markdown existentes. O comportamento completo está em [SPECS, seção 7](SPECS.md#7-componentes-api-e-persistência), no parágrafo “O que a guarda fecha, e o que não”; os caminhos protegidos, na [seção 8](SPECS.md#8-cli-instalação-e-invariantes).
+A local server that listens only on `127.0.0.1` and requires a session token on every API route except the one that delivers the token. It reads files of the user who runs it and writes in two cases: it creates new directories, after review in the interface, and, with editing turned on in a project, it changes existing Markdown documents. The full behavior is in [SPECS, section 7](SPECS.md#7-components-api-and-persistence), in the paragraph “What the guard blocks, and what it does not”; the protected paths are in [section 8](SPECS.md#8-cli-installation-and-invariants).
 
-- **Coberto:** o servidor local só atende processos do mesmo usuário do sistema que o executa, conferidos pela tabela de sockets do kernel a cada conexão, e recusa pedidos de outros sites pelo navegador (Host, origem e token de sessão); outros usuários da máquina e páginas web não obtêm o token nem leem ou gravam arquivos por ele, e o que outro usuário manda não vai para o log. O lançador só abre a janela num servidor do próprio usuário.
-- **Não coberto:** qualquer programa do mesmo usuário, inclusive um agente ou processo numa caixa de areia que alcance a interface de loopback, recebe o token e pode ler texto de arquivos que o usuário lê, criar diretórios novos e editar Markdown fora dos caminhos protegidos; programas do mesmo usuário são tratados como confiáveis. Também ficam de fora root e qualquer intermediário do usuário que outros alcancem, como o servidor de desenvolvimento do Vite, que repassa `/api` como processo do dono, ou um encaminhamento de porta. Outro usuário da máquina ainda pode atrasar o aplicativo abrindo muitas conexões, que são recusadas.
+- **Covered:** the local server serves only processes of the same system user that runs it, checked against the kernel's socket table on every connection, and refuses requests from other sites through the browser (Host, origin and session token); other users of the machine and web pages do not get the token or read or write files through it, and what another user sends does not go to the log. The launcher opens the window only on a server run by the same user.
+- **Not covered:** any program of the same user, including an agent or a sandboxed process that can reach the loopback interface, receives the token and can read text of files the user reads, create new directories and edit Markdown outside the protected paths; programs of the same user are treated as trusted. Root and any intermediary of the user that others can reach are also left out, such as the Vite development server, which forwards `/api` as the owner's process, or a port forward. Another user of the machine can still slow the app down by opening many connections, which are refused.
 
-## Escopo de um relato
+## Scope of a report
 
-Está no escopo, por exemplo:
+In scope, for example:
 
-- outro usuário do sistema ou uma página web obter o token, ler arquivos ou gravar pela API, ou fazer um pedido seu ser atendido como se fosse do dono;
-- o lançador abrir a janela num servidor de outro usuário;
-- a inspeção gravar num diretório aberto, ou a criação sobrescrever um diretório existente;
-- a edição gravar sem a permissão do projeto, fora dos documentos editáveis ou dentro de um caminho protegido, fora dos limites declarados na especificação;
-- o log do servidor registrar corpo, query, cabeçalhos ou o conteúdo de um documento, ou qualquer parte do pedido de outro usuário.
+- another system user or a web page obtaining the token, reading files or writing through the API, or having a request of theirs served as if it were the owner's;
+- the launcher opening the window on another user's server;
+- inspection writing into an opened directory, or creation overwriting an existing directory;
+- editing writing without the project's permission, outside the editable documents or inside a protected path, beyond the limits declared in the specification;
+- the server log recording a body, query, headers or the contents of a document, or any part of another user's request.
 
-Não está no escopo:
+Not in scope:
 
-- o que exige um programa do mesmo usuário, root ou um intermediário como o servidor de desenvolvimento do Vite (ver acima);
-- lentidão ou indisponibilidade causada por outro usuário da máquina com muitas conexões;
-- os limites declarados em SPECS: “Limites declarados da edição” (seção 7) e os limites conhecidos dos caminhos protegidos (seção 8);
-- instruções encontradas nos arquivos inspecionados: o aplicativo não as executa.
+- what requires a program of the same user, root or an intermediary such as the Vite development server (see above);
+- slowness or unavailability caused by another user of the machine with many connections;
+- the limits declared in SPECS: “Declared limits of editing” (section 7) and the known limits of the protected paths (section 8);
+- instructions found in the inspected files: the app does not execute them.
 
-## Versões suportadas
+## Supported versions
 
-Só a versão mais recente do ramo principal recebe correções.
+Only the latest version of the main branch receives fixes.

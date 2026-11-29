@@ -11,6 +11,6 @@ playwright-report/
 .env.*
 !.env.example
 *.log
-# Configuração pessoal do Claude Code, fora do versionamento
+# Personal Claude Code configuration, kept out of version control
 CLAUDE.local.md
 .claude/settings.local.json

@@ -1,20 +1,18 @@
-# Agent Architecture Explorer
+# Adhara
 
 [![CI](https://github.com/joaolopes0001/Adhara/actions/workflows/ci.yml/badge.svg)](https://github.com/joaolopes0001/Adhara/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/joaolopes0001/Adhara)](https://github.com/joaolopes0001/Adhara/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Agent Architecture Explorer is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It infers nothing and never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a baseline, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
+Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It infers nothing and never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a baseline, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
 
-This repository is Adhara, the project's new name. The app, its commands and its documentation still use the name Agent Architecture Explorer.
-
-![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md that cites it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/imagens/mapa-observacao.png)
+![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md that cites it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
 
 <sub>The map of one file, the observation for a missing reference and the line it comes from, in a small synthetic example agent.</sub>
 
 ## Why
 
-An agent's architecture lives in files that cite each other: instructions, memory, skills, manifests. As it grows, simple questions get hard to answer with certainty. _Where does this file point? Who points to it? What is the shortest path from A to B?_ The Explorer reads the directories, extracts only explicit references and answers those questions with evidence you can check.
+An agent's architecture lives in files that cite each other: instructions, memory, skills, manifests. As it grows, simple questions get hard to answer with certainty. _Where does this file point? Who points to it? What is the shortest path from A to B?_ Adhara reads the directories, extracts only explicit references and answers those questions with evidence you can check.
 
 ## What it does
 
@@ -26,7 +24,7 @@ An agent's architecture lives in files that cite each other: instructions, memor
 - **Edit (off by default).** Once you allow editing for a project, you can fix an existing Markdown document in the inspector. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
 
-The interface is in English, with Portuguese under **More › Português**, and opens in the dark theme. The [usage guide](docs/guia-de-uso.md) (in Portuguese) walks through it in full.
+The interface is in English, with Portuguese under **More › Português**, and opens in the dark theme. The [user guide](docs/user-guide.md) walks through it in full.
 
 ## A hygiene routine with the CLI
 
@@ -125,9 +123,9 @@ aae inventory --root path/to/project > inventory-after.json
 
 A static reference does not prove an agent followed it. Sizes are bytes, not tokens. You decide which lines are “required”, and the tool cannot check that choice against the real task. A file with no path by explicit reference (`unreachable`) is a candidate for review, not an error. `forbidden`, `maxReads` and `maxBytes` are validated but not measured by any command. The `freeze` snapshot covers the first root only, up to 200 texts, 256 KiB per text and 2 MiB in total.
 
-The full reference is [docs/cli.md](docs/cli.md) (in Portuguese), along with `aae --help` and `aae schema`.
+The full reference is [docs/cli.md](docs/cli.md), along with `aae --help` and `aae schema`.
 
-<a id="instalar-e-executar"></a>
+<a id="install-and-run"></a>
 
 ## Install
 
@@ -145,16 +143,26 @@ cd Adhara
 npm ci
 npm run build
 python3 scripts/install.py
-agent-architecture-explorer
+adhara
 ```
 
-The installer copies the app to `~/.local/share/agent-architecture-explorer`, creates the `agent-architecture-explorer` and `aae` commands in `~/.local/bin` and adds an entry to the applications menu.
+The installer copies the app to `~/.local/share/adhara`, creates the `adhara` and `aae` commands in `~/.local/bin` and adds an entry to the applications menu.
 
-To call the commands by name, `~/.local/bin` must be on your `PATH`. If it was not there before the installation, a new terminal is usually not enough. Log out and back in (on many distributions the login profile adds `~/.local/bin` once the folder exists), add it to your `PATH` yourself, or use the full path, such as `~/.local/bin/agent-architecture-explorer`. The menu entry works either way.
+To call the commands by name, `~/.local/bin` must be on your `PATH`. If it was not there before the installation, a new terminal is usually not enough. Log out and back in (on many distributions the login profile adds `~/.local/bin` once the folder exists), add it to your `PATH` yourself, or use the full path, such as `~/.local/bin/adhara`. The menu entry works either way.
 
 The launcher opens Chromium or Chrome in app mode, in a dedicated window with its own profile. The default browser, when used instead, opens an ordinary window. Once installed, the app needs no Node, CDN or internet connection.
 
 To update, first stop the background server as described in [Uninstall](#uninstall). The launcher reuses a running server, and that server keeps the old code. Then run `npm ci`, `npm run build` and `python3 scripts/install.py` again. Reinstalling preserves your saved projects, notes and baselines.
+
+### Upgrading from 1.0.0
+
+Version 1.0.0 was called Agent Architecture Explorer. It installed into `~/.local/share/agent-architecture-explorer`, with the `agent-architecture-explorer` command and a menu entry of that name. Before installing the new version, close the app window and stop its background server, as in [Uninstall](#uninstall) but with the old folder's `state/server.json`. If that server is still running, the installer stops without changing anything and prints its PID. It also stops while a server of the new version, started from a clone, is using the old state.
+
+The installer then renames the old folder to `~/.local/share/adhara`, in one step and without copying, so the saved projects, notes, baselines, `protected-paths.txt` and the profile of the app window come along unchanged. At the old name it leaves a folder that holds only `state`, a link to the new state, so code of version 1.0.0 still on the machine, such as a clone, reads the same state and the same `protected-paths.txt`. To remove that folder, remove it whole (`rm -r ~/.local/share/agent-architecture-explorer`): `…/state/` with a trailing slash would empty the app's state. It also removes the old command and menu entry, but only when they still point at the old folder. The `aae` command keeps its name.
+
+If a server of version 1.0.0 is still running on the app's port, `adhara` stops with a message instead of opening the app. Stop that server, then open Adhara again. Version 1.0.0 does not check for Adhara: before reinstalling or opening it, close Adhara and stop its server.
+
+If `~/.local/share/adhara` already exists, the installer moves and merges nothing. It installs into the new folder, leaves the old one in place and says so in one line. The old folder's `state/protected-paths.txt` keeps protecting while it is there. If `~/.local/share/adhara` is a link to the old folder, or the old folder cannot be reached, the installer stops without changing anything and says why.
 
 ### Use the CLI without installing
 
@@ -171,26 +179,29 @@ From any other directory, use `python3 path/to/Adhara/scripts/aae.py` instead. T
 The server keeps running in the background between windows, and removing the files does not stop it. Close the app window, then stop the server. Its PID is in `server.json`, in the app's state folder:
 
 ```sh
-cat ~/.local/share/agent-architecture-explorer/state/server.json   # {"port": ..., "pid": PID}
-ps -p PID -o args=   # must show .../agent-architecture-explorer/server/main.py
+cat ~/.local/share/adhara/state/server.json   # {"port": ..., "pid": PID}
+ps -p PID -o args=   # must show .../server/main.py of the app folder, or of the disk it links to
 kill PID
 ```
 
 If `ps` prints nothing, the server has already stopped, so skip the `kill`. If it shows another program, do not kill it.
 
-If `server.json` is missing, or to double-check, run `pgrep -af '[a]gent-architecture-explorer/server/main.py'`. It lists any server still running from the installed folder, with its PID, and prints nothing once the server is stopped. The brackets keep the pattern from matching the shell that runs it.
+If `server.json` is missing, or to double-check, run `pgrep -af '[s]erver/main.py'`. It lists every server of the app still running, with its PID and the folder it runs from, also when `~/.local/share/adhara` is a link to another disk, and prints nothing once they are stopped. The brackets keep the pattern from matching the shell that runs it.
 
-Only then remove the four installed paths: the menu entry, the two commands and the app folder.
+Only then remove the installed paths: the menu entry, the two commands, the app folder and, after an upgrade from 1.0.0, the folder left at the old name, which holds only the `state` link. If the installer said “Left in place”, that folder is still version 1.0.0's own, with its state: remove it only if you no longer need that state.
 
 ```sh
-rm ~/.local/share/applications/agent-architecture-explorer.desktop
-rm ~/.local/bin/agent-architecture-explorer ~/.local/bin/aae
-rm -r ~/.local/share/agent-architecture-explorer
+rm ~/.local/share/applications/adhara.desktop
+rm ~/.local/bin/adhara ~/.local/bin/aae
+rm -r ~/.local/share/adhara
+rm -r ~/.local/share/agent-architecture-explorer   # only after an upgrade from 1.0.0
 ```
+
+Remove that last folder whole, with or without a trailing slash. Naming the link inside it with a trailing slash, as in `rm -r ~/.local/share/agent-architecture-explorer/state/`, would delete the contents of the app's state.
 
 The app folder also holds your saved projects, notes and baselines, and `state/protected-paths.txt` if you created it. That list protects directories for every server and CLI on the machine, including a CLI run from a clone. Removing the folder ends that protection.
 
-The [usage guide](docs/guia-de-uso.md#instalação-estado-e-remoção) (in Portuguese) covers state, protected paths and the local server in detail.
+The [user guide](docs/user-guide.md#installation-state-and-removal) covers state, protected paths and the local server in detail.
 
 ## Privacy and safety
 
@@ -202,17 +213,15 @@ The app writes to your files in only two cases. Creating a new directory writes 
 
 ## Documentation
 
-The documents below are in Portuguese for now.
-
 | Document | Contents |
 | --- | --- |
-| [Usage guide](docs/guia-de-uso.md) | Interface, installation and state |
-| [Model and reading](docs/modelo-e-leitura.md) | What becomes a relation, target resolution, scope, audit and limits |
+| [User guide](docs/user-guide.md) | Interface, installation and state |
+| [Reading model](docs/reading-model.md) | What becomes a relation, target resolution, scope, audit and limits |
 | [CLI](docs/cli.md) | Contracts, commands and exit codes |
 | [SPECS](SPECS.md) | Product requirements and contracts |
 | [Index](docs/README.md) | Every other document |
 
-<a id="desenvolver-com-agentes-de-código"></a>
+<a id="develop-with-coding-agents"></a>
 
 ## Contributing
 

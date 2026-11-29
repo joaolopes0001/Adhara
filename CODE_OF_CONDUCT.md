@@ -1,23 +1,23 @@
-# Código de conduta
+# Code of conduct
 
-Vale nas issues, nos pull requests, nas revisões e em qualquer outro espaço deste repositório.
+It applies in issues, pull requests, reviews and any other space of this repository.
 
-## O que se espera
+## What is expected
 
-- Tratar as pessoas com respeito, discordando de ideias e não de quem as propôs.
-- Escrever com clareza e boa-fé, e assumir boa-fé nos outros.
-- Aceitar crítica técnica e explicar a sua com fatos: o que foi feito, o que aconteceu, o que se esperava.
-- Proteger dados: não publicar conteúdo de documentos privados, caminhos pessoais, tokens ou dados de terceiros.
+- Treat people with respect, disagreeing with ideas and not with whoever proposed them.
+- Write clearly and in good faith, and assume good faith in others.
+- Accept technical criticism and explain yours with facts: what was done, what happened, what was expected.
+- Protect data: do not publish the contents of private documents, personal paths, tokens or third-party data.
 
-## O que não se aceita
+## What is not accepted
 
-- Ofensas, insultos, assédio, intimidação ou ameaças.
-- Comentários discriminatórios ou de cunho sexual.
-- Expor dados pessoais de alguém sem o consentimento da pessoa.
-- Insistir num contato que a outra pessoa recusou.
+- Personal attacks, insults, harassment, intimidation or threats.
+- Discriminatory or sexual comments.
+- Exposing someone's personal data without their consent.
+- Insisting on contact the other person has refused.
 
-## Como relatar
+## How to report
 
-Um problema de conduta é relatado pelos mecanismos de denúncia do GitHub: a opção **Report** no menu (…) do comentário, da issue ou do pull request, ou a denúncia do perfil da pessoa. Os mantenedores podem editar ou apagar conteúdo, trancar conversas e bloquear quem não respeitar este código.
+A conduct problem is reported through GitHub's reporting mechanisms: the **Report** option in the (…) menu of the comment, issue or pull request, or reporting the person's profile. Maintainers may edit or delete content, lock conversations and block anyone who does not respect this code.
 
-Uma vulnerabilidade não é relatada aqui: ver [SECURITY.md](SECURITY.md).
+A vulnerability is not reported here: see [SECURITY.md](SECURITY.md).

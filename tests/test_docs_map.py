@@ -1,4 +1,4 @@
-"""The "Onde alterar" map of AGENTS.md: it cites every code module and only paths that exist."""
+"""The "Where to change" map of AGENTS.md: it cites every code module and only paths that exist."""
 import re
 import unittest
 from pathlib import Path
@@ -8,8 +8,8 @@ MODULES = ('server/*.py', 'src/**/*.ts', 'src/**/*.tsx', 'scripts/*.py', 'script
 
 
 def files_column(text):
-    """Paths between backticks in the Files column of the table of the "Onde alterar" section."""
-    section = text.split('\n## Onde alterar\n', 1)[1].split('\n## ', 1)[0]
+    """Paths between backticks in the Files column of the table of the "Where to change" section."""
+    section = text.split('\n## Where to change\n', 1)[1].split('\n## ', 1)[0]
     rows = [line for line in section.splitlines() if line.startswith('| ') and not line.startswith('| ---')]
     cited = set()
     for row in rows[1:]:  # The first row is the header.
@@ -25,12 +25,12 @@ class DocsMapTests(unittest.TestCase):
     def test_every_module_has_an_area(self):
         modules = {str(path.relative_to(ROOT)) for pattern in MODULES for path in ROOT.glob(pattern)}
         self.assertTrue(modules)
-        self.assertEqual(sorted(modules - self.cited), [], 'módulos fora de AGENTS.md › Onde alterar')
+        self.assertEqual(sorted(modules - self.cited), [], 'modules missing from AGENTS.md › Where to change')
 
     def test_every_cited_path_exists(self):
         self.assertTrue(self.cited)
         self.assertEqual(sorted(path for path in self.cited if not (ROOT / path).exists()), [],
-                         'caminhos citados em AGENTS.md › Onde alterar que não existem')
+                         'paths cited in AGENTS.md › Where to change that do not exist')
 
 
 if __name__ == '__main__':

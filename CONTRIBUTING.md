@@ -1,78 +1,78 @@
-# Contribuir
+# Contributing
 
-Este guia é a fonte única de desenvolvimento, testes e política de evidências do Agent Architecture Explorer. Requisitos e contratos ficam em [SPECS.md](SPECS.md); regras do leitor em [docs/modelo-e-leitura.md](docs/modelo-e-leitura.md); decisões em [docs/architecture.md](docs/architecture.md). O projeto é distribuído sob a licença MIT ([LICENSE](LICENSE)).
+This guide is the single source for development, testing and evidence policy of Adhara. Requirements and contracts are in [SPECS.md](SPECS.md); reader rules in [docs/reading-model.md](docs/reading-model.md); decisions in [docs/architecture.md](docs/architecture.md). The project is distributed under the MIT license ([LICENSE](LICENSE)).
 
-## Ambiente
+## Environment
 
-Linux, Python 3.10+ e Node 22.12+ (só para build e testes). Chromium para a janela do aplicativo (o launcher tenta o navegador padrão se faltar) e para os testes de interface. O backend usa apenas a biblioteca padrão do Python; a UI usa React, TypeScript e React Flow empacotados localmente. Na raiz do projeto:
+Linux, Python 3.10+ and Node 22.12+ (only for build and tests). Chromium for the app window (the launcher tries the default browser if it is missing) and for the interface tests. The backend uses only the Python standard library; the UI uses React, TypeScript and React Flow bundled locally. At the project root:
 
 ```sh
-npm ci                 # instala/sincroniza dependências (só quando necessário)
-npm run format         # prettier --write (src, tests/ui e configs; não formata *.md)
-npm run format:check   # o que a CI roda antes do build
-npm run build          # build de produção; verifica TypeScript
-npm test               # unittest do Python
-npm run test:ui        # Playwright; exige build prévio (npm run build), pois o backend de teste serve dist/
-npm run test:audit     # build + Python + interface, sem o cenário opcional
+npm ci                 # installs/syncs dependencies (only when needed)
+npm run format         # prettier --write (src, tests/ui and configs; does not format *.md)
+npm run format:check   # what CI runs before the build
+npm run build          # production build; checks TypeScript
+npm test               # Python unittest
+npm run test:ui        # Playwright; needs a prior build (npm run build), since the test backend serves dist/
+npm run test:audit     # build + Python + interface, without the optional scenario
 ```
 
-Os testes Python cobrem scanner, evidências, caminhos, limites, persistência, criação exclusiva, API e CLI; os de interface (Playwright) cobrem fluxos com arquivos temporários, canvas, navegação, temas e projetos salvos. `npm test` inclui um servidor HTTP temporário: em ambientes com sandbox, sockets locais podem exigir permissão. Não remova verificações para contornar essa restrição.
+The Python tests cover scanner, evidence, paths, limits, persistence, exclusive creation, API and CLI; the interface tests (Playwright) cover flows with temporary files, canvas, navigation, themes and saved projects. `npm test` includes a temporary HTTP server: in sandboxed environments, local sockets may require permission. Do not remove checks to work around this restriction.
 
-## Desenvolver
+## Develop
 
-Duas sessões, com estado temporário:
+Two sessions, with temporary state:
 
 ```sh
 AAE_DEV=1 python3 server/main.py --port 47831 --state-dir /tmp/aae-dev-state
 npm run dev
 ```
 
-`AAE_DEV=1` faz o backend aceitar também o Host do servidor de desenvolvimento do Vite (`127.0.0.1:5173` e `localhost:5173`); sem ele, esses pedidos são recusados. O backend recusa programas de outros usuários do sistema, mas o Vite repassa `/api` como processo seu: enquanto ele estiver no ar, outro usuário da máquina alcança a API por ele. Desenvolva com estado e pastas sintéticos.
+`AAE_DEV=1` makes the backend also accept the Host of the Vite development server (`127.0.0.1:5173` and `localhost:5173`); without it, those requests are refused. The backend refuses programs of other system users, but Vite forwards `/api` as your own process: while it is up, another user of the machine reaches the API through it. Develop with synthetic state and folders.
 
-O proxy de desenvolvimento em `vite.config.ts` aponta para a porta 47831, padrão também da instalação. Se ela estiver ocupada, use outra porta livre no backend e ajuste o proxy localmente; não encerre um processo desconhecido e não versione a troca incidental de porta.
+The development proxy in `vite.config.ts` points to port 47831, which is also the installation's default. If it is busy, use another free port on the backend and adjust the proxy locally; do not stop an unknown process and do not version the incidental port change.
 
-## Testes de interface
+## UI tests
 
-- O Playwright sobe um backend separado na porta **47839**, com estado temporário; a porta precisa estar livre. `AAE_UI_PORT` troca a porta, para rodar a suíte em dois checkouts ao mesmo tempo. Não use uma instalação pessoal como fixture.
-- A suíte inteira leva cerca de 12 minutos numa máquina de mesa, com um teste por vez. Rode-a em segundo plano, com a saída gravada em arquivo (`npm run test:ui > saida.log 2>&1`): uma rodada interrompida pode deixar o backend de teste ocupando a porta.
-- Na CI (variável `CI` definida), um teste que falha roda de novo até duas vezes; na sua máquina, uma falha continua sendo uma falha. Um teste que depende da velocidade da máquina para montar o cenário repete a sequência e, se a máquina não der conta, registra a anotação `not exercised` em vez de falhar.
-- Cada rodada cria um diretório temporário próprio (`aae-ui-run-*`), com o estado desse backend, o HOME dele (os diálogos de pastas começam ali, nunca nas pastas pessoais de quem roda; a lista `protected-paths.txt` do estado padrão da máquina é copiada para o estado da rodada, com o `~` resolvido, e a proteção continua valendo) e as fixtures sintéticas: o `playwright.config.ts` aponta `TMPDIR` para ele, e `tests/ui/global-teardown.ts` o apaga no fim, falhando a rodada se não conseguir. Um spec novo cria as suas fixtures com `mkdtempSync(join(tmpdir(), …))`, nunca num `/tmp` fixo, que escaparia do diretório da rodada.
-- O navegador vem de `AAE_CHROMIUM` (caminho do executável), do Chromium do sistema (`/usr/bin/chromium` ou `/usr/bin/chromium-browser`) ou da instalação do Playwright: `npx playwright install chromium` (sem bibliotecas do navegador: `npx playwright install --with-deps chromium`).
-- Fluxo dirigido após o build: `npm run test:ui -- --grep 'open, inspect'`. Ele cobre fixtures temporárias, listagem lenta de diretórios e janela compacta.
-- Cenário opcional de **cópia real** (“Optional run on a real directory copy”): lê uma cópia de um projeto real indicada por `AAE_REAL_COPY`; não há caminho padrão. Sem a variável, é ignorado com motivo explícito; um caminho configurado inexistente falha, em vez de esconder um erro de configuração. A cópia não pode estar dentro de `AAE_PROTECTED_PATHS`. O teste descobre a entrada (`AGENTS.md`/`CLAUDE.md`) e uma referência dela, e compara um inventário limitado da cópia antes e depois (tipo, tamanho, mtime e SHA-256 dentro de um orçamento; `.git` e `node_modules` sem descer), sem afirmar que todos os arquivos foram auditados: o JSON em `test-results/` registra entradas, bytes com hash e truncamento.
-- `AAE_PROTECTED_PATHS` (caminhos absolutos separados por `:`) e `protected-paths.txt` no diretório de estado (padrão e `--state-dir`) protegem diretórios contra criação, estado do aplicativo, snapshot de documentos da CLI (`freeze` e `audit --suite`) e edição; os testes configuram as duas fontes só com temporários. A suíte Python roda por `discover -s tests -t .` para que `tests/__init__.py` aponte `HOME` para um temporário e nunca leia o estado real do usuário; rode a suíte sempre por `npm test`; um módulo isolado exige o mesmo `discover -s tests -t .` (por exemplo, com `-p test_x.py`), senão perde o isolamento.
-- Idioma: parte dos specs afirma o texto da tela em português e roda com `aae-lang=pt`, fixado no `storageState` do `playwright.config.ts`. É transitório: sai quando essas asserções passarem para o inglês. Até lá, elas conferem também o pacote português. O `storageState` só alcança a origem do servidor da suíte; um spec com servidor próprio fixa o idioma com `page.addInitScript`, como `tests/ui/expected-observations.spec.ts`. Um spec que precisa de um perfil novo, em inglês, usa `test.use({ storageState: { cookies: [], origins: [] } })`, como `tests/ui/language.spec.ts`.
-- A [CI](.github/workflows/ci.yml) executa `format:check`, build, Python e interface com fixtures temporárias, excluindo o cenário opcional. Um push ou pull request que só muda o `README.md` ou o `CHANGELOG.md` não dispara a CI. Uma configuração versionada não comprova uma execução remota.
+- Playwright starts a separate backend on port **47839**, with temporary state; the port must be free. `AAE_UI_PORT` changes the port, to run the suite in two checkouts at the same time. Do not use a personal installation as a fixture.
+- The whole suite takes about 12 minutes on a desktop machine, one test at a time. Run it in the background, with the output written to a file (`npm run test:ui > output.log 2>&1`): an interrupted run can leave the test backend occupying the port.
+- In CI (variable `CI` set), a failing test runs again up to twice; on your machine, a failure stays a failure. A test that depends on the machine's speed to set up the scenario repeats the sequence and, if the machine cannot keep up, records the annotation `not exercised` instead of failing.
+- Each run creates its own temporary directory (`aae-ui-run-*`), with the state of that backend, its HOME (folder dialogs start there, never in the personal folders of whoever runs; the entries of the machine's `protected-paths.txt` lists, as `server/protected.py` reads them, are copied into the run's state, with the `~` resolved, and the protection still applies) and the synthetic fixtures: `playwright.config.ts` points `TMPDIR` to it, and `tests/ui/global-teardown.ts` deletes it at the end, failing the run if it cannot. A new spec creates its fixtures with `mkdtempSync(join(tmpdir(), …))`, never in a fixed `/tmp`, which would escape the run's directory.
+- The browser comes from `AAE_CHROMIUM` (executable path), from the system Chromium (`/usr/bin/chromium` or `/usr/bin/chromium-browser`) or from the Playwright installation: `npx playwright install chromium` (without browser libraries: `npx playwright install --with-deps chromium`).
+- A targeted run after the build: `npm run test:ui -- --grep 'open, inspect'`. It covers temporary fixtures, slow directory listing and compact window.
+- Optional **real copy** scenario (“Optional run on a real directory copy”): reads a copy of a real project given by `AAE_REAL_COPY`; there is no default path. Without the variable, it is skipped with an explicit reason; a configured path that does not exist fails, instead of hiding a configuration error. The copy cannot be inside `AAE_PROTECTED_PATHS`. The test discovers the entry point (`AGENTS.md`/`CLAUDE.md`) and a reference from it, and compares a limited inventory of the copy before and after (type, size, mtime and SHA-256 within a budget; `.git` and `node_modules` without descending), without claiming that all files were audited: the JSON in `test-results/` records entries, bytes with hash and truncation.
+- `AAE_PROTECTED_PATHS` (absolute paths separated by `:`) and `protected-paths.txt` in the state directory (default, the 1.0.0 one while it exists, and `--state-dir`) protect directories against creation, app state, the CLI's document snapshot (`freeze` and `audit --suite`) and editing; the tests configure both sources only with temporaries. The Python suite runs through `discover -s tests -t .` so that `tests/__init__.py` points `HOME` to a temporary and never reads the user's real state; always run the suite through `npm test`; an isolated module needs the same `discover -s tests -t .` (for example, with `-p test_x.py`), otherwise it loses the isolation.
+- Language: part of the specs asserts the screen text in Portuguese and runs with `aae-lang=pt`, fixed in the `storageState` of `playwright.config.ts`. It is transitional: it goes away when those assertions move to English. Until then, they also check the Portuguese pack. The `storageState` only reaches the origin of the suite's server; a spec with its own server fixes the language with `page.addInitScript`, like `tests/ui/expected-observations.spec.ts`. A spec that needs a new profile, in English, uses `test.use({ storageState: { cookies: [], origins: [] } })`, like `tests/ui/language.spec.ts`.
+- [CI](.github/workflows/ci.yml) runs `format:check`, build, Python and interface with temporary fixtures, excluding the optional scenario. A push or pull request that only changes `README.md` or `CHANGELOG.md` does not trigger CI. A versioned configuration does not prove a remote run.
 
-## Propor uma mudança
+## Propose a change
 
-1. Confira o estado Git, preserve alterações que não são suas e separe a mudança numa branch (`git switch -c trabalho/descricao`) ou worktree.
-2. Altere o código-fonte, não `dist/` nem uma cópia instalada. Mudanças de modelo atualizam backend, tipos (`src/types.ts`), consumidores e testes juntos.
-3. Atualize a fonte única do assunto: requisito em SPECS, regra do leitor em `docs/modelo-e-leitura.md`, CLI em `docs/cli.md`, uso em `docs/guia-de-uso.md`, entrega em [CHANGELOG.md](CHANGELOG.md).
-4. Alteração de baixo impacto em documentação: revisão de links e diff basta. Alteração de comportamento: exercite o cenário real afetado. Não amplie a tarefa com refatorações ou testes sem relação.
-5. Comente só o que o código, os nomes e os tipos não dizem: o porquê de uma decisão que não é óbvia, um invariante que uma mudança pode quebrar, a referência a um formato externo, a razão de uma verificação de segurança. Não narre o que a linha faz nem conte o histórico (o que era antes, quando mudou, quem pediu): isso fica no CHANGELOG e no Git. Ao mudar o código, atualize ou apague o comentário que a mudança invalida; sem comentário é melhor do que um comentário desatualizado.
+1. Check the Git state, preserve changes that are not yours and separate the change in a branch (`git switch -c work/description`) or worktree.
+2. Change the source code, not `dist/` or an installed copy. Model changes update backend, types (`src/types.ts`), consumers and tests together.
+3. Update the single source of the subject: requirement in SPECS, reader rule in `docs/reading-model.md`, CLI in `docs/cli.md`, usage in `docs/user-guide.md`, delivery in [CHANGELOG.md](CHANGELOG.md).
+4. Low-impact documentation change: a review of links and diff is enough. Behavior change: exercise the affected real scenario. Do not widen the task with unrelated refactors or tests.
+5. Comment only what the code, names and types do not say: the why of a decision that is not obvious, an invariant a change could break, the reference to an external format, the reason for a security check. Do not narrate what the line does or tell the history (what it was before, when it changed, who asked): that goes in the CHANGELOG and in Git. When you change the code, update or delete the comment the change invalidates; no comment is better than an outdated one. Comments are written in English, like the code and the UI source; `tests/test_comment_language.py` fails on a comment in `src/`, `server/` or `scripts/` with a Portuguese accented letter (ã, ç, é…).
 
-Antes de abrir um pull request:
+Before opening a pull request:
 
-- correção de defeito vem com um teste que falha sem ela;
-- `npm run format:check`, `npm run build`, `npm test` e `npm run test:ui` passam;
-- os comentários que a mudança tocou continuam verdadeiros;
-- uma mudança visível tem uma linha curta no [CHANGELOG.md](CHANGELOG.md), em **Não lançado**, e o documento dono do assunto está atualizado.
+- a bug fix comes with a test that fails without it;
+- `npm run format:check`, `npm run build`, `npm test` and `npm run test:ui` pass;
+- the comments the change touched are still true;
+- a visible change has a short line in [CHANGELOG.md](CHANGELOG.md), under **Unreleased**, and the document that owns the subject is updated.
 
-Contribuições entram sob a mesma licença do projeto (MIT); não há CLA nem DCO.
+Contributions are accepted under the project's license (MIT); there is no CLA or DCO.
 
-### O que conferir por tipo de mudança
+### What to check by type of change
 
-- **Tema:** fallback escuro sem preferência salva, alternância para claro, persistência após reload, canvas e diálogos.
-- **Scanner:** evidências preservadas, caminhos dirigidos/inversos, limites, múltiplas raízes e ausência de escrita nas raízes.
-- **Criação:** a prévia não grava; um diretório existente (mesmo vazio) é recusado; o diretório criado sai da leitura sem observações, nos dois idiomas, e os dois conjuntos de texto têm a mesma estrutura.
-- **Interface (composição):** a tela pelo [critério de posicionamento visual](docs/posicionamento-visual.md): a pergunta de cada princípio respondida olhando a tela, em 1536×960 e 749×396, nenhuma das formas que não entram e, para um controle novo, o lugar dado por “Onde entra um controle novo”.
-- **Texto de interface:** a frase em inglês, com `t()`; `npm run i18n:check` sem item em (c); a tela nos dois idiomas (menu **Mais** › Português/English), sem `{parâmetro}` cru nem texto cortado.
-- **Edição:** sem a edição ligada no projeto aberto mais específico que contém o arquivo, nada grava, nem por outra janela nem com o estado adulterado; cada recusa termina conferindo que a árvore ficou idêntica (bytes, inode, modo, dono, grupo e horário de cada arquivo) e que não sobrou `.aae-edit-*`; o conflito por hash recusa; `unconfirmed` nunca vira “nada foi gravado”, e um sucesso descreve os bytes que estão no disco; uma gravação que espera a trava da pasta não segura as outras rotas; toda recusa da rota traz `code`; a CLI continua sem comando que grava. Os testes de edição (`tests/test_editing.py`, `tests/test_editing_http.py`) usam só temporários, com `HOME` falso: o caso do diretório pessoal nunca usa o real. Na interface, `tests/ui/editing-logic.spec.ts` cobre as regras puras e `tests/ui/edit-*.spec.ts` a tela, conferindo os bytes no disco; o que não dá para provocar (resposta perdida, erro do servidor, leitura lenta, nó sem hash) é simulado por interceptação e dito no teste, e `tests/ui/edit-server.spec.ts` para e reinicia de verdade um servidor próprio.
+- **Theme:** dark fallback with no saved preference, switch to light, persistence after reload, canvas and dialogs.
+- **Scanner:** evidence preserved, directed/inverse paths, limits, multiple roots and no writes to the roots.
+- **Creation:** the preview does not write; an existing directory (even empty) is refused; the created directory comes out of the scan with no observations, in both languages, and the two sets of text have the same structure.
+- **Interface (composition):** the screen by the [visual criteria](docs/visual-criteria.md): the question of each principle answered by looking at the screen, at 1536×960 and 749×396, none of the forms the criteria rule out and, for a new control, the place given by “Where a new control goes”.
+- **Interface text:** the English phrase, with `t()`; `npm run i18n:check` with no item in (c); the screen in both languages (**More** menu › Português/English), with no raw `{parameter}` or cut-off text.
+- **Editing:** without editing turned on in the most specific open project that contains the file, nothing writes, not even from another window or with tampered state; each refusal ends by checking that the tree stayed identical (bytes, inode, mode, owner, group and time of each file) and that no `.aae-edit-*` is left; the hash conflict refuses; `unconfirmed` never becomes “nothing was saved”, and a success describes the bytes that are on disk; a save that waits for the folder lock does not hold up the other routes; every refusal of the route carries `code`; the CLI still has no command that writes. The editing tests (`tests/test_editing.py`, `tests/test_editing_http.py`) use only temporaries, with a fake `HOME`: the case of the home directory never uses the real one. In the interface, `tests/ui/editing-logic.spec.ts` covers the pure rules and `tests/ui/edit-*.spec.ts` the screen, checking the bytes on disk; what cannot be provoked (lost response, server error, slow read, node without hash) is simulated by interception, and the test says so, and `tests/ui/edit-server.spec.ts` really stops and restarts a server of its own.
 
 ## Commits
 
-Antes do commit, revise o diff e os arquivos staged e rode as verificações adequadas. A mensagem segue o [Conventional Commits](https://www.conventionalcommits.org/), em inglês:
+Before the commit, review the diff and the staged files and run the appropriate checks. The message follows [Conventional Commits](https://www.conventionalcommits.org/), in English:
 
 ```text
 fix(editing): hold the temporary open until the save ends
@@ -80,123 +80,123 @@ fix(editing): hold the temporary open until the save ends
 Why the change was made, or what the diff does not show.
 ```
 
-- **Resumo:** `tipo(escopo): o que muda`, no imperativo, sem ponto final, com até 72 caracteres. Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `ci`, `build`, `chore`, `revert`. O escopo é opcional e nomeia a área (`editing`, `scanner`, `readme`).
-- **Corpo:** opcional, separado do resumo por uma linha em branco. Diz só o que o diff não mostra: o motivo, a causa de um defeito, um efeito que não se vê no código. Não descreve o diff nem lista o que mudou.
-- **Tamanho:** mudança simples vai só com o resumo. Uma correção sutil pede um corpo mais longo, porque é ele que explica o código a quem o ler depois.
+- **Summary:** `type(scope): what changes`, in the imperative, with no final period, up to 72 characters. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `ci`, `build`, `chore`, `revert`. The scope is optional and names the area (`editing`, `scanner`, `readme`).
+- **Body:** optional, separated from the summary by a blank line. It says only what the diff does not show: the reason, the cause of a bug, an effect that is not visible in the code. It does not describe the diff or list what changed.
+- **Size:** a simple change goes with the summary only. A subtle fix asks for a longer body, because it is what explains the code to whoever reads it later.
 
-## Evidências e dados
+## Evidence and data
 
-- Use diretórios temporários com conteúdo sintético. Não inclua credenciais, `.env`, estado pessoal, `workspace.json`, documentos privados, perfis de navegador, logs ou dependências.
-- **Evidência nova só em `test-results/`**, ignorado pelo Git. Screenshots e traces podem conter os arquivos exibidos. Não grave capturas, logs ou JSON de verificação em `docs/`.
-- Ao citar um resultado (no pull request ou na documentação), registre data, revisão, comando, aprovados/falhos/ignorados e os limites do que foi observado. Resultados e capturas antigos não são validação atual; um cenário ignorado não conta como aprovado.
-- A captura do README se regenera com `npm run build && node scripts/capture-readme.mjs` (fixture sintética; grava as seis imagens em `test-results/readme/`, confira-as antes de copiar uma para `docs/imagens/`).
+- Use temporary directories with synthetic content. Do not include credentials, `.env`, personal state, `workspace.json`, private documents, browser profiles, logs or dependencies.
+- **New evidence only in `test-results/`**, ignored by Git. Screenshots and traces may contain the files shown. Do not write screenshots, logs or verification JSON in `docs/`.
+- When citing a result (in the pull request or in the documentation), record date, revision, command, passed/failed/skipped and the limits of what was observed. Old results and screenshots are not current validation; a skipped scenario does not count as passed.
+- The README screenshot is regenerated with `npm run build && node scripts/capture-readme.mjs` (synthetic fixture; writes the six images to `test-results/readme/`, check them before copying one to `docs/images/`).
 
-## Instalação local
+## Local installation
 
 ```sh
 npm run build
 python3 scripts/install.py
 ```
 
-O instalador grava fora do repositório (`~/.local/share/agent-architecture-explorer`, `~/.local/bin`, `~/.local/share/applications`), não altera configurações do desktop e preserva `state/` ao reinstalar. Depois de uma mudança de frontend, recarregue ou reabra a janela. Depois de uma mudança de backend, o servidor Python já em execução continua com os módulos antigos: identifique esse servidor (launcher, `server.json` na pasta `state` da instalação, processo real) antes de reiniciá-lo e não encerre navegadores ou servidores genéricos. `agent-architecture-explorer --print-url` localiza ou **inicia** a instância instalada; não é um comando só de inspeção.
+The installer writes outside the repository (`~/.local/share/adhara`, `~/.local/bin`, `~/.local/share/applications`), does not change desktop settings and preserves `state/` when reinstalling. After a frontend change, reload or reopen the window. After a backend change, the Python server already running keeps the old modules: identify that server (launcher, `server.json` in the installation's `state` folder, real process) before restarting it, and do not stop browsers or generic servers. `adhara --print-url` locates or **starts** the installed instance; it is not an inspection-only command.
 
-## Idioma
+## Language
 
-A interface é escrita em **inglês**, direto no código. O **português** é um pacote opcional, `src/i18n/pt-BR.ts`, escolhido no menu **Mais** › Português/English e guardado por navegador em `localStorage['aae-lang']`, sem consultar o idioma do navegador; o que o pacote não tiver aparece em inglês. Todo o texto da interface e o que o servidor escreve para uma pessoa estão em inglês no código; `tests/ui/portuguese-source.spec.ts` (no código, sem navegador) e o percurso de `tests/ui/language.spec.ts` (na tela, num perfil novo) falham se o português voltar fora do pacote. A documentação continua em português nesta fase; mensagens de commit, identificadores, comentários e docstrings ficam em inglês.
+The interface is written in **English**, directly in the code. **Portuguese** is an optional pack, `src/i18n/pt-BR.ts`, chosen in the **More** menu › Português/English and kept per browser in `localStorage['aae-lang']`, without consulting the browser's language; what the pack lacks appears in English. All interface text and what the server writes for a person are in English in the code; `tests/ui/portuguese-source.spec.ts` (in the code, no browser) and the flow of `tests/ui/language.spec.ts` (on screen, in a new profile) fail if Portuguese comes back outside the pack. The documentation, commit messages, identifiers, comments and docstrings are in English.
 
-### Texto de interface
+### Interface text
 
-- Texto de interface (rótulo, `title`, `aria-label`, `placeholder`, aviso, contagem) é escrito em inglês, com `t()`, `plural()` ou `rich()` de `src/i18n/`, no lugar onde aparece: não há chave nem dicionário de inglês.
-- Ninguém é obrigado a tocar no pacote português. Uma frase nova sem tradução aparece em inglês, sem erro de build nem de teste; quem mantém o português roda `npm run i18n:check` e completa o pacote.
-- A frase vai inteira e literal, com parâmetros nomeados. Texto montado por concatenação, ou passado numa variável, não se traduz, e o `i18n:check` aponta a chamada.
+- Interface text (label, `title`, `aria-label`, `placeholder`, notice, count) is written in English, with `t()`, `plural()` or `rich()` from `src/i18n/`, in the place where it appears: there is no key or English dictionary.
+- Nobody is obliged to touch the Portuguese pack. A new phrase without a translation appears in English, with no build or test error; whoever maintains Portuguese runs `npm run i18n:check` and completes the pack.
+- The phrase goes whole and literal, with named parameters. Text assembled by concatenation, or passed in a variable, is not translated, and `i18n:check` points out the call.
 
 ```tsx
-const { t, plural, rich } = useI18n(); // no componente: renderiza de novo ao trocar o idioma
+const { t, plural, rich } = useI18n(); // in the component: renders again when the language changes
 t('Open project');
-t('Open {name}', { name }); // parâmetro faltando ou com outro nome é erro de tipo
+t('Open {name}', { name }); // a missing parameter, or one with another name, is a type error
 plural(count, '{count} file', '{count} files'); // 1000 → "1,000 files" / "1.000 arquivos"
 rich('Press <kbd>Ctrl+K</kbd> to search', { kbd: (chunks) => <kbd>{chunks}</kbd> });
 
-import { t } from './i18n'; // fora de componente (funções puras): o idioma ativo na hora da chamada
+import { t } from './i18n'; // outside a component (pure functions): the language active at the time of the call
 ```
 
-- **Plural:** `plural(count, forma1, formaN, parâmetros?)`. `{count}` recebe o número, e a forma sai de `Intl.PluralRules`. Em português só 1 é singular (“0 arquivos”), como a interface sempre escreveu.
-- **Números:** um número passado como parâmetro sai no formato do idioma escolhido. Para um número sem separador de milhar (linha, ano), passe texto: `String(line)`.
-- **Datas e horas:** `formatDate(valor, estilo)` (de `useI18n()` ou de `src/i18n`) escreve um momento no fuso deste computador e no formato do idioma: `'date'` (11/07/2026; 07/11/2026), `'day-time'` (11/18 1:56 PM; 18/11 13:56) e `'time'` (9:05 AM; 09:05). Nenhuma tela monta data à mão.
-- **Texto rico:** `<tag>…</tag>` na frase e uma função por tag em `rich()`; um parâmetro de `rich()` também aceita um elemento. `t()` mantém só o conteúdo da tag, e a mesma frase serve a um `aria-label`.
-- **Contexto:** só quando a mesma frase inglesa pede duas traduções: `t('Open', { context: 'state' })`, que no pacote é `'[state] Open'`.
-- **Re-renderização:** um componente que mostra texto chama `useI18n()` ou recebe o texto de quem chama. `t`, `plural` e `rich` mudam de identidade com o idioma: inclua-os nas dependências de `useMemo` e `useCallback`.
-- **Fora de `t()`:** o que não muda com o idioma, como caminhos, nomes de arquivo, códigos do contrato (`broken`, `outside-root`), atalhos (`Ctrl+B`) e o nome de cada idioma no seletor, que aparece sempre no próprio idioma.
-- **Testes:** `tests/ui/i18n.spec.ts` (núcleo, pacote e `i18n:check`), `tests/ui/language.spec.ts` (o idioma na tela, e nenhum português na interface padrão), `tests/ui/portuguese-source.spec.ts` (nenhum português nos textos de `src/` fora do pacote, sem navegador); o detector dos dois, `tests/ui/portuguese.ts`, usa o próprio pacote como inventário do português; `src/i18n/typecheck.ts` faz o build falhar se os tipos de `t()` afrouxarem.
+- **Plural:** `plural(count, form1, formN, parameters?)`. `{count}` receives the number, and the form comes from `Intl.PluralRules`. In Portuguese only 1 is singular (“0 arquivos”), as the interface has always written it.
+- **Numbers:** a number passed as a parameter comes out in the format of the chosen language. For a number with no thousands separator (line, year), pass text: `String(line)`.
+- **Dates and times:** `formatDate(value, style)` (from `useI18n()` or from `src/i18n`) writes a moment in this computer's time zone and in the language's format: `'date'` (11/07/2026; 07/11/2026), `'day-time'` (11/18 1:56 PM; 18/11 13:56) and `'time'` (9:05 AM; 09:05). No screen assembles a date by hand.
+- **Rich text:** `<tag>…</tag>` in the phrase and one function per tag in `rich()`; a parameter of `rich()` also accepts an element. `t()` keeps only the tag's content, and the same phrase serves an `aria-label`.
+- **Context:** only when the same English phrase needs two translations: `t('Open', { context: 'state' })`, which in the pack is `'[state] Open'`.
+- **Re-rendering:** a component that shows text calls `useI18n()` or receives the text from its caller. `t`, `plural` and `rich` change identity with the language: include them in the dependencies of `useMemo` and `useCallback`.
+- **Outside `t()`:** what does not change with the language, such as paths, file names, contract codes (`broken`, `outside-root`), shortcuts (`Ctrl+B`) and the name of each language in the selector, which always appears in its own language.
+- **Tests:** `tests/ui/i18n.spec.ts` (core, pack and `i18n:check`), `tests/ui/language.spec.ts` (the language on screen, and no Portuguese in the default interface), `tests/ui/portuguese-source.spec.ts` (no Portuguese in the texts of `src/` outside the pack, no browser); the detector of the two, `tests/ui/portuguese.ts`, uses the pack itself as the inventory of Portuguese; `src/i18n/typecheck.ts` makes the build fail if the types of `t()` loosen.
 
-### Pacote português
+### Portuguese pack
 
-`src/i18n/pt-BR.ts` é um mapa plano, editável à mão: a frase inglesa exatamente como o código a escreve → a frase portuguesa, agrupado por área com comentários.
+`src/i18n/pt-BR.ts` is a flat map, editable by hand: the English phrase exactly as the code writes it → the Portuguese phrase, grouped by area with comments.
 
 ```ts
 'Open project': 'Abrir projeto',
 'Open {name}': 'Abrir {name}',
-'{count} file | {count} files': '{count} arquivo | {count} arquivos', // plural: cada par unido por ' | '
-'[state] Open': 'Aberto', // contexto
+'{count} file | {count} files': '{count} arquivo | {count} arquivos', // plural: each pair joined by ' | '
+'[state] Open': 'Aberto', // context
 ```
 
-- Mantenha cada `{parâmetro}` e `<tag>` da frase inglesa: `tests/ui/i18n.spec.ts` falha se a tradução tiver outros, porque a tela mostraria texto quebrado.
-- `npm run i18n:check` (só leitura) lista (a) frases do código sem entrada, que aparecem em inglês; (b) entradas que o código não usa mais, ignoradas; (c) traduções com parâmetros ou tags diferentes, ou malformadas; (d) chamadas com frase ou contexto que não é literal. Sai com 0; `npm run i18n:check -- --strict` sai com 1 se alguma lista não estiver vazia.
-- Mudar uma frase inglesa no código deixa a entrada antiga órfã e a nova sem tradução; o `i18n:check` mostra as duas.
+- Keep every `{parameter}` and `<tag>` of the English phrase: `tests/ui/i18n.spec.ts` fails if the translation has others, because the screen would show broken text.
+- `npm run i18n:check` (read-only) lists (a) phrases in the code without an entry, which appear in English; (b) entries the code no longer uses, ignored; (c) translations with different or malformed parameters or tags; (d) calls with a phrase or context that is not literal. It exits 0; `npm run i18n:check -- --strict` exits 1 if any list is not empty.
+- Changing an English phrase in the code leaves the old entry orphaned and the new one untranslated; `i18n:check` shows both.
 
-### Texto do servidor
+### Server text
 
-O servidor escreve só em inglês; não há opção de idioma no servidor nem na CLI. Uma frase que pode chegar à interface (mensagem de observação, de sinal ou de achado, aviso de Alterações, recusa da API, erro de restauração) é escrita com `say` de `server/texts.py`, com a frase literal e parâmetros nomeados:
+The server writes only in English; there is no language option in the server or in the CLI. A phrase that can reach the interface (observation, signal or finding message, Changes notice, API refusal, restore error) is written with `say` from `server/texts.py`, with the literal phrase and named parameters:
 
 ```python
-from texts import of, plural, say  # nos módulos importados também como pacote: try `from .texts import …`
+from texts import of, plural, say  # in modules also imported as a package: try `from .texts import …`
 
 raise ValueError(say('Not a folder: {path}', path=path))
-issue('manifest', say('Invalid manifest: {reason}', reason=of(exc)), source)  # of(exc): a frase com que a exceção foi levantada
-plural(count, 'An invalid mark … was ignored.', '{count} invalid marks … were ignored.')  # duas formas, duas frases
+issue('manifest', say('Invalid manifest: {reason}', reason=of(exc)), source)  # of(exc): the phrase the exception was raised with
+plural(count, 'An invalid mark … was ignored.', '{count} invalid marks … were ignored.')  # two forms, two phrases
 ```
 
-- O valor é um `str` com a frase inglesa pronta, que a CLI, o relatório `audit` e o log escrevem como está. A API manda ao lado a frase-modelo e os parâmetros (`messagePhrase`, `errorPhrase`), e a interface procura a frase-modelo no bloco `ptBRServer`, no fim de `src/i18n/pt-BR.ts`, e depois no pacote da interface (`ptBR`).
-- Ao escrever ou mudar uma frase do servidor, acrescente ou atualize a entrada dela nesse bloco, com os mesmos `{parâmetros}`; uma frase que `ptBR` já tem com o mesmo português (as recusas da edição, que a tela também diz) não se repete no bloco, porque `tests/ui/language.spec.ts` procura cada entrada de `ptBR` uma vez só no bundle. `tests/test_server_texts.py` (em `npm test`) falha se uma frase ficar sem entrada, se o bloco tiver uma entrada que o servidor não diz, se os parâmetros diferirem ou se sobrar um literal em português em `server/`. Uma frase sem entrada apareceria em inglês na tela, sem erro.
-- Um parâmetro que a frase nomeia não pode ser `None` nem outro objeto: a interface mostraria a frase inglesa. O nome `context` não serve de parâmetro (o `t()` o lê como contexto).
-- O português do bloco é o que as versões anteriores à 1.0, não publicadas, escreviam: `tests/findings_before_english.py` e `tests/server_phrases_before_english.json` registram o que ela escrevia, e os testes que os leem mostram o que mudou. A interface nunca lê uma frase que essa versão guardou no estado (um achado de referência salva, o motivo de uma atualização recusada): em português ela aparece como veio.
-- Não monte frase por concatenação nem com f-string: o `str` resultante perde a frase-modelo e aparece em inglês. Uma frase dentro de outra vai como parâmetro (`reason=say(…)`), e a interface a traduz por si.
-- Um número vai como está (`20000`); `number(5000)` escreve `5,000`, que a interface escreve de novo no idioma dela (`5.000`).
-- O que a interface precisa ler de uma observação vai como parâmetro da frase (mesmo sem aparecer nela) ou, num sinal, como campo: nenhuma tela procura um dado dentro de uma frase.
-- Texto que só a CLI escreve (ajuda, `schema`, validação de suíte e de snapshot) é um literal inglês comum, sem entrada no pacote.
-- Um teste que afirma uma frase afirma a inglesa; `tests/server_pack.py` (`portuguese`) dá o que a interface em português mostra para ela, quando o teste quer afirmar isso também.
+- The value is a `str` with the finished English phrase, which the CLI, the `audit` report and the log write as it is. The API sends alongside it the template phrase and the parameters (`messagePhrase`, `errorPhrase`), and the interface looks up the template phrase in the `ptBRServer` block, at the end of `src/i18n/pt-BR.ts`, and then in the interface pack (`ptBR`).
+- When writing or changing a server phrase, add or update its entry in that block, with the same `{parameters}`; a phrase that `ptBR` already has with the same Portuguese (the editing refusals, which the screen also says) is not repeated in the block, because `tests/ui/language.spec.ts` looks for each entry of `ptBR` only once in the bundle. `tests/test_server_texts.py` (in `npm test`) fails if a phrase is left without an entry, if the block has an entry the server does not say, if the parameters differ or if a Portuguese literal is left in `server/`. A phrase without an entry would appear in English on screen, with no error.
+- A parameter that the phrase names cannot be `None` or another object: the interface would show the English phrase. The name `context` does not work as a parameter (`t()` reads it as context).
+- The Portuguese of the block is what the pre-1.0, unpublished versions wrote: `tests/findings_before_english.py` and `tests/server_phrases_before_english.json` record what they wrote, and the tests that read them show what changed. The interface never reads a phrase that those versions kept in the state (a finding of a saved baseline, the reason for a refused update): in Portuguese it appears as it came.
+- Do not assemble a phrase by concatenation or with an f-string: the resulting `str` loses the template phrase and appears in English. A phrase inside another goes as a parameter (`reason=say(…)`), and the interface translates it by itself.
+- A number goes as it is (`20000`); `number(5000)` writes `5,000`, which the interface writes again in its language (`5.000`).
+- What the interface needs to read from an observation goes as a parameter of the phrase (even if it does not appear in it) or, in a signal, as a field: no screen looks for a datum inside a phrase.
+- Text that only the CLI writes (help, `schema`, suite and snapshot validation) is an ordinary English literal, with no entry in the pack.
+- A test that asserts a phrase asserts the English one; `tests/server_pack.py` (`portuguese`) gives what the interface in Portuguese shows for it, when the test wants to assert that too.
 
-### Glossário
+### Glossary
 
-Os mesmos termos nos dois idiomas, em rótulos, mensagens e documentação. Ficam iguais em inglês e português: Skill, AGENTS.md, CLAUDE.md, SKILL.md, wikilink, frontmatter, symlink, snapshot.
+The same terms in both languages, in labels, messages and documentation. These stay the same in English and Portuguese: Skill, AGENTS.md, CLAUDE.md, SKILL.md, wikilink, frontmatter, symlink, snapshot.
 
-| Português | English | Nota |
+| Portuguese | English | Note |
 | --- | --- | --- |
-| projeto (o que foi aberto) | project | “root” só na CLI, no JSON e em texto técnico |
-| pasta | folder | `directory` no contrato |
-| projeto salvo; excluir × fechar | saved project; forget × close | fechar (Remover da tela) só tira da tela; excluir tira do aplicativo |
+| projeto (o que foi aberto) | project | “root” only in the CLI, in JSON and in technical text |
+| pasta | folder | `directory` in the contract |
+| projeto salvo; excluir × fechar | saved project; forget × close | close (Remover da tela) only takes it off the screen; forget takes it out of the app |
 | projeto pai / projeto interno; nível | parent project / nested project; level | |
-| Instruções (classe) / ponto de entrada (papel) | Instructions / entry point | os dois são `entry` no contrato |
-| vista; Mapa, Estrutura; Início | view; Map, Structure; Home | o Início é a lista de projetos |
-| barra de vistas | Views strip | onde a vista minimizada fica |
+| Instruções (classe) / ponto de entrada (papel) | Instructions / entry point | both are `entry` in the contract |
+| vista; Mapa, Estrutura; Início | view; Map, Structure; Home | Home is the list of projects |
+| barra de vistas | Views strip | where the minimized view stays |
 | explorador, inspetor, painel inferior | explorer, inspector, bottom panel | |
-| Memória, Skill, Manifesto, Outros | Memory, Skill, Manifest, Other | classes de arquivo |
-| referência (o que está escrito) / relação (o que o app conta e desenha) | reference / relation | sem “citação” nem “conexão” |
+| Memória, Skill, Manifesto, Outros | Memory, Skill, Manifest, Other | file classes |
+| referência (o que está escrito) / relação (o que o app conta e desenha) | reference / relation | no “citation” or “connection” |
 | cita / citado por | references / referenced by | |
-| aponta para (a direção de uma referência: de quem a escreve para o destino) | points to | no mapa de uma pasta, os cartões “Apontam para esta pasta” (o que chega de fora) e “Esta pasta aponta para” (o que sai); a coluna da Estrutura “aponta para” |
+| aponta para (a direção de uma referência: de quem a escreve para o destino) | points to | in a folder's map, the cards “Point to this folder” (what arrives from outside) and “This folder points to” (what leaves); the Structure column “points to” |
 | origem / destino | source / target | |
 | evidência | evidence | |
-| observação (achado na CLI) | observation (finding) | `Issue` no código |
+| observação (achado na CLI) | observation (finding) | `Issue` in the code |
 | Problema / Aviso / Informativo | Problem / Warning / Info | |
 | Auditoria | Audit | |
 | esperada; Marcar como esperada | expected; Mark as expected | |
-| referência ausente | broken reference | código `broken` |
-| Caminho (ferramenta A→B); Definir como A | Trace; Set as A | “path” fica para o caminho de um arquivo |
+| referência ausente | broken reference | code `broken` |
+| Caminho (ferramenta A→B); Definir como A | Trace; Set as A | “path” is kept for the path of a file |
 | passo (uma seta do Caminho); etapa (coluna do mapa do Caminho) | step; File 1, File 2… | |
-| Alterações; referência de comparação | Changes; baseline | `delta` no código |
-| Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | a leitura do app é *scan*; o que o modelo abre são *reads* |
-| citados não encontrados | targets not found | destinos que o leitor não achou, com os nomes sem arquivo |
+| Alterações; referência de comparação | Changes; baseline | `delta` in the code |
+| Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | the app's reading is a *scan*; what the model opens are *reads* |
+| citados não encontrados | targets not found | targets the reader did not find, with the names without a file |
 | Ver (detalhe, evidência, limites) | View | |
 | Somente leitura | Read-only | |
 | Nova arquitetura; prévia | New architecture; preview | |
-| Localizado / Ausente / Fora dos projetos abertos / Em pasta não lida / Não seguido / Não verificado | Found / Missing / Outside open projects / In unread folder / Not followed / Unverified | estado de um destino |
+| Localizado / Ausente / Fora dos projetos abertos / Em pasta não lida / Não seguido / Não verificado | Found / Missing / Outside open projects / In unread folder / Not followed / Unverified | state of a target |

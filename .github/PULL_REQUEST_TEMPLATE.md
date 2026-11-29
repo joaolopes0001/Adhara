@@ -1,14 +1,14 @@
-<!-- Issues e pull requests em inglês são bem-vindos. Guia: CONTRIBUTING.md. -->
+<!-- Issues and pull requests in English or Portuguese are welcome. Guide: CONTRIBUTING.md. -->
 
-**O que muda e por quê**
+**What changes and why**
 
-**Como foi verificado**
+**How it was verified**
 
-<!-- Data, revisão, comando, aprovados/falhos/ignorados e os limites do que foi observado. -->
+<!-- Date, revision, command, passed/failed/skipped and the limits of what was observed. -->
 
-**Antes de abrir**
+**Before opening**
 
-- [ ] Correção de defeito vem com um teste que falha sem ela.
-- [ ] `npm run format:check`, `npm run build`, `npm test` e `npm run test:ui` passam.
-- [ ] Os comentários que a mudança tocou continuam verdadeiros.
-- [ ] Uma mudança visível tem uma linha curta no `CHANGELOG.md`, em **Não lançado**, e o documento dono do assunto está atualizado.
+- [ ] A bug fix comes with a test that fails without it.
+- [ ] `npm run format:check`, `npm run build`, `npm test` and `npm run test:ui` pass.
+- [ ] The comments the change touched are still true.
+- [ ] A visible change has a short line in `CHANGELOG.md`, under **Unreleased**, and the document that owns the subject is updated.
