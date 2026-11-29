@@ -1,4 +1,4 @@
-name: Verificações
+name: Checks
 
 on:
   push:
@@ -31,9 +31,9 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - name: Testes de interface com fixtures temporárias
+      - name: UI tests with temporary fixtures
         run: npm run test:ui -- --grep-invert 'Optional run on a real directory copy'
-      - name: Artefatos de falhas
+      - name: Failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
