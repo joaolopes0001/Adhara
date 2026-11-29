@@ -83,7 +83,7 @@ class CLIContractTests(unittest.TestCase):
         for path in stale:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('old build')
-        with patch.multiple(install, SOURCE=source, DEST=dest, APPLICATIONS=apps, BIN=binary), \
+        with patch.multiple(install, SOURCE=source, DEST=dest, LEGACY_DEST=self.folder / 'legacy', APPLICATIONS=apps, BIN=binary), \
                 patch.object(install.shutil, 'which', return_value=None), \
                 contextlib.redirect_stdout(io.StringIO()):
             install.main([])
@@ -94,6 +94,8 @@ class CLIContractTests(unittest.TestCase):
         self.assertTrue((dest / 'server/main.py').is_file())
         self.assertEqual(sorted(path.name for path in dest.iterdir()), ['aae.py', 'dist', 'icon.svg', 'launch.py', 'server', 'state'])
         self.assertTrue(os.access(binary / 'aae', os.X_OK))
+        self.assertTrue(os.access(binary / 'adhara', os.X_OK))
+        self.assertEqual(sorted(path.name for path in apps.iterdir()), ['adhara.desktop'])
         result = subprocess.run([str(binary / 'aae'), 'audit', '--root', 'lab/atlas', '--suite', 'lab/suite.json'],
                                 cwd=self.folder, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

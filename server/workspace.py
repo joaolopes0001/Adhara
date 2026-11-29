@@ -1,6 +1,7 @@
 """App-owned state (projects, notes, marks, the roots where editing is enabled) and transactional creation of new
 architecture directories."""
 import errno
+import fcntl
 import json
 import os
 import re
@@ -15,7 +16,7 @@ from scanner import DIRECTORY_FLAGS, MAX_ROOTS, extract, kind as file_kind, open
 import delta as readings
 import editing
 import expected as marks
-from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, protected_paths
+from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, legacy_state_dir, protected_paths
 from texts import is_text, of, plural, restored, say, unwire, wire
 
 TYPES = {'agent', 'memory', 'tool', 'policy', 'workflow', 'document'}
@@ -92,6 +93,35 @@ class StateWriteError(OSError):
     def __init__(self, directory, cause):
         super().__init__(cause.errno, cause.strerror)
         self.message = state_problem(directory, cause)
+
+
+SERVER_LOCK = 'server.lock'
+
+
+def guard_state(state_dir):
+    """Refuses to write the state if it is protected or if the configuration is broken (fails closed)."""
+    if is_protected(state_dir):
+        raise ValueError(say('The app state cannot be kept here. {reason}', reason=PROTECTED_MESSAGE))
+
+
+def hold_state(state_dir):
+    """Take the state folder for this process: an exclusive lock on ``server.lock``, kept until the process ends.
+
+    Returns the descriptor, or ``None`` while another process holds the lock: two servers on one state would each
+    save their own copy of it over the other's. The lock ends with the process, even a killed one, and the descriptor
+    is not inherited by child processes. The folder is checked against the protected paths before anything is
+    written in it.
+    """
+    directory = Path(state_dir).expanduser().resolve()
+    guard_state(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    fd = os.open(directory / SERVER_LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
 
 
 class Workspace:
@@ -186,9 +216,7 @@ class Workspace:
         return valid, errors
 
     def _guard_state(self):
-        """Refuses to write the state if it is protected or if the configuration is broken (fails closed)."""
-        if is_protected(self.state_dir):
-            raise ValueError(say('The app state cannot be kept here. {reason}', reason=PROTECTED_MESSAGE))
+        guard_state(self.state_dir)
 
     def save(self, state=None):
         self._guard_state()
@@ -237,7 +265,9 @@ class Workspace:
         return editing.honored(self.model, self.state.get(EDITING, {}), self._state_dirs())
 
     def _state_dirs(self):
-        return [self.state_dir, default_state_dir()]
+        # The state of version 1.0.0, kept next to the new one or reached through its link, is the app's state too.
+        legacy = legacy_state_dir()
+        return [self.state_dir, default_state_dir()] + ([legacy] if os.path.isdir(legacy) else [])
 
     def enable_editing(self, root):
         """Enable editing on the opened `root` until it is disabled or the project forgotten; returns {editing}.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts an isolated Agent Architecture Explorer instance: free port, temporary state and HOME.
+# Starts an isolated Adhara instance: free port, temporary state and HOME.
 # Usage: start.sh [--lab] [--port N]
 #   --lab      creates the synthetic audit lab in the temporary HOME
 #   --port N   uses port N (default: a free port picked by the system)
@@ -36,18 +36,11 @@ trap cleanup EXIT
 touch "$BASE/.aae-isolated"
 mkdir -p "$BASE/home" "$BASE/state"
 
-# With HOME swapped, the server would not read the machine's protected-paths.txt: copy it with ~ expanded.
-REAL_FILE="$HOME/.local/share/agent-architecture-explorer/state/protected-paths.txt"
-if [ -f "$REAL_FILE" ]; then
-  python3 - "$REAL_FILE" "$BASE/state/protected-paths.txt" "$HOME" <<'PY'
-import sys
-source, target, home = sys.argv[1:]
-lines = []
-for line in open(source, encoding='utf-8').read().splitlines():
-    entry = line.strip()
-    lines.append(home + entry[1:] if entry == '~' or entry.startswith('~/') else line)
-open(target, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
-PY
+# With HOME swapped, the server would not read the machine's protected-paths.txt lists: copy their entries, as
+# server/protected.py reads them (checked, with ~ expanded), into the temporary state. A broken list stops here.
+ENTRIES=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import protected; print("\n".join(str(entry) for source in protected.sources({}) for entry in source.entries))' "$ROOT/server")
+if [ -n "$ENTRIES" ]; then
+  printf '%s\n' "$ENTRIES" > "$BASE/state/protected-paths.txt"
 fi
 
 if [ "$LAB" = 1 ]; then

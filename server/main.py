@@ -16,12 +16,13 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).parent))
 import compat  # noqa: F401 - first: Path.resolve as on Python 3.13+ (a symlink loop is OSError ELOOP)
 from scanner import MAX_ROOTS, ReaderError, find_path
-from workspace import StateWriteError, Workspace, blueprint, create_directory
+from workspace import SERVER_LOCK, StateWriteError, Workspace, blueprint, create_directory, hold_state
 from editing import EDITABLE, MAX_BYTES as EDIT_MAX_BYTES, Refusal
 from protected import configure_state_dir, default_state_dir, describe
 from peer import peer_uid
 from texts import of, say, spelled
 
+PRODUCT = 'adhara'  # The launcher reuses a server on the port only when /api/session answers this name.
 BODY_LIMIT = 256000
 # Only a save carries a document. 256 KiB of text escaped as JSON (`\u0001` is six bytes for one) still fits; the core
 # measures the text again after decoding.
@@ -277,7 +278,7 @@ def make_handler(workspace, static_dir, token):
                 return
             try:
                 if route.path == '/api/session':
-                    self.send_data({'token': token, 'home': str(Path.home()), 'defaultParent': str(Path.home()), 'version': '1.0.0', 'product': 'agent-architecture-explorer',
+                    self.send_data({'token': token, 'home': str(Path.home()), 'defaultParent': str(Path.home()), 'version': '1.0.0', 'product': PRODUCT,
                                     'edit': {'extensions': sorted(EDITABLE), 'maxBytes': EDIT_MAX_BYTES}})
                 elif route.path == '/api/workspace':
                     with workspace.lock:
@@ -407,12 +408,21 @@ def main():
     parser.add_argument('--static-dir', default=str(Path(__file__).resolve().parents[1] / 'dist'))
     args = parser.parse_args()
     configure_state_dir(args.state_dir)
+    state = Path(args.state_dir).expanduser().resolve()
+    try:
+        held = hold_state(state)  # Kept open, and so locked, until the process ends.
+    except ValueError as exc:
+        raise SystemExit(f'Adhara did not start: {exc}') from None
+    except OSError as exc:
+        raise SystemExit(f'Adhara did not start: could not lock {state / SERVER_LOCK}: {exc.strerror or exc}.') from None
+    if held is None:
+        raise SystemExit(f'Adhara did not start: another server is already using the state folder {state}.')
     try:
         workspace = Workspace(args.state_dir)
     except ValueError as exc:
-        raise SystemExit(f'Agent Architecture Explorer did not start: {exc}') from None
+        raise SystemExit(f'Adhara did not start: {exc}') from None
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(workspace, Path(args.static_dir), secrets.token_urlsafe(32)))
-    print(f'Agent Architecture Explorer: http://127.0.0.1:{server.server_port}', flush=True)
+    print(f'Adhara: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         print('Protected paths: ' + '; '.join(describe()), flush=True)
     except ValueError:

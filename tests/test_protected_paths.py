@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import shutil
+import socket
 from pathlib import Path
 import subprocess
 import sys
@@ -21,6 +23,16 @@ from protected import ENVIRONMENT, STATE_FILE, configure_state_dir, default_stat
 from scanner import scan
 from workspace import Workspace, create_directory
 from tests.server_pack import portuguese
+
+
+def free_port():
+    """A free loopback port, never the one of the personal installation or of the interface suite."""
+    while True:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        if port not in (47831, 47839):
+            return port
 
 
 def tree(root):
@@ -270,7 +282,7 @@ class StateFileTests(Fixture, unittest.TestCase):
 
     def default_state(self):
         """The default state directory is inside the temporary HOME of the suite (never the real one)."""
-        directory = self.base / 'home' / '.local/share/agent-architecture-explorer/state'
+        directory = self.base / 'home' / '.local/share/adhara/state'
         directory.mkdir(parents=True)
         return directory
 
@@ -299,8 +311,82 @@ class StateFileTests(Fixture, unittest.TestCase):
             self.assertEqual(sources[ENVIRONMENT], 1)
             self.assertEqual(sources[str(default / STATE_FILE)], 1)
             self.assertEqual(sources[str(other_state / STATE_FILE)], 1)
-            self.assertEqual(default_state_dir(), home / '.local/share/agent-architecture-explorer/state')
+            self.assertEqual(default_state_dir(), home / '.local/share/adhara/state')
         self.assertEqual(server_main.default_state_dir, default_state_dir)
+
+    def legacy_state(self):
+        """The state directory of version 1.0.0, inside the temporary HOME of the suite."""
+        directory = self.base / 'home' / '.local/share/agent-architecture-explorer/state'
+        directory.mkdir(parents=True)
+        return directory
+
+    def test_the_default_state_of_1_0_0_holds_while_only_it_exists(self):
+        home = self.base / 'home'
+        current, legacy = home / '.local/share/adhara/state', home / '.local/share/agent-architecture-explorer/state'
+        with patch.dict(os.environ, {'HOME': str(home)}):
+            self.assertEqual(default_state_dir(), current)  # Neither exists.
+            legacy.mkdir(parents=True)
+            self.assertEqual(default_state_dir(), legacy)
+            # A newer checkout keeps the protection of the list there (the CLI, the development server).
+            self.listing(str(self.protected), state=legacy)
+            self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
+            self.assertEqual([source.name for source in protected.sources({})], [ENVIRONMENT, str(legacy / STATE_FILE), str(self.state / STATE_FILE)])
+            current.mkdir(parents=True)
+            self.assertEqual(default_state_dir(), current)  # Both: the new one is the default.
+            shutil.rmtree(legacy)
+            self.assertEqual(default_state_dir(), current)
+
+    def test_the_list_of_1_0_0_counts_while_it_is_there_next_to_the_new_state(self):
+        home = self.base / 'home'
+        default, legacy = self.default_state(), self.legacy_state()
+        second = self.base / 'second'
+        second.mkdir()
+        self.listing(str(self.protected), state=legacy)
+        self.listing(str(second), state=default)
+        with patch.dict(os.environ, {'HOME': str(home)}):
+            self.assertEqual(default_state_dir(), default)
+            for path in (self.protected / 'AGENTS.md', second / 'x'):
+                with self.subTest(path=path):
+                    self.assertTrue(is_protected(path, {}))
+            self.assertFalse(is_protected(self.other, {}))  # Control: not listed.
+            self.assertEqual([(source.name, len(source.entries)) for source in protected.sources({})],
+                             [(ENVIRONMENT, 0), (str(default / STATE_FILE), 1), (str(legacy / STATE_FILE), 1), (str(self.state / STATE_FILE), 0)])
+            with self.assertRaisesRegex(ValueError, 'is protected'):
+                create_directory({**self.payload, 'parent': str(self.protected)})
+            (legacy / STATE_FILE).unlink()
+            self.assertFalse(is_protected(self.protected / 'AGENTS.md', {}))
+            self.assertNotIn(str(legacy / STATE_FILE), [source.name for source in protected.sources({})])
+        self.assertEqual(tree(self.protected), ['AGENTS.md'])
+
+    def test_a_broken_list_of_1_0_0_refuses(self):
+        home = self.base / 'home'
+        self.default_state()
+        legacy = self.legacy_state()
+        with patch.dict(os.environ, {'HOME': str(home)}):
+            for content in ('relativo\n', f'{self.protected}\nnao-existe\n'):
+                with self.subTest(content=content):
+                    (legacy / STATE_FILE).write_text(content)
+                    with self.assertRaisesRegex(ValueError, re.escape(str(legacy / STATE_FILE)) + '.*line'):
+                        is_protected(self.other, {})
+                    with self.assertRaises(ValueError):
+                        create_directory({**self.payload, 'parent': str(self.other)})
+            (legacy / STATE_FILE).unlink()
+            (legacy / STATE_FILE).symlink_to(self.base / 'nao-existe')
+            with self.assertRaisesRegex(ValueError, 'link is broken'):
+                is_protected(self.other, {})
+        self.assertEqual(tree(self.other), [])
+
+    def test_the_list_of_1_0_0_reached_through_a_link_is_read_once(self):
+        home = self.base / 'home'
+        default = self.default_state()
+        self.listing(str(self.protected), state=default)
+        # The installer's link at the old name; and a server started with --state-dir on the old name.
+        (home / '.local/share/agent-architecture-explorer').symlink_to('adhara', target_is_directory=True)
+        with patch.dict(os.environ, {'HOME': str(home)}):
+            self.assertEqual([source.name for source in protected.sources({})], [ENVIRONMENT, str(default / STATE_FILE), str(self.state / STATE_FILE)])
+            self.assertTrue(is_protected(self.protected / 'AGENTS.md', {}))
+            configure_state_dir(home / '.local/share/agent-architecture-explorer/state')
+            self.assertEqual([source.name for source in protected.sources({})], [ENVIRONMENT, str(default / STATE_FILE)])
 
     def test_broken_default_file_stops_even_with_another_state_configured(self):
         default = self.default_state()
@@ -378,6 +464,7 @@ class StateFileTests(Fixture, unittest.TestCase):
         with self.unconfigured(), patch.object(sys, 'argv', ['main.py', '--state-dir', str(listed), '--port', '0']):
             with self.assertRaisesRegex(SystemExit, STATE_FILE):
                 server_main.main()
+        self.assertEqual(tree(listed), [STATE_FILE])  # Refused before the lock file is written in it.
 
     def test_re_reading_is_cheap_for_the_snapshot_loop(self):
         entries = [self.base / f'entry-{index}' for index in range(20)]
@@ -528,7 +615,7 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
 
     def test_cli_protected_lists_effective_entries_and_fails_when_broken(self):
         home = self.base / 'home'
-        default = home / '.local/share/agent-architecture-explorer/state'
+        default = home / '.local/share/adhara/state'
         default.mkdir(parents=True)
         (default / STATE_FILE).write_text(f'# pessoal\n{self.protected}\n')
         base_env = {'HOME': str(home), 'PATH': os.environ.get('PATH', '')}
@@ -573,13 +660,60 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
         self.assertIn(f'{self.state / STATE_FILE}: 2 entries', line)
         self.assertIn(f'{ENVIRONMENT}: absent', line)
 
+    def test_cli_and_server_log_name_the_list_of_1_0_0(self):
+        home = self.base / 'home'
+        default, legacy = home / '.local/share/adhara/state', home / '.local/share/agent-architecture-explorer/state'
+        default.mkdir(parents=True)
+        legacy.mkdir(parents=True)
+        (legacy / STATE_FILE).write_text(f'{self.protected}\n')
+        env = {'HOME': str(home), 'PATH': os.environ.get('PATH', '')}
+        result = subprocess.run([sys.executable, '-B', '-m', 'server.cli', 'protected'], cwd=REPO, capture_output=True,
+                                text=True, timeout=20, env=env)
+        report = json.loads(result.stdout)
+        self.assertEqual((result.returncode, report['status']), (0, 'pass'))
+        self.assertEqual([(source['source'], source['present'], source['entries']) for source in report['sources']],
+                         [(ENVIRONMENT, False, 0), (str(default / STATE_FILE), False, 0), (str(legacy / STATE_FILE), True, 1)])
+        self.assertEqual(report['entries'], [{'path': str(self.protected), 'source': str(legacy / STATE_FILE)}])
+        static = self.base / 'static'
+        static.mkdir()
+        process = subprocess.Popen([sys.executable, '-I', str(REPO / 'server/main.py'), '--port', '0', '--state-dir', str(self.state),
+                                    '--static-dir', str(static)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        try:
+            self.assertIn('http://127.0.0.1:', process.stdout.readline())
+            line = process.stdout.readline()
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+            process.stdout.close()
+            process.stderr.close()
+        self.assertIn(f'{default / STATE_FILE}: absent; {legacy / STATE_FILE}: 1 entry; {self.state / STATE_FILE}: absent', line)
+
+    def test_the_interface_tests_copy_every_list_of_the_machine_from_any_directory(self):
+        playwright = REPO / 'node_modules/.bin/playwright'
+        if not playwright.exists():
+            self.skipTest('no node_modules: run npm ci to check the Playwright configuration')
+        home = self.base / 'home'
+        for name, entry in (('adhara', 'new-list'), ('agent-architecture-explorer', 'old-list')):
+            (home / '.local/share' / name / 'state').mkdir(parents=True)
+            (home / '.local/share' / name / 'state' / STATE_FILE).write_text(f'# synthetic\n~/{entry}\n')
+            (home / entry).mkdir()
+        elsewhere, temporary = self.base / 'elsewhere', self.base / 'tmp'
+        elsewhere.mkdir()
+        temporary.mkdir()
+        env = {'HOME': str(home), 'PATH': os.environ.get('PATH', ''), 'TMPDIR': str(temporary), 'AAE_UI_PORT': str(free_port())}
+        result = subprocess.run([str(playwright), 'test', '--list', '-c', str(REPO / 'playwright.config.ts')], cwd=elsewhere,
+                                capture_output=True, text=True, timeout=120, env=env)
+        copies = list(temporary.glob('aae-ui-run-*/state/' + STATE_FILE))
+        self.assertEqual(len(copies), 1, result.stdout + result.stderr)
+        self.assertEqual(copies[0].read_text(), f'{home / "new-list"}\n{home / "old-list"}\n')
+
     def test_launcher_ignores_lines_of_a_previous_run(self):
         log = self.base / 'server.log'
-        log.write_text('Agent Architecture Explorer did not start: an earlier run.\n')
+        log.write_text('Adhara did not start: an earlier run.\n')
         with log.open('a') as handle:
             start = handle.tell()
             handle.write('nova linha\n\n')
-        self.assertEqual(start, len('Agent Architecture Explorer did not start: an earlier run.\n'.encode()))
+        self.assertEqual(start, len('Adhara did not start: an earlier run.\n'.encode()))
         self.assertEqual(launch.last_log_line(log, start), 'nova linha')
         with log.open('a') as handle:  # A run without output: nothing of the previous one shows.
             start = handle.tell()
@@ -587,16 +721,16 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
 
     def test_state_directory_reached_through_a_symlink_is_listed_once(self):
         real = self.base / 'real-home'
-        (real / '.local/share/agent-architecture-explorer/state').mkdir(parents=True)
+        (real / '.local/share/adhara/state').mkdir(parents=True)
         (self.base / 'link-home').symlink_to(real, target_is_directory=True)
-        configure_state_dir(real / '.local/share/agent-architecture-explorer/state')
+        configure_state_dir(real / '.local/share/adhara/state')
         with patch.dict(os.environ, {'HOME': str(self.base / 'link-home')}):
             names = [source.name for source in protected.sources({})]
         self.assertEqual(len(names), 2, names)  # The variable and a single file.
 
     def test_launcher_reports_the_last_non_empty_log_line(self):
         log = self.base / 'server.log'
-        log.write_text('old\nAgent Architecture Explorer did not start: protected-paths.txt (line 2): the path x does not exist.\n\n  \n')
+        log.write_text('old\nAdhara did not start: protected-paths.txt (line 2): the path x does not exist.\n\n  \n')
         self.assertIn('line 2', launch.last_log_line(log))
         self.assertEqual(launch.last_log_line(self.base / 'ausente.log'), '')
 

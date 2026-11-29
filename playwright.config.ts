@@ -1,7 +1,9 @@
 import { defineConfig } from '@playwright/test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setLanguage } from './src/i18n';
 
 // TRANSITIONAL: the counterpart, on the Node side, of the `storageState` below. A few specs read a
@@ -25,29 +27,25 @@ process.env.TMPDIR = run;
 const state = join(run, 'state');
 // The test backend runs with a HOME of its own inside the run directory: the folder dialogs start there
 // and list only what the specs put in it, never the personal folders of whoever runs the suite. With
-// HOME swapped, the server would not find the protected-paths.txt of the default state, so the
-// machine's list is copied into the state of the run, with `~` written as the real home, and the
-// protection stays in force (as .claude/skills/run-isolated/start.sh does).
+// HOME swapped, the server would not find the machine's protected-paths.txt lists, so their entries,
+// as server/protected.py reads them (checked, with `~` expanded), are copied into the state of the
+// run, and the protection stays in force (as .claude/skills/run-isolated/start.sh does).
 const home = join(run, 'home');
 if (process.env.TEST_WORKER_INDEX === undefined) {
   mkdirSync(home, { recursive: true });
   mkdirSync(state, { recursive: true });
-  const machine = join(
-    homedir(),
-    '.local/share/agent-architecture-explorer/state/protected-paths.txt',
-  );
-  if (existsSync(machine))
-    writeFileSync(
-      join(state, 'protected-paths.txt'),
-      readFileSync(machine, 'utf8')
-        .split('\n')
-        .map((line) =>
-          line.trim() === '~' || line.trim().startsWith('~/')
-            ? homedir() + line.trim().slice(1)
-            : line,
-        )
-        .join('\n'),
-    );
+  // The path of server/ comes from this file, so the suite also runs from another directory.
+  const entries = execFileSync(
+    'python3',
+    [
+      '-B',
+      '-c',
+      'import sys; sys.path.insert(0, sys.argv[1]); import protected; print("\\n".join(str(entry) for source in protected.sources({}) for entry in source.entries))',
+      fileURLToPath(new URL('./server', import.meta.url)),
+    ],
+    { encoding: 'utf8' },
+  ).trim();
+  if (entries) writeFileSync(join(state, 'protected-paths.txt'), entries + '\n');
 }
 const executablePath =
   process.env.AAE_CHROMIUM || ['/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);

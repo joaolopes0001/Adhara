@@ -264,7 +264,7 @@ class CreationDefaultsTests(unittest.TestCase):
                               or re.fullmatch(r'- \[[\w-]+\]\(\w+/[\w-]+\.md\): .+', line)):
                         self.fail(f'unexpected line in the entry ({language}): {line!r}')
                 self.assertEqual(headings, ENTRY_HEADINGS[language])
-                for word in ('manifest', 'Agent Architecture Explorer', 'aae audit', '<!--'):
+                for word in ('manifest', 'Agent Architecture Explorer', 'Adhara', 'aae audit', '<!--'):
                     self.assertNotIn(word, entry)
 
     def test_signals_about_the_drawn_structure_stay(self):

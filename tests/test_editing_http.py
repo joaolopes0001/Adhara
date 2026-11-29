@@ -167,6 +167,27 @@ class Fixture:
 
 
 class GrantTests(Fixture, unittest.TestCase):
+    def test_the_state_of_1_0_0_next_to_the_new_one_is_not_editable(self):
+        legacy = self.home / '.local/share/agent-architecture-explorer/state'
+        legacy.mkdir(parents=True)
+        (self.home / '.local/share/adhara/state').mkdir(parents=True)
+        note = legacy / 'LEIA.md'
+        note.write_text('# Leia\n')
+        folder = legacy.parent  # The folder of 1.0.0 opened as a project: it can be granted, its state cannot.
+        (folder / 'AGENTS.md').write_text('# 1.0.0\n[Leia](state/LEIA.md)\n')
+        self.ws.open(str(folder))
+        self.ws.enable_editing(str(folder))
+        for call in (lambda: self.ws.edit_read(str(note)), lambda: self.ws.edit_save(str(note), '0' * 64, '# Changed\n')):
+            with self.assertRaises(editing.Refusal) as caught:
+                call()
+            self.assertEqual(caught.exception.code, 'app-state')
+        self.ws.open(str(legacy))
+        with self.assertRaises(editing.Refusal) as caught:
+            self.ws.enable_editing(str(legacy))
+        self.assertEqual(caught.exception.code, 'app-state')
+        self.assertEqual(note.read_text(), '# Leia\n')
+        self.assertEqual(sorted(path.name for path in legacy.iterdir()), ['LEIA.md'])
+
     def test_session_says_what_is_editable(self):
         status, session = self.call('/api/session', method='GET', token=None)
         self.assertEqual(status, 200)

@@ -49,7 +49,7 @@ the grant records; `granting_root` chooses, for a path, the root whose grant app
 (the most specific opened root that contains it, which needs a grant of its own, for the
 same folder that was there when the grant was given, never `/`, the home folder or a
 folder above it); `honored` says which grants of the opened roots are not refused now.
-`state_dirs` are the app state directories (configured and default). Callers hold the
+`state_dirs` are the app state directories (configured, default and, when it is there, that of 1.0.0). Callers hold the
 workspace lock. The reader modules are imported, never changed.
 """
 from __future__ import annotations

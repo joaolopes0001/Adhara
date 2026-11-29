@@ -1,9 +1,11 @@
 """Protected paths: AAE_PROTECTED_PATHS and protected-paths.txt; standard library only.
 
-Three sources add up:
+Four sources add up:
 
 * the variable AAE_PROTECTED_PATHS (absolute paths separated by ``os.pathsep``);
 * ``protected-paths.txt`` in the default state directory (``default_state_dir()``);
+* ``protected-paths.txt`` in the state directory of version 1.0.0, while it is there and
+  is another file: a folder of 1.0.0 left next to the new one keeps its protection;
 * ``protected-paths.txt`` in the state directory set by ``configure_state_dir`` (the
   server calls it with ``--state-dir``), when it is another directory.
 
@@ -65,9 +67,20 @@ class Source(NamedTuple):
     present: bool
 
 
-def default_state_dir() -> Path:
-    """Default state directory of the installed app (the only place that defines it)."""
+def legacy_state_dir() -> Path:
+    """State directory of version 1.0.0, which installed into ``~/.local/share/agent-architecture-explorer``."""
     return Path.home() / '.local/share/agent-architecture-explorer/state'
+
+
+def default_state_dir() -> Path:
+    """Default state directory of the installed app (the only place that defines it).
+
+    It is ``~/.local/share/adhara/state``. The installer moves the folder of version 1.0.0 to the new place; until it
+    runs, a newer checkout on the same machine (the CLI, the development server) keeps using the old state. So the old
+    state is the default while it exists and the new one does not.
+    """
+    current, legacy = Path.home() / '.local/share/adhara/state', legacy_state_dir()
+    return legacy if not os.path.lexists(current) and os.path.isdir(legacy) else current
 
 
 def configure_state_dir(path) -> None:
@@ -134,14 +147,37 @@ def _read(path: Path) -> str | None:
         raise InvalidInput(say('{origin} is not valid UTF-8 text.', origin=origin)) from exc
 
 
+def _present(path: Path) -> bool:
+    """Whether something is at ``path``; a failure other than its absence counts, so that reading it refuses."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
+
+
 def _state_files() -> list[Path]:
     try:
         directories = [default_state_dir().resolve()]
+        legacy = legacy_state_dir() / STATE_FILE
     except RuntimeError as exc:
         raise InvalidInput(say('Could not determine the default state directory.')) from exc
     if _state_dir is not None and _state_dir not in directories:
         directories.append(_state_dir)
-    return [directory / STATE_FILE for directory in directories]
+    files = [directory / STATE_FILE for directory in directories]
+    # The installer leaves the old name as a link to the new folder: through it, the same file is read only once.
+    if _present(legacy) and not any(_same_file(legacy, file) for file in files):
+        files.insert(1, legacy)
+    return files
 
 
 def sources(environ=None) -> list[Source]:

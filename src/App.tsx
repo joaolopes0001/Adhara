@@ -2202,8 +2202,8 @@ export default function App() {
         }
       >
         <header className="app-header" ref={headerRef}>
-          <div className="brand" title="Agent Architecture Explorer">
-            <img src="/icon.svg" alt="Agent Architecture Explorer" />
+          <div className="brand" title="Adhara">
+            <img src="/icon.svg" alt="Adhara" />
           </div>
           <div className="history-controls">
             {!!model?.roots.length && (

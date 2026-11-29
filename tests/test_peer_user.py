@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -394,6 +395,31 @@ class LauncherTests(ServerFixture, unittest.TestCase):
     def test_this_users_server_is_alive(self):
         self.assertIs(launch.server_alive(self.port), True)
 
+    def test_a_server_of_1_0_0_stops_the_launcher_and_another_program_is_not_the_server(self):
+        with patch.object(main, 'PRODUCT', 'agent-architecture-explorer'):
+            with self.assertRaises(launch.OlderVersion) as caught:
+                launch.server_alive(self.port)
+            self.assertIn(f'Version 1.0.0 of the app is running on port {self.port}', str(caught.exception))
+            with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):  # Another user's: not asked.
+                self.assertIs(launch.server_alive(self.port), False)
+        with patch.object(main, 'PRODUCT', 'something-else'):
+            self.assertIs(launch.server_alive(self.port), False)
+
+    def test_the_launcher_starts_no_second_server_next_to_one_of_1_0_0(self):
+        state = self.base / 'launcher-state'
+        state.mkdir()
+        runtime = state / 'server.json'
+        runtime.write_text(json.dumps({'port': self.port, 'pid': 1}))
+        with patch.object(main, 'PRODUCT', 'agent-architecture-explorer'), patch.object(launch, 'STATE', state), \
+                patch.object(launch.subprocess, 'Popen', side_effect=AssertionError('a second server was started')), \
+                patch.object(sys, 'argv', ['launch.py', '--print-url']), self.assertRaises(launch.OlderVersion):
+            launch.main()
+        self.assertEqual(json.loads(runtime.read_text()), {'port': self.port, 'pid': 1})
+        with patch.object(launch, 'STATE', state), patch.object(sys, 'argv', ['launch.py', '--print-url']), \
+                patch('sys.stdout', new=io.StringIO()) as output:  # Control: the server of this version is reused.
+            launch.main()
+        self.assertEqual(output.getvalue(), f'http://127.0.0.1:{self.port}\n')
+
     def test_a_port_held_by_another_user_is_not_the_server_whatever_it_answers(self):
         with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):
             self.assertIs(launch.server_alive(self.port), False)
@@ -414,10 +440,49 @@ class LauncherTests(ServerFixture, unittest.TestCase):
             with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):  # another user's refusal is not ours
                 self.assertIs(launch.server_alive(self.port), False)
 
+    def test_the_files_the_launcher_writes_are_this_users_only(self):
+        fresh, existing = self.base / 'fresh/state', self.base / 'existing'
+        existing.mkdir()
+        for name in ('launch.lock', 'server.log', 'server.json'):
+            (existing / name).write_text('old\n' if name == 'server.log' else '')
+            (existing / name).chmod(0o644)
+        for state in (fresh, existing):
+            with self.subTest(state=state.name):
+                launch_starting_a_server(state)
+                if state is fresh:
+                    self.assertEqual(state.stat().st_mode & 0o777, 0o700)
+                for name in ('launch.lock', 'server.log', 'server.json'):
+                    self.assertEqual((state / name).stat().st_mode & 0o777, 0o600, name)
+                self.assertEqual(json.loads((state / 'server.json').read_text()), {'port': 47831, 'pid': 4242})
+        self.assertTrue((existing / 'server.log').read_text().startswith('old\n'))
+
     def test_nothing_listening_is_not_alive(self):
         self.server.shutdown()
         self.server.server_close()
         self.assertIs(launch.server_alive(self.port), False)
+
+
+def launch_starting_a_server(state):
+    """launch.main() on `state` through the path that starts a server; the socket and the server are fakes, so no port
+    is bound and nothing runs."""
+    class Socket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def bind(self, address):
+            self.address = address
+
+        def getsockname(self):
+            return self.address
+
+    server = types.SimpleNamespace(pid=4242, poll=lambda: None, terminate=lambda: None)
+    with patch.object(launch, 'STATE', state), patch.object(launch, 'server_alive', side_effect=[False, True]), \
+            patch.object(launch.socket, 'socket', Socket), patch.object(launch.subprocess, 'Popen', return_value=server), \
+            patch.object(sys, 'argv', ['launch.py', '--print-url']), patch('sys.stdout', new=io.StringIO()):
+        launch.main()
 
 
 CLIENT = ('import http.client, sys\n'
@@ -459,6 +524,25 @@ class OtherKernelUserTests(ServerFixture, unittest.TestCase):
         if probe.returncode:
             self.skipTest(f'namespace de usuário indisponível: {probe.stderr.strip()[:200]}')
         return prefix, int(sub_uid)
+
+    def test_another_kernel_uid_cannot_open_the_files_the_launcher_writes(self):
+        prefix, _ = self.other_user()
+        state = self.base / 'launcher-state'
+        state.mkdir(mode=0o755)
+        self.base.chmod(0o755)  # Reachable, as a state folder under a HOME that others can cross.
+        launch_starting_a_server(state)
+        (state / 'control').write_text('x')
+        (state / 'control').chmod(0o644)
+        names = ['control', 'launch.lock', 'server.log', 'server.json']
+        code = ('import sys\nfor path in sys.argv[1:]:\n    try:\n        open(path, "rb").close(); print("open")\n'
+                '    except PermissionError:\n        print("denied")\n')
+        result = subprocess.run(prefix + ['env', '-i', 'PATH=/usr/bin:/bin', '/usr/bin/python3', '-I', '-c', code,
+                                          *(str(state / name) for name in names)], capture_output=True, text=True, cwd='/', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        answers = dict(zip(names, result.stdout.split()))
+        if answers.get('control') != 'open':
+            self.skipTest('the other user cannot reach the temporary folder here')
+        self.assertEqual(answers, {'control': 'open', 'launch.lock': 'denied', 'server.log': 'denied', 'server.json': 'denied'})
 
     def test_another_kernel_uid_is_refused_and_the_same_user_in_a_namespace_is_served(self):
         prefix, other = self.other_user()

@@ -1,6 +1,6 @@
 ---
 name: run-isolated
-description: Starts the Agent Architecture Explorer in isolation (free port, temporary state and HOME) to see a change working in the browser, take screenshots or drive the interface, without touching the personal installation. Use for "run the app", "see it working" and manual interface tests.
+description: Starts Adhara in isolation (free port, temporary state and HOME) to see a change working in the browser, take screenshots or drive the interface, without touching the personal installation. Use for "run the app", "see it working" and manual interface tests.
 ---
 
 # Run the app in isolation
@@ -15,8 +15,8 @@ description: Starts the Agent Architecture Explorer in isolation (free port, tem
 
 ## Rules
 
-- Do not use port 47831 (personal installation) or 47839 (Playwright). Do not use the state in `~/.local/share/agent-architecture-explorer` either.
+- Do not use port 47831 (personal installation) or 47839 (Playwright). Do not use the state in `~/.local/share/adhara` (or `~/.local/share/agent-architecture-explorer`, from version 1.0.0) either.
 - After a backend change, stop the instance and start it again: the Python process does not reload modules.
-- Swapping HOME would change which `protected-paths.txt` is read from the default state. So the script copies the machine's file into the temporary state, with `~` expanded to the real HOME, and protection stays in force. `AAE_PROTECTED_PATHS` passes through the environment.
+- Swapping HOME would change which `protected-paths.txt` lists are read. So the script copies their entries, as `server/protected.py` reads them with the real HOME (the default state's and the 1.0.0 state's), into the temporary state, and protection stays in force; a broken list stops the script. `AAE_PROTECTED_PATHS` passes through the environment.
 - Open only synthetic folders, or copies whose content you may show in screenshots. Inspection is read-only, but the content opened shows up in them.
-- To develop with Vite (hot reload), follow [CONTRIBUTING.md › Desenvolver](../../../CONTRIBUTING.md#desenvolver).
+- To develop with Vite (hot reload), follow [CONTRIBUTING.md › Develop](../../../CONTRIBUTING.md#develop).
