@@ -778,8 +778,12 @@ test('after forgetting, a restart of the server does not bring the project back;
   const paths = fixture();
   const stateDir = join(paths.base, 'state');
   mkdirSync(stateDir);
-  // TRANSITIONAL, as the storageState of playwright.config.ts, which only reaches the suite's server.
-  await page.addInitScript(() => localStorage.setItem('aae-lang', 'pt'));
+  // As the storageState of playwright.config.ts, which only reaches the suite's server: the tour seen
+  // and, TRANSITIONAL, the Portuguese.
+  await page.addInitScript(() => {
+    localStorage.setItem('aae-lang', 'pt');
+    localStorage.setItem('aae-tour', 'seen');
+  });
   let server = await startServer(stateDir);
   try {
     let call = await api(page, server.url);

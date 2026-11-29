@@ -50,6 +50,7 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
     'Restaurar disposição',
     'Ativar tema claro',
     'English',
+    'Tour rápido',
     'Ajuda',
   ]);
   await expect(menu.getByRole('menuitem', { name: 'Recolher explorador' })).toContainText('Ctrl+B');

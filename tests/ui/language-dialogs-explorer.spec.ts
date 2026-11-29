@@ -3,13 +3,13 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, writeTree } from './helpers';
+import { enterProject, newProfile, openOnly, writeTree } from './helpers';
 import { menuButton, runMenuAction } from './more-menu';
 
 // The interface language in the dialogs, the explorer and the Structure view: English from the code,
 // Portuguese from the pack, switched in the More menu without reloading. Runs as a new profile, with
-// nothing stored (the rest of the suite fixes Portuguese, see playwright.config.ts).
-test.use({ storageState: { cookies: [], origins: [] } });
+// nothing stored but the tour seen (the rest of the suite fixes Portuguese, see playwright.config.ts).
+test.use({ storageState: newProfile });
 
 /** The Projects menu is written in the language of the top bar, which is not migrated yet. */
 const projectsButton = (page: Page) =>

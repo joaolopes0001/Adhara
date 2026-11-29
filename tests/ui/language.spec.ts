@@ -4,15 +4,22 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ptBR } from '../../src/i18n/pt-BR';
-import { ALERT_ICONS, enterProject, openOnly, sessionHeaders, writeTree } from './helpers';
+import {
+  ALERT_ICONS,
+  enterProject,
+  newProfile,
+  openOnly,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { pickFile } from './edit-helpers';
 import { menuButton, runMenuAction } from './more-menu';
 import { portugueseIn } from './portuguese';
 
 // The interface language: English in the code, Portuguese from the optional pack, chosen in the More
 // menu. This spec runs without the transitional Portuguese of the rest of the suite
-// (playwright.config.ts): every test starts as a new profile, with nothing stored.
-test.use({ storageState: { cookies: [], origins: [] } });
+// (playwright.config.ts): every test starts as a new profile, with nothing stored but the tour seen.
+test.use({ storageState: newProfile });
 
 const english = [
   /^(Show|Hide) inspector$/,
@@ -21,6 +28,7 @@ const english = [
   'Reset layout',
   'Switch to light theme',
   'Português',
+  'Quick tour',
   'Help',
 ];
 const portuguese = [
@@ -30,6 +38,7 @@ const portuguese = [
   'Restaurar disposição',
   'Ativar tema claro',
   'English',
+  'Tour rápido',
   'Ajuda',
 ];
 /** The language item: the other language by its own name, in its language, with a title. */

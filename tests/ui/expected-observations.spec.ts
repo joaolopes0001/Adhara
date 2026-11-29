@@ -82,9 +82,12 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
   page.on('pageerror', (error) => errors.push(error.message));
   const { base, root, state } = fixture();
   const claude = join(root, 'CLAUDE.md');
-  // TRANSITIONAL, as the storageState of playwright.config.ts, which only reaches the suite's server:
-  // the server of this test has another origin.
-  await page.addInitScript(() => localStorage.setItem('aae-lang', 'pt'));
+  // As the storageState of playwright.config.ts, which only reaches the suite's server (the server of
+  // this test has another origin): the tour seen and, TRANSITIONAL, the Portuguese.
+  await page.addInitScript(() => {
+    localStorage.setItem('aae-lang', 'pt');
+    localStorage.setItem('aae-tour', 'seen');
+  });
   let server = await startServer(state);
   try {
     const { token } = await (await page.request.get(`${server.url}/api/session`)).json();

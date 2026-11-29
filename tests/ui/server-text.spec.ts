@@ -7,6 +7,7 @@ import { ptBR, ptBRServer } from '../../src/i18n/pt-BR';
 import { shortText } from '../../src/observations';
 import { messageText, serverFact, serverText, wordPhrase } from '../../src/serverText';
 import type { ServerPhrase } from '../../src/serverText';
+import { newProfile } from './helpers';
 
 // The sentences of the server in the language of the interface (src/serverText.ts): the rule without a
 // browser, with the Portuguese pack of the server, and then the screen, with a mocked model.
@@ -423,7 +424,7 @@ test('server text on the screen, in Portuguese: the pack words what it has, and 
 
 test.describe('in English', () => {
   // A new profile, in English (as tests/ui/language.spec.ts).
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: newProfile });
 
   test('server text on the screen, in English: every sentence as the server sent it', async ({
     page,
@@ -644,7 +645,7 @@ test('Changes with a baseline of the earlier server, in Portuguese: each line as
 });
 
 test.describe('Changes in English', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: newProfile });
 
   test('Changes with a baseline of the earlier server, in English: what the fields say, never its Portuguese nor a path of the machine', async ({
     page,

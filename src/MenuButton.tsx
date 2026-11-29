@@ -32,6 +32,7 @@ export function MenuButton({
   align = 'right',
   above = false,
   className = '',
+  tour,
   actions,
 }: {
   id: string;
@@ -45,6 +46,8 @@ export function MenuButton({
   align?: 'left' | 'right';
   above?: boolean;
   className?: string;
+  /** The step of the first-run tour that points to this button (`data-tour`). */
+  tour?: string;
   actions: MenuAction[];
 }) {
   const [place, setPlace] = useState<CSSProperties | null>(null);
@@ -115,6 +118,7 @@ export function MenuButton({
         id={`${id}-button`}
         className={`bar-menu${active || open ? ' active' : ''}${className ? ` ${className}` : ''}`}
         title={title}
+        data-tour={tour}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}

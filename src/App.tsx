@@ -10,6 +10,7 @@ import {
   PanelLeft,
   PanelRight,
   RotateCcw,
+  Signpost,
   ArrowDownLeft,
   ArrowUpRight,
   ArrowLeft,
@@ -97,6 +98,7 @@ import type { MenuAction } from './MenuButton';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
 import HomeList from './HomeList';
 import { HelpDialog } from './Help';
+import { Tour, useTour } from './Tour';
 import { observationKey, targetRanges } from './editing';
 import {
   EditButton,
@@ -696,6 +698,9 @@ export default function App() {
     mainHeight && !atHome ? mainHeight - (gridRows * leastPane + gridRows - 1) : null;
   const [forgetting, setForgetting] = useState('');
   const closeForget = useCallback(() => setForgetting(''), []);
+  // A project's view in the centre, the place of the first-run tour; it waits for dialogs and scans.
+  const viewShown = !!model?.roots.length && !atHome;
+  const tour = useTour(viewShown, dialog === null && !forgetting && !busy);
   const [startProblem, setStartProblem] = useState<FieldProblem>();
   const [endProblem, setEndProblem] = useState<FieldProblem>();
   const showPathEnd = useCallback((input: HTMLInputElement | null) => {
@@ -2209,6 +2214,7 @@ export default function App() {
             {!!model?.roots.length && (
               <button
                 className={`icon-button explorer-toggle${explorerShown ? ' active' : ''}`}
+                data-tour="explorer"
                 aria-label={t('Explorer')}
                 aria-pressed={explorerShown}
                 aria-keyshortcuts="Control+B"
@@ -2360,6 +2366,7 @@ export default function App() {
             label={t('More')}
             title={t('Panels, theme, language and help')}
             icon={MoreHorizontal}
+            tour="more"
             actions={[
               ...(model?.roots.length
                 ? [
@@ -2398,6 +2405,13 @@ export default function App() {
                     : t('Show the interface in English'),
                 icon: Languages,
                 onSelect: () => setLanguage(otherLanguage),
+              },
+              {
+                label: t('Quick tour'),
+                icon: Signpost,
+                disabled: !viewShown,
+                title: viewShown ? undefined : t('Available with a project on screen'),
+                onSelect: tour.start,
               },
               { label: t('Help'), icon: CircleHelp, onSelect: () => setDialog('help') },
             ]}
@@ -3351,7 +3365,7 @@ export default function App() {
         <div id="workspace-view-tabs" hidden={!model?.roots.length} />
         <footer className="app-footer">
           {!!model?.roots.length && (
-            <nav className="dock-tools" aria-label={t('Tools')}>
+            <nav className="dock-tools" data-tour="tools" aria-label={t('Tools')}>
               {(
                 [
                   { key: 'trace', icon: Route },
@@ -3573,6 +3587,7 @@ export default function App() {
             ]}
           />
         </footer>
+        <Tour tour={tour} />
         {dialog === 'filters' && model && (
           <FilterDialog
             model={model}

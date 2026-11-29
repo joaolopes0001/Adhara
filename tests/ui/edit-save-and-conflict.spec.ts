@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { linkSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { selectFile } from './helpers';
+import { newProfile, selectFile } from './helpers';
 import {
   editProject,
   editorText,
@@ -201,7 +201,7 @@ async function pick(page: Page, name: string) {
 
 test.describe('in English', () => {
   // A new profile, in English (as tests/ui/language.spec.ts).
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: newProfile });
 
   test("refusals of the edit routes are said in the interface's language, and so is the server's text on hover", async ({
     page,
@@ -536,7 +536,7 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
 });
 
 test.describe('in English, the session', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: newProfile });
   test('the refusal of a session is said in the interface language (simulated: the renewed session refused again)', async ({
     page,
   }) => {

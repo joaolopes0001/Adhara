@@ -1,0 +1,75 @@
+/* First-run tour (src/Tour.tsx). The card has the surface of the bars' menus and sits under them (30)
+   and under the dialogs (50): what the person opens covers it, and it is there again when that closes. */
+.tour-card {
+  position: fixed;
+  z-index: 25;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px #0004;
+  color: var(--text);
+  animation: fade-in var(--motion-fade) ease-out;
+}
+.tour-card p {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 400;
+  line-height: 1.45;
+}
+.tour-card b {
+  font-weight: 600;
+}
+.tour-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tour-count {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+html .tour-row button {
+  min-height: 24px;
+  padding: 3px 9px;
+  font-size: var(--fs-ui);
+  font-weight: 400;
+}
+/* Skip is a text button: every button of the themes has a background, so two classes take it off. */
+html[data-theme] .tour-row button.tour-skip,
+html[data-theme] .tour-row button.tour-skip:hover {
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The outline of the control: `outline`, because dark.css forces `border-color` on every element. */
+.tour-ring {
+  position: fixed;
+  z-index: 25;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 6px;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+/* The dimmed form, in the colour of the dialogs' shade and without its blur. */
+.tour-shade {
+  position: fixed;
+  z-index: 24;
+  background: #22293260;
+}
+html[data-theme='dark'] .tour-shade {
+  background: #00081bb3;
+}
+html[data-theme] .tour-shade.tour-cutout {
+  background: transparent;
+}

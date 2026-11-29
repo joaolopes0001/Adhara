@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, readable, sessionHeaders, writeTree } from './helpers';
+import { enterProject, newProfile, openOnly, readable, sessionHeaders, writeTree } from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
 
 /** The synthetic audit laboratory, created for this run. */
@@ -914,7 +914,7 @@ test('the list of an arrow: Esc closes it and gives the focus back; each excerpt
 });
 
 test.describe('in English', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: newProfile });
   test('the folder map speaks of references, never of loading, calling or depending', async ({
     page,
   }) => {

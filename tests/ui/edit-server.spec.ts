@@ -50,9 +50,11 @@ async function api(page: Page, url: string, route: string, data: unknown) {
 }
 
 test.beforeEach(async ({ page }) => {
-  // TRANSITIONAL, as in expected-observations.spec.ts: the suite's storageState only reaches its own server.
+  // As in expected-observations.spec.ts: the suite's storageState only reaches its own server. The tour
+  // seen and, TRANSITIONAL, the Portuguese.
   await page.addInitScript(() => {
     localStorage.setItem('aae-lang', 'pt');
+    localStorage.setItem('aae-tour', 'seen');
     if (!localStorage.getItem('aae-layout'))
       localStorage.setItem(
         'aae-layout',

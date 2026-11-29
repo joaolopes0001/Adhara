@@ -6,9 +6,9 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, writeTree } from './helpers';
+import { enterProject, newProfile, openOnly, writeTree } from './helpers';
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ storageState: newProfile });
 
 /**
  * A project whose `.agents` holds one folder, `skills`, with every reference inside it; and a folder

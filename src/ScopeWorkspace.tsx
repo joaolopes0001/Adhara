@@ -28,7 +28,12 @@ export function ViewModeToggle({
   const mode = viewMode(model, view);
   const directory = model.nodes.find((n) => n.id === view.selected)?.kind === 'directory';
   return (
-    <span className="view-mode" role="group" aria-label={t('View mode of {name}', { name })}>
+    <span
+      className="view-mode"
+      role="group"
+      data-tour="view-mode"
+      aria-label={t('View mode of {name}', { name })}
+    >
       <button
         aria-label={t('Structure of {name}', { name })}
         aria-pressed={mode === 'structure'}

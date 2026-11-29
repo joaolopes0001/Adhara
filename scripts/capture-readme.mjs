@@ -99,6 +99,8 @@ try {
             // Selecting a file does not open the inspector by itself (one click changes one thing), so the
             // saved layout opens it, as a person who keeps it open would have it.
             { name: 'aae-layout', value: JSON.stringify({ inspector: true, bottom: false }) },
+            // The first-run tour would open on the first view of the project.
+            { name: 'aae-tour', value: 'seen' },
           ],
         },
       ],

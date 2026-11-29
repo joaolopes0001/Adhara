@@ -12,6 +12,7 @@ Visible changes to Adhara, one entry per version, with the date. What has not be
 - **CI:** a push or pull request that only changes `README.md` or `CHANGELOG.md` no longer runs the checks, which take about 20 minutes because of the interface suite.
 - **README in English:** the README is now entirely in English, with a section on the hygiene routine with the CLI (audit, gate, comparison, `freeze` and inventory). The installation now mentions `git` and the clone. The removal first stops the background server, checking the process. The update and the warning about `protected-paths.txt` were added too.
 - **Editing:** on a file system that immediately reuses the number of a freed inode, such as ext4, an editing temporary deleted by another program and recreated with the same name before the swap was taken for the save's own temporary file. The response said nothing had been saved, and the cleanup deleted the other program's file. The save now keeps the temporary open until the end: the response is that the result could not be confirmed, and the other program's file stays.
+- **First-run tour:** the first time a project's view opens, a card next to each main control of the two bars (the explorer button, **Structure | Map**, the tools and **More**) says what it shows, one at a time, with a 1 px outline on the control and the window still usable. **Skip**, Esc or **Done** end it, and it does not start by itself again; **More › Quick tour** shows it again.
 
 ## 1.0.0 — first public release
 

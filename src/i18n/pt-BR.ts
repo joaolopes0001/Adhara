@@ -24,7 +24,25 @@ export const ptBR: Pack = {
   'Switch to dark theme': 'Ativar tema escuro',
   'Show the interface in Portuguese': 'Mostrar a interface em português',
   'Show the interface in English': 'Mostrar a interface em inglês',
+  'Quick tour': 'Tour rápido',
+  'Available with a project on screen': 'Disponível com um projeto na tela',
   'Help': 'Ajuda',
+  // First-run tour (src/Tour.tsx)
+  '<b>Explorer</b>: shows or hides the tree of folders and files.':
+    '<b>Explorador</b>: mostra ou recolhe a árvore de pastas e arquivos.',
+  '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them.':
+    '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles.',
+  '<b>Tools</b>: path between two files, observations, changes since the baseline, filters.':
+    '<b>Ferramentas</b>: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
+  '<b>Status</b>: files read, targets not found, whether editing is on.':
+    '<b>Estado</b>: arquivos lidos, citados não encontrados, se a edição está ligada.',
+  '<b>More</b>: panels, theme, language, Help and this tour.':
+    '<b>Mais</b>: painéis, tema, idioma, Ajuda e este tour.',
+  '{step} of {total}': '{step} de {total}',
+  'Skip': 'Pular',
+  'Previous': 'Anterior',
+  'Next': 'Próximo',
+  'Done': 'Concluir',
   // Top bar › explorer button (src/App.tsx)
   'Explorer': 'Explorador',
   'Explorer shown · Ctrl+B hides it': 'Explorador aberto · Ctrl+B recolhe',

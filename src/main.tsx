@@ -11,6 +11,7 @@ import './changes.css';
 import './diagnosis.css';
 import './projects.css';
 import './frame.css';
+import './tour.css';
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

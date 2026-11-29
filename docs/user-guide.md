@@ -8,6 +8,8 @@ The names of menus, buttons and observations cited here are those of the interfa
 
 Once installed, look for **Adhara** in the applications menu or run `adhara` in the terminal. Dark mode is the default; **More › Switch to light theme** (or dark), in the top bar, toggles it and saves the preference in this browser.
 
+The first time a project's view opens, a short tour points to the main controls of the two bars, one card at a time; **Skip** or Esc ends it, and **More › Quick tour** shows it again.
+
 ## Main flow
 
 1. **Add folder** (in the **Projects** menu, in the top bar, and on **Home**): type the path or browse the folders to save and open a project (a saved folder). On first use, with no saved projects, it is the main action of Home (and **Open project**, in the **Projects** menu, is unavailable until there is a saved project). **Open project** (`Ctrl+O`) brings back a folder that is already saved, without typing the path again. Up to 12 projects stay open at the same time. The scanner looks for `AGENTS.md` and `CLAUDE.md` across the whole scanned tree.

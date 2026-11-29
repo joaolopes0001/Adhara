@@ -4,6 +4,25 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runMoreAction } from './more-menu';
 
+/**
+ * The first-run tour marked as seen. The tour opens by itself on the first view of a project in a profile
+ * without this key and takes the focus: playwright.config.ts stores it for every page of the suite, and a
+ * spec that starts from another storage stores it too (`newProfile`, or its own `addInitScript`).
+ */
+export const TOUR_SEEN = { name: 'aae-tour', value: 'seen' };
+
+/**
+ * A new profile, in English: nothing stored but `TOUR_SEEN`. `test.use({ storageState: newProfile })`;
+ * the origin is the suite's server.
+ */
+export const newProfile = async (
+  { baseURL }: { baseURL: string | undefined },
+  use: (state: {
+    cookies: [];
+    origins: { origin: string; localStorage: { name: string; value: string }[] }[];
+  }) => Promise<void>,
+) => await use({ cookies: [], origins: [{ origin: baseURL!, localStorage: [TOUR_SEEN] }] });
+
 /** WCAG contrast ratio between two computed `rgb()`/`rgba()` colors. */
 export function contrast(a: string, b: string) {
   const luminance = (color: string) =>
