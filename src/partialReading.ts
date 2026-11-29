@@ -9,7 +9,7 @@ import { plural, t } from './i18n';
  */
 export type PartialCause = 'inventory' | 'relations' | 'text' | 'unreadable' | 'depth';
 
-/** The causes in the order the footer names them. */
+/** The causes in the order the scan summary lists them. */
 const causeOrder: PartialCause[] = ['inventory', 'text', 'unreadable', 'depth', 'relations'];
 /** Words of one cause, in the active language. */
 function causeWord(cause: PartialCause) {
@@ -58,7 +58,7 @@ export function partialReading(model: Model | undefined): PartialReading {
   };
 }
 
-/** The tooltip of the footer link: the causes found, and what they mean for absent observations. */
+/** The tooltip of the scan summary's trigger: the causes found, and what they mean for absent observations. */
 export function describePartial(reading: PartialReading) {
   const words = causeOrder.filter((cause) => reading.causes.includes(cause)).map(causeWord);
   return words.length
@@ -66,44 +66,81 @@ export function describePartial(reading: PartialReading) {
     : t('Partial scan: an observation may be missing.');
 }
 
+/** One cause of a partial scan as the scan summary lists it: the fact with its count, and its base. */
+export type PartialFact = { cause: PartialCause; text: string; base: string };
+
 /**
- * The footer link of a partial reading: the main cause as a fact with its count ("1 file not read",
- * "2 files partly read", "relations cut") and "+N other causes" for the other causes; `cause` is the main one,
- * which decides the type the Audit opens on. Null for a complete reading.
+ * Each cause of a partial scan, in the order of `causeOrder`: "1 file not read" (larger than the size
+ * limit), "2 read failures", "3 items not listed"… Empty for a complete reading, and for a limit issue that
+ * none of the causes names (a reader of a newer version): the summary then has only the coverage in the
+ * warning colour.
  */
-export function partialLabel(model: Model | undefined) {
+export function partialFacts(model: Model | undefined): PartialFact[] {
   const reading = partialReading(model);
-  if (!model || !reading.partial) return null;
-  const skipped = new Set<string>(),
+  if (!model || !reading.partial) return [];
+  const skipped = new Map<string, FileNode['skippedBy']>(),
     unreadable = new Set<string>(),
     depth = new Set<string>();
   for (const node of model.nodes) {
     if (node.skippedBy === 'unreadable') unreadable.add(node.id);
-    else if (node.skippedBy || node.analysis === 'skipped') skipped.add(node.id);
+    else if (node.skippedBy || node.analysis === 'skipped') skipped.set(node.id, node.skippedBy);
     if (node.analysis === 'partial') depth.add(node.id);
   }
   for (const issue of model.issues)
     if (issue.code === 'unreadable') unreadable.add(issue.node ?? issue.id);
-  const [cause, ...others] = reading.causes;
-  // A limit issue the causes above do not name (a reader of a newer version): the generic words.
-  if (!cause) return { cause: undefined, text: t('Partial scan') };
-  const fact = {
-    inventory: () =>
-      plural(
-        model.stats.inventory?.omitted ?? 0,
-        '{count} item not listed',
-        '{count} items not listed',
-      ),
-    text: () => plural(skipped.size, '{count} file not read', '{count} files not read'),
-    unreadable: () => plural(unreadable.size, '{count} read failure', '{count} read failures'),
-    depth: () => plural(depth.size, '{count} file partly read', '{count} files partly read'),
-    relations: () => t('relations cut'),
-  }[cause]();
-  // "+N" counts the other causes (named in the tooltip), not files: the words say so.
-  const more = others.length
-    ? ' ' + plural(others.length, '+{count} other cause', '+{count} other causes')
-    : '';
-  return { cause, text: `${fact}${more}` };
+  const by = new Set(skipped.values());
+  const inventory = model.stats.inventory;
+  const relations = model.stats.relations;
+  const fact = (cause: PartialCause): PartialFact => {
+    switch (cause) {
+      case 'inventory':
+        return {
+          cause,
+          text: inventory?.lookupComplete
+            ? plural(inventory.omitted, '{count} item not listed', '{count} items not listed')
+            : plural(
+                inventory?.omitted ?? 0,
+                'at least {count} item not listed',
+                'at least {count} items not listed',
+              ),
+          base: t('item limit of the scan'),
+        };
+      case 'text':
+        return {
+          cause,
+          text: plural(skipped.size, '{count} file not read', '{count} files not read'),
+          base:
+            by.size === 1 && by.has('size')
+              ? t('larger than the size limit')
+              : by.size === 1 && by.has('budget')
+                ? t('beyond the text budget of the scan')
+                : t('size limit or text budget'),
+        };
+      case 'unreadable':
+        return {
+          cause,
+          text: plural(unreadable.size, '{count} read failure', '{count} read failures'),
+          base: t('failed to open, list or decode'),
+        };
+      case 'depth':
+        return {
+          cause,
+          text: plural(depth.size, '{count} file partly read', '{count} files partly read'),
+          base: t('JSON beyond the depth read'),
+        };
+      case 'relations':
+        return {
+          cause,
+          text: plural(
+            relations?.omitted ?? 0,
+            '{count} relation left out',
+            '{count} relations left out',
+          ),
+          base: t('limit of {max} relations', { max: relations?.max ?? 0 }),
+        };
+    }
+  };
+  return reading.causes.map(fact);
 }
 
 /**

@@ -239,3 +239,42 @@ export function writeTree(root: string, files: Record<string, string>) {
     writeFileSync(join(root, name), text);
   }
 }
+
+/** The trigger of the scan summary, at the end of the bottom bar ("26 de 26 arquivos lidos"). */
+export const statusTrigger = (page: Page) => page.locator('#status-summary-button');
+/** Opens the scan summary of the bottom bar (if it is not open yet) and returns it. */
+export async function openStatus(page: Page) {
+  const summary = page.locator('#status-summary');
+  if (!(await summary.isVisible())) await statusTrigger(page).click();
+  await expect(summary).toBeVisible();
+  return summary;
+}
+/**
+ * A row of the scan summary: `coverage`, a cause of a partial scan (`inventory`, `text`, `unreadable`,
+ * `depth`, `relations-cut`), `symlinks`, `relations` or `unresolved`.
+ */
+export const statusRow = (page: Page, key: string) =>
+  page.locator(`#status-summary [data-row="${key}"]`);
+/** Opens the scan summary and clicks the link of one of its rows. */
+export async function clickStatus(page: Page, key: string) {
+  await openStatus(page);
+  await statusRow(page, key).getByRole('button').click();
+}
+/** Checks the words of a row of the scan summary (its count, without the base), then closes the summary. */
+export async function expectStatusRow(page: Page, key: string, text: string | RegExp) {
+  await openStatus(page);
+  await expect(statusRow(page, key).locator('.status-summary-lead')).toHaveText(text);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#status-summary')).toHaveCount(0);
+}
+/** Waits for the scan in progress, if any: the bottom bar no longer says "Lendo arquivos…". */
+export async function scanDone(page: Page) {
+  await expect(page.locator('.status-bar')).not.toContainText('Lendo arquivos…');
+}
+/** Checks the mode line of the scan summary ("2 projetos abertos · somente leitura"), then closes it. */
+export async function expectStatusMode(page: Page, text: string | RegExp) {
+  await openStatus(page);
+  await expect(page.locator('#status-summary .status-summary-mode')).toContainText(text);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#status-summary')).toHaveCount(0);
+}

@@ -148,7 +148,9 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     await expect(page.locator('.changes-section[aria-label="Observações"]')).not.toContainText(
       'broken',
     );
-    await expect(page.locator('.dock-tools .dock-count')).toHaveText('5');
+    await expect(
+      page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+    ).toHaveText('5');
     // A non-empty delta can always become the reference. Whether this reading shares the second of the
     // reference depends on timing here; changes-reference.spec.ts forces the same second deterministically.
     await expect(page.getByRole('button', { name: 'Atualizar referência' })).toBeEnabled();
@@ -179,7 +181,9 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     );
     await expect(empty).toHaveText('Nenhuma alteração.');
     await expect(page.locator('.changes-section')).toHaveCount(0);
-    await expect(page.locator('.dock-tools .dock-count')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+    ).toHaveCount(0);
     // The interface never wrote into the inspected root.
     expect(readFileSync(join(root, 'contrato.md'), 'utf8')).toBe('# Contrato\nNova cláusula.\n');
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(files['AGENTS.md']);

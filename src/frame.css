@@ -206,61 +206,6 @@ html .app-footer .convention-toggle {
   white-space: nowrap;
   font-size: var(--fs-ui);
 }
-/* The state of the reading: items whole, never with an ellipsis. StatusLine (App.tsx) takes out the least
-   important ones when the line has no room; they stay measurable, out of view and of the keyboard, and the
-   "Estado" menu lists them. */
-html[data-theme] .app-footer .status-bar {
-  flex: 1 1 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  min-width: 0;
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  overflow: hidden;
-  white-space: nowrap;
-  position: relative;
-}
-html .app-footer .status-bar > :is(.status-slot, .status-more) {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-html .app-footer .status-bar > [data-hidden] {
-  position: absolute;
-  visibility: hidden;
-  pointer-events: none;
-}
-html .app-footer .status-state,
-html .app-footer .status-readonly,
-html .app-footer .status-partial {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-/* The two links are click targets of at least 24 px, apart from each other by the gap. */
-html .app-footer .status-bar .status-link {
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 2px;
-  margin: 0;
-}
-html[data-theme] .app-footer .status-more .bar-menu {
-  min-height: 24px;
-  padding: 2px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-meta);
-}
-html[data-theme] .app-footer .status-more .bar-menu:hover {
-  background: var(--scope-soft);
-}
 html[data-theme] .dock-menu button.menu-info,
 html[data-theme] .dock-menu button.menu-info:hover {
   opacity: 1;
@@ -271,7 +216,7 @@ html[data-theme] .dock-menu button.menu-info:hover {
 html[data-theme] .dock-menu button.menu-info:focus-visible {
   background: var(--scope-soft);
 }
-/* A menu fact in a tone (the partial reading, out of the bottom bar): no icon, the label in its colour. */
+/* A menu fact in a tone: no icon, the label in its colour. */
 html .dock-menu .menu-icon-slot {
   flex: none;
   width: 14px;
@@ -358,9 +303,6 @@ html .inspector .inspector-empty {
   }
   html .app-footer .dock-tools > button {
     padding: 4px 6px;
-  }
-  html[data-theme] .app-footer .status-bar {
-    gap: 8px;
   }
 }
 @media (max-height: 550px) {

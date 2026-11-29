@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enterProject } from './helpers';
+import { enterProject, expectStatusRow, statusTrigger } from './helpers';
 import { auditRow, auditRows, auditTab, showAudit } from './audit-list';
 import { runMenuAction, runMoreAction } from './more-menu';
 
@@ -107,13 +107,15 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   });
   await page.goto('/');
 
-  // Footer: real files of the reading out of those on disk. The warning is one strip, below the header.
+  // Bottom bar: real files of the reading out of those on disk, in the warning colour. The warning is one
+  // strip, below the header, and the summary lists the cut with its base.
   const footer = page.locator('.status-bar');
-  await expect(footer.locator('.status-files')).toHaveText(/^\d+ de 5 arquivos lidos$/);
+  await expect(statusTrigger(page)).toHaveText(/^\d+ de 5 arquivos lidos$/);
+  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
   const strip = page.locator('.error-banner');
   await expect(strip).toHaveCount(1);
   await expect(strip).toHaveText('Leitura parcial: 3 itens não listados.Ver limites');
-  await expect(footer.locator('.status-partial')).toHaveCount(0);
+  await expectStatusRow(page, 'inventory', '3 itens não listados');
 
   // Structure of the root: a folder not read and one read in part, never "0 itens". From Home, the list of
   // projects, by the row of the project.
@@ -155,14 +157,15 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
   await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
   await refreshed;
-  await expect(footer.locator('.status-files')).toHaveText('2 de 2 arquivos lidos');
+  await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
   await expect(footer).not.toContainText('de 5 arquivos');
   await expect(strip).toHaveCount(0);
-  await expect(footer.locator('.status-partial')).toHaveText('relações cortadas');
-  await expect(footer.locator('.status-partial')).toHaveAttribute(
+  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
+  await expect(statusTrigger(page)).toHaveAttribute(
     'title',
     'Leitura parcial (teto de relações): pode faltar observação.',
   );
+  await expectStatusRow(page, 'relations-cut', '7 relações deixadas de fora');
   expect(errors).toEqual([]);
 });
 

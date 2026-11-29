@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, sessionHeaders, writeTree } from './helpers';
+import { enterProject, openOnly, scanDone, sessionHeaders, writeTree } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 // Every open project has exactly one view the user can reach (in the grid, or minimized with its tab);
@@ -77,7 +77,7 @@ async function views(page: Page) {
 }
 async function settled(page: Page) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.status-state')).toHaveText('Pronto');
+  await scanDone(page);
 }
 async function expectOneViewPerProject(page: Page, context: string) {
   await settled(page);

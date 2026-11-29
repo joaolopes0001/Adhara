@@ -53,6 +53,17 @@ function readingState(node: FileNode) {
   };
 }
 
+/** Why a listed text was not read, as the scan summary words each cause. */
+function unreadReason(node: FileNode) {
+  return node.skippedBy === 'size'
+    ? t('larger than the size limit')
+    : node.skippedBy === 'budget'
+      ? t('beyond the text budget of the scan')
+      : node.skippedBy === 'unreadable'
+        ? t('failed to open, list or decode')
+        : t('size limit or text budget');
+}
+
 /**
  * A folder cut by the inventory limit or left in part out of the reading by a name it could not read ("not
  * read" / "partly read"), never shown as an empty folder; null when read. The tooltip names the cause.
@@ -293,7 +304,14 @@ export default function StructureView({
   const top = (children.get(directory) || []).filter(shown);
   const folders = top.filter((node) => node.kind === 'directory').length;
   const files = top.length - folders;
-  const analysed = top.filter((node) => node.kind !== 'directory' && !readingState(node)).length;
+  // Files of this folder a limit or a failure kept from being read: the only "not read" of the summary
+  // (a type the reader does not read says so in the class column, and a symbolic link is not a file read).
+  const unread = top.filter(
+    (node) =>
+      node.kind !== 'directory' &&
+      node.kind !== 'symlink' &&
+      (!!node.skippedBy || node.analysis === 'skipped'),
+  );
   const label = directory.split('/').at(-1) || directory;
   const bounded = model.stats?.inventory?.lookupComplete === false;
   const here = listingState(
@@ -524,14 +542,26 @@ export default function StructureView({
             ) : (
               <span>
                 {plural(folders, '{count} folder', '{count} folders')} ·{' '}
-                {plural(files, '{count} file', '{count} files')} ·{' '}
-                <span
-                  title={t('Read for references: {extensions}', {
-                    extensions: analyzedExtensions.join(', '),
-                  })}
-                >
-                  {plural(analysed, '{count} read', '{count} read')}
-                </span>
+                {plural(files, '{count} file', '{count} files')}
+                {unread.length > 0 && (
+                  <>
+                    {' · '}
+                    <span
+                      className="structure-unread"
+                      title={unread
+                        .slice(0, 10)
+                        .map((node) => `${node.name}: ${unreadReason(node)}`)
+                        .concat(
+                          unread.length > 10
+                            ? [plural(unread.length - 10, '+{count} more', '+{count} more')]
+                            : [],
+                        )
+                        .join('\n')}
+                    >
+                      {plural(unread.length, '{count} not read', '{count} not read')}
+                    </span>
+                  </>
+                )}
               </span>
             )}
             {/* Reading state of the folder shown (not read, read in part), with or without a class filter. */}

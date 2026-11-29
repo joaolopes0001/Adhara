@@ -89,9 +89,10 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
   const close = await openOnly(page, [root]);
   await selectAgents(page, root);
   const selectors = [
-    // The muted counts of the bottom bar (the files read are said there, not in the explorer).
-    '.status-bar .status-files',
-    '.status-bar .status-relations',
+    // The coverage of the bottom bar (the files read are said there, not in the explorer) and the muted
+    // count of a tool ("Auditoria · 1").
+    '.status-bar .status-trigger > span',
+    '.dock-tools .tool-count',
     '.inspector .source-code > div > span',
     '.file-tile.focused .tile-kind',
     '.file-tile.focused .tile-foot > span',

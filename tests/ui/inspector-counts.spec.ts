@@ -5,7 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnlyWithWorkspace, readable, writeTree } from './helpers';
+import {
+  enterProject,
+  expectStatusRow,
+  openOnlyWithWorkspace,
+  readable,
+  statusTrigger,
+  writeTree,
+} from './helpers';
 import { runMoreAction } from './more-menu';
 
 // What the inspector counts (distinct files, relations, self-references apart), the audit
@@ -68,12 +75,10 @@ test('inspector counts distinct files and relations, keeps self-references apart
     Object.keys(files).length,
     1,
   ]);
-  await expect(page.locator('.status-bar .status-files')).toHaveText(
+  await expect(statusTrigger(page)).toHaveText(
     `${model.stats.parsed} de ${model.stats.files} arquivos lidos`,
   );
-  await expect(page.locator('.status-bar .status-unresolved')).toHaveText(
-    '1 citado não encontrado',
-  );
+  await expectStatusRow(page, 'unresolved', '1 citado não encontrado');
   await search(page, 'shared/politica', 'shared/politica.md');
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   const [outgoingHeading, incomingHeading] = [

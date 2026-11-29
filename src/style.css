@@ -1001,17 +1001,6 @@ html .source-code mark.line-target {
 .note-editor .save-status {
   color: var(--muted);
 }
-.status-bar {
-  height: 25px;
-  min-height: 25px;
-  display: flex;
-  justify-content: space-between;
-  padding: 0 15px;
-  background: #e7ecf2;
-  border-top: 1px solid #d2dbe5;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
 .loading {
   align-items: center;
   justify-content: center;
@@ -1488,10 +1477,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   .trace-bar label {
     flex-basis: 40%;
   }
-  .status-bar {
-    font-size: 10px;
-    padding: 0 8px;
-  }
   .welcome {
     padding: 18px;
   }
@@ -1554,10 +1539,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   }
   .welcome-actions {
     margin-top: 15px;
-  }
-  .status-bar {
-    height: 21px;
-    min-height: 21px;
   }
 }
 @media (max-height: 460px) {

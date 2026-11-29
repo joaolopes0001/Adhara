@@ -88,13 +88,6 @@ html .object-list button small {
   text-overflow: clip;
 }
 
-html .dock-tools > button .dock-count {
-  color: var(--accent);
-  font-size: var(--fs-meta);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-}
 html .change-notice {
   display: flex;
   align-items: center;
@@ -355,11 +348,7 @@ html .changes-more code {
   color: var(--text);
 }
 
-/* Footer counters (files apart from unresolved destinations) in the shared muted token: at least 4.5:1 in both themes. */
-html .status-bar {
-  color: var(--muted);
-}
-/* "{total} targets not found" opens the audit on those references: a link, not a raised button. */
+/* "N unsaved" in the bottom bar opens the list of unsaved documents: a link, not a raised button. */
 html .status-bar .status-link {
   display: inline;
   padding: 0;
@@ -379,17 +368,6 @@ html .status-bar .status-link:hover {
 html .status-bar .status-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-/* "Partial scan": the inventory limit left part of the tree out; always visible while it lasts. */
-html .status-bar .status-link.status-partial {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-right: 8px;
-  font-weight: 600;
-}
-html[data-theme] .status-bar .status-link.status-partial {
-  color: var(--tone-warning);
 }
 
 /* Origin of the reference: "saved on disk" (loaded from the app state) or "of this session"; "not saved" when kept in memory only. */

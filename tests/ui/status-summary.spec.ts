@@ -1,0 +1,464 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { auditTab } from './audit-list';
+import {
+  ALERT_ICONS,
+  colorOf,
+  enterProject,
+  openOnly,
+  openStatus,
+  readable,
+  sessionHeaders,
+  statusRow,
+  statusTrigger,
+  toneColor,
+  writeTree,
+} from './helpers';
+
+// The right side of the bottom bar is one trigger with the coverage ("26 de 26 arquivos lidos", in the
+// warning colour when the scan is partial), which opens the scan summary: when and in which mode, then each
+// number once with its base. The causes of a partial scan and the targets not found open the Audit where
+// the links of the bar did. The tools count in one format ("Auditoria · 5"), and the explorer and the
+// Structure count with the bases of the summary.
+
+/** The synthetic audit lab (tests/create_audit_lab.py): a partial scan, symlinks, three projects. */
+function lab() {
+  const { lab } = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        'tests/create_audit_lab.py',
+        '--destination',
+        join(mkdtempSync(join(tmpdir(), 'aae-status-lab-')), 'lab'),
+      ],
+      { encoding: 'utf8' },
+    ),
+  );
+  return [join(lab, 'aurora'), join(lab, 'compartilhado'), join(lab, 'sem-entrada')];
+}
+
+/** A project read whole: two files, one missing target. */
+function whole() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-status-')), 'inteiro');
+  writeTree(root, {
+    'AGENTS.md': '# Entrada\n[Nota](nota.md)\n[Falta](falta.md)\n',
+    'nota.md': '# Nota\n',
+  });
+  return root;
+}
+
+async function workspace(page: Page) {
+  const headers = await sessionHeaders(page);
+  return await (await page.request.get('/api/workspace', { headers })).json();
+}
+
+/** Every text node of `scope` that is on the screen: its size in CSS px. */
+const textSizes = (scope: Locator) =>
+  scope.evaluate((root) => {
+    const sizes: number[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      if (node.textContent?.trim())
+        sizes.push(parseFloat(getComputedStyle(node.parentElement!).fontSize));
+    return sizes;
+  });
+
+/**
+ * The quantities on the screen of the bar, the open summary and the Structure's header, as "number word"
+ * keys (the first number and the stem of the last word): "37 de 39 arquivos lidos" is 37:lido.
+ */
+async function quantities(page: Page) {
+  const parts = await page.evaluate(() => {
+    const found: string[] = [];
+    for (const tool of document.querySelectorAll('.dock-tools > button')) {
+      const count = tool.querySelector('.tool-count');
+      if (count) found.push(`${count.textContent!.replace('·', '').trim()} ${tool.ariaLabel}`);
+    }
+    found.push(document.querySelector('#status-summary-button')!.textContent!);
+    for (const lead of document.querySelectorAll('#status-summary .status-summary-lead'))
+      found.push(lead.textContent!);
+    found.push(
+      ...document.querySelector('#status-summary .status-summary-mode')!.textContent!.split(' · '),
+    );
+    found.push(...document.querySelector('.structure-summary')!.textContent!.split(' · '));
+    return found.map((part) => part.trim()).filter((part) => /\d/.test(part));
+  });
+  return parts.map((part) => {
+    const number = part.match(/\d[\d.]*/)![0];
+    const word = part
+      .replace(/[^\p{L} ]/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .at(-1)!
+      .toLowerCase();
+    return { part, key: `${number}:${word.slice(0, 4)}` };
+  });
+}
+
+test('status summary: the lab (a partial scan) has the coverage in the warning colour, and its summary lists each number once, with its base', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const close = await openOnly(page, lab());
+  await page.goto('/');
+  const model = await workspace(page);
+  const files = model.stats.files;
+  const coverage = `${model.stats.parsed} de ${files} arquivos lidos`;
+
+  // The bar: one trigger at the right, in the warning colour; nothing of the old status.
+  const trigger = statusTrigger(page);
+  await expect(trigger).toHaveText(coverage);
+  await expect(trigger).toHaveAttribute('data-tour', 'status');
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+  expect(await colorOf(trigger)).toBe(await toneColor(page, 'warning'));
+  const bar = page.locator('.app-footer');
+  for (const gone of ['Pronto', 'Somente leitura', 'projetos', 'relações', 'citados'])
+    await expect(bar).not.toContainText(gone);
+  await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
+
+  // The summary opens above the trigger, aligned to its right, with the focus.
+  await trigger.click();
+  const summary = page.getByRole('dialog', { name: 'Resumo da leitura' });
+  await expect(summary).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const [box, button] = [(await summary.boundingBox())!, (await trigger.boundingBox())!];
+  expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+  expect(Math.abs(box.x + box.width - (button.x + button.width))).toBeLessThanOrEqual(1);
+  await expect(summary.locator('.status-summary-when')).toHaveText(
+    /^Leitura de hoje, \d{2}:\d{2}$/,
+  );
+  await expect(summary.locator('.status-summary-mode')).toHaveText(
+    '3 projetos abertos · somente leitura',
+  );
+  await expect(summary.locator('h3')).toHaveText(['Arquivos', 'Referências']);
+  const rows = summary.locator('[data-row]');
+  await expect(rows).toHaveCount(6);
+  expect(
+    await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-row'))),
+  ).toEqual(['coverage', 'text', 'unreadable', 'symlinks', 'relations', 'unresolved']);
+  const unresolved = model.nodes.filter(
+    (node: { kind: string }) => node.kind === 'unresolved',
+  ).length;
+  await expect(summary.locator('.status-summary-lead')).toHaveText([
+    coverage,
+    '1 arquivo não lido',
+    '1 falha de leitura',
+    '2 links simbólicos',
+    `${model.stats.edges} relações`,
+    `${unresolved} citados não encontrados`,
+  ]);
+  const bases = [
+    'arquivos listados, sem pastas nem links simbólicos',
+    'acima do limite de tamanho',
+    'falha ao abrir, listar ou decodificar',
+    'listados, não seguidos',
+    'cada referência, com repetições e convenções',
+    'destino escrito sem arquivo',
+  ];
+  await expect(summary.locator('.status-summary-base')).toHaveText(bases);
+  for (const base of bases) expect(base.split(' ').length).toBeLessThanOrEqual(7);
+  // Colour only for the warnings: the coverage and the two causes; the rest in the text colour.
+  const warning = await toneColor(page, 'warning');
+  for (const key of ['coverage', 'text', 'unreadable'])
+    expect(await colorOf(statusRow(page, key).locator('.status-summary-lead'))).toBe(warning);
+  for (const key of ['symlinks', 'relations', 'unresolved'])
+    expect(await colorOf(statusRow(page, key).locator('.status-summary-lead'))).not.toBe(warning);
+  // The links are underlined text, at least 24 px tall; no icon and no type under 11 px.
+  const links = summary.getByRole('button');
+  await expect(links).toHaveCount(3);
+  for (const link of await links.all()) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    expect(
+      await link
+        .locator('.status-summary-lead')
+        .evaluate((lead) => getComputedStyle(lead).textDecorationLine),
+    ).toBe('underline');
+  }
+  await expect(summary.locator(ALERT_ICONS)).toHaveCount(0);
+  await expect(summary.locator('svg')).toHaveCount(0);
+  expect(Math.min(...(await textSizes(summary)))).toBeGreaterThanOrEqual(11);
+  expect(Math.min(...(await textSizes(page.locator('.app-footer'))))).toBeGreaterThanOrEqual(11);
+
+  // The keyboard: Tab goes through the links, Esc closes and gives the focus back to the trigger.
+  await page.keyboard.press('Tab');
+  await expect(statusRow(page, 'text').getByRole('button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(statusRow(page, 'unreadable').getByRole('button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(statusRow(page, 'unresolved').getByRole('button')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(summary).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  // A click outside closes it, as it does the menus.
+  await trigger.click();
+  await expect(summary).toBeVisible();
+  const header = (await page.locator('.app-header').boundingBox())!;
+  await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
+  await expect(summary).toHaveCount(0);
+
+  // Each link opens the Audit where the links of the bar did.
+  await openStatus(page);
+  await statusRow(page, 'text').getByRole('button').click();
+  await expect(summary).toHaveCount(0);
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
+  await openStatus(page);
+  await statusRow(page, 'unreadable').getByRole('button').click();
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Tipo de observação')).toHaveValue('unreadable');
+  await openStatus(page);
+  await statusRow(page, 'unresolved').getByRole('button').click();
+  await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
+  await close();
+  expect(errors).toEqual([]);
+});
+
+test('status summary: no quantity is shown twice among the bar, the summary and the Structure header (the lab)', async ({
+  page,
+}) => {
+  const roots = lab();
+  const close = await openOnly(page, roots);
+  await page.goto('/');
+  await enterProject(page, 'aurora');
+  // The root of aurora, then a folder with files that were not read.
+  for (const folder of [null, 'limites']) {
+    if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
+    await openStatus(page);
+    const found = await quantities(page);
+    const keys = found.map((item) => item.key);
+    // The coverage is the trigger, and the summary repeats it only as the row with its base.
+    const coverage = keys[found.findIndex((item) => item.part.endsWith('arquivos lidos'))];
+    expect(
+      keys.filter((key) => key === coverage),
+      found.map((item) => item.part).join(' | '),
+    ).toHaveLength(2);
+    const others = keys.filter((key) => key !== coverage);
+    expect(new Set(others).size, found.map((item) => item.part).join(' | ')).toBe(others.length);
+    await page.keyboard.press('Escape');
+  }
+  // The Structure counts the folder shown; "not read" only where a limit or a failure kept files out.
+  const header = page.locator('.structure-summary').first();
+  await expect(header).toHaveText('0 pastas · 2 arquivos · 2 não lidos');
+  const unread = header.locator('.structure-unread');
+  expect(await colorOf(unread)).toBe(await toneColor(page, 'warning'));
+  await expect(unread).toHaveAttribute(
+    'title',
+    'grande.md: acima do limite de tamanho\ninvalido-utf8.md: falha ao abrir, listar ou decodificar',
+  );
+  await page.locator('.structure-up').click();
+  await expect(header).not.toContainText('lido');
+  await close();
+});
+
+test('status summary: the counts of the explorer and of the tools have the bases of the summary and one format', async ({
+  page,
+}) => {
+  const close = await openOnly(page, lab());
+  await page.goto('/');
+  const model = await workspace(page);
+  await enterProject(page, 'aurora');
+  const explorer = page.locator('.explorer');
+  // "Todos" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
+  await expect(explorer.getByLabel('Classe dos arquivos').locator('option').first()).toHaveText(
+    `Todos · ${model.stats.files}`,
+  );
+  await expect(statusTrigger(page)).toHaveText(
+    new RegExp(` de ${model.stats.files} arquivos lidos$`),
+  );
+  await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText(
+    `Skills e objetos · ${model.objects.length}`,
+  );
+
+  // "Auditoria · N": the problems and warnings, as the Audit's tabs count them, in the strongest tone.
+  const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
+  const count = audit.locator('.dock-count');
+  await audit.click();
+  const tabs = page.getByRole('tablist', { name: 'Nível das observações' });
+  const tabCount = async (name: string) =>
+    (await tabs.getByRole('tab', { name: new RegExp(`^${name}\\b`) }).count())
+      ? Number(
+          (await tabs.getByRole('tab', { name: new RegExp(`^${name}\\b`) }).textContent())!.replace(
+            /\D/g,
+            '',
+          ),
+        )
+      : 0;
+  const problems = await tabCount('Problemas');
+  const warnings = await tabCount('Avisos');
+  expect(problems + warnings).toBeGreaterThan(0);
+  await expect(audit.locator('.tool-count')).toHaveText(` · ${problems + warnings}`);
+  expect(await colorOf(count)).toBe(await toneColor(page, problems ? 'problem' : 'warning'));
+  expect(await colorOf(audit.locator('.tool-count'))).not.toBe(await colorOf(count));
+  await expect(audit).toHaveAttribute('title', /^\d+ problemas?(, \d+ avisos?)?$|^\d+ avisos?$/);
+  // Changes uses the same format ("?" while part of it was not compared), the number muted.
+  const changes = page
+    .locator('.dock-tools')
+    .getByRole('button', { name: 'Alterações', exact: true });
+  if (await changes.locator('.tool-count').count())
+    expect(await colorOf(changes.locator('.dock-count'))).toBe(
+      await colorOf(changes.locator('.tool-count')),
+    );
+
+  // "Com observações" counts and keeps exactly the files the observations column marks.
+  const closed = explorer.locator('.tree-directory-toggle[aria-expanded="false"]');
+  for (let turn = 0; turn < 200 && (await closed.count()); turn++) await closed.first().click();
+  await expect(closed).toHaveCount(0);
+  const marked = await explorer
+    .locator('.tree-file-row.has-marker .tree-item')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('title')).sort());
+  expect(marked.length).toBeGreaterThan(0);
+  const observed = explorer.getByRole('button', { name: /^Com observações/ });
+  await expect(observed).toHaveText(`Com observações · ${marked.length}`);
+  await observed.click();
+  await expect(observed).toHaveAttribute('aria-pressed', 'true');
+  const kept = await explorer
+    .locator('.tree-file-row .tree-item')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('title')).sort());
+  expect(kept).toEqual(marked);
+  await close();
+});
+
+test('status summary: during a scan the trigger says so; with editing on, the summary says the mode', async ({
+  page,
+}) => {
+  const root = whole();
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  const trigger = statusTrigger(page);
+  await expect(trigger).toHaveText('2 de 2 arquivos lidos');
+  expect(await colorOf(trigger)).not.toBe(await toneColor(page, 'warning'));
+  await page.route('**/api/refresh', async (route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await expect(trigger).toHaveText('Lendo arquivos…');
+  await expect(trigger).toHaveText('2 de 2 arquivos lidos');
+  await page.unrouteAll();
+  const headers = await sessionHeaders(page);
+  await page.request.post('/api/edit/enable', { headers, data: { root } });
+  await page.reload();
+  await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
+    'Edição ligada: inteiro',
+  );
+  await openStatus(page);
+  await expect(page.locator('.status-summary-mode')).toHaveText(
+    '1 projeto aberto · edição ligada em inteiro',
+  );
+  await page.keyboard.press('Escape');
+  await page.request.post('/api/edit/disable', { headers, data: { root } });
+  await close();
+});
+
+test('status summary: design A for the comparison (?status=a) has a fixed label and lists the observations', async ({
+  page,
+}) => {
+  const close = await openOnly(page, lab());
+  await page.goto('/?status=a');
+  const trigger = statusTrigger(page);
+  await expect(trigger).toHaveText('Leitura');
+  expect(await colorOf(trigger)).toBe(await toneColor(page, 'warning'));
+  const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
+  await expect(audit.locator('.tool-count')).toHaveCount(0);
+  const summary = await openStatus(page);
+  await expect(summary.locator('h3')).toHaveText(['Arquivos', 'Referências', 'Auditoria']);
+  await expect(statusRow(page, 'observations').locator('.status-summary-lead')).toHaveText(
+    /^\d+ observações$/,
+  );
+  await statusRow(page, 'observations').getByRole('button').click();
+  await expect(page.locator('.bottom-panel')).toBeVisible();
+  await expect(audit).toHaveAttribute('aria-expanded', 'true');
+  await close();
+});
+
+for (const size of [
+  { width: 1512, height: 671, scale: 1.25 },
+  { width: 749, height: 396, scale: 1 },
+])
+  test.describe(`in English at ${size.width}×${size.height}`, () => {
+    test.use({
+      storageState: { cookies: [], origins: [] },
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: size.scale,
+    });
+    test(`status summary at ${size.width}×${size.height}: whole, inside the window, readable in both themes`, async ({
+      page,
+    }) => {
+      // A new profile, in English; the first-run tour is marked as seen, as the suite does elsewhere.
+      await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
+      const root = whole();
+      const close = await openOnly(page, [root]);
+      for (const theme of ['dark', 'light']) {
+        await page.goto('/');
+        await page.evaluate((name) => localStorage.setItem('aae-theme', name), theme);
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+        const trigger = statusTrigger(page);
+        await expect(trigger).toHaveText(size.width < 1024 ? '2 of 2 read' : '2 of 2 files read');
+        if (size.width < 1024) await expect(trigger).toHaveAttribute('title', '2 of 2 files read');
+        for (const gone of ['Ready', 'Read-only', 'project'])
+          await expect(page.locator('.app-footer')).not.toContainText(gone);
+        const summary = await openStatus(page);
+        await expect(summary).toHaveAttribute('aria-label', 'Scan summary');
+        await expect(summary.locator('.status-summary-mode')).toHaveText(
+          '1 project open · read-only',
+        );
+        await expect(summary.locator('.status-summary-lead')).toHaveText([
+          '2 of 2 files read',
+          '2 relations',
+          '1 target not found',
+        ]);
+        await expect(summary.locator('.status-summary-base')).toHaveText([
+          'listed files, without folders or symlinks',
+          'every reference, with repeats and conventions',
+          'written target with no file',
+        ]);
+        // Inside the window, with no horizontal scroll and no scroll of its own at this size.
+        const box = (await summary.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+        expect(box.width).toBeCloseTo(Math.min(340, size.width - 32), 0);
+        // Above the trigger, aligned to its right edge.
+        const button = (await trigger.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+        expect(Math.abs(box.x + box.width - (button.x + button.width))).toBeLessThanOrEqual(1);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        ).toBeLessThanOrEqual(0);
+        expect(
+          await summary.evaluate((element) => element.scrollHeight - element.clientHeight),
+        ).toBe(0);
+        for (const selector of [
+          '.status-summary-when',
+          '.status-summary-mode',
+          'h3',
+          '.status-summary-lead',
+          '.status-summary-base',
+        ])
+          expect(
+            await readable(summary.locator(selector).first()),
+            `${selector} (${theme})`,
+          ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          await readable(trigger.locator('span')),
+          `trigger (${theme})`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(Math.min(...(await textSizes(summary)))).toBeGreaterThanOrEqual(11);
+        await page.screenshot({
+          path: test.info().outputPath(`status-summary-${size.width}-${theme}.png`),
+        });
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      }
+      await close();
+    });
+  });

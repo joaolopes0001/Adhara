@@ -42,7 +42,7 @@ import {
   noClassFilter,
 } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
-import { nodeIndex } from './observations';
+import { nodeIndex, showsMarker } from './observations';
 import { t as translate, useI18n } from './i18n';
 
 const SEARCH_LIMIT = 150;
@@ -417,14 +417,20 @@ export default function Explorer({
   }, [keptFolders]);
   const shown = (n: FileNode) =>
     !include || (n.kind === 'directory' ? !!keptFolders?.has(n.path) : include(n));
+  // The counts of the selector have the base of the coverage in the bottom bar: files without symbolic
+  // links, which the tree still lists.
   const classCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const node of files) counts.set(classOf(node), (counts.get(classOf(node)) ?? 0) + 1);
+    for (const node of files)
+      if (node.kind !== 'symlink') counts.set(classOf(node), (counts.get(classOf(node)) ?? 0) + 1);
     return counts;
   }, [files]);
+  const counted = [...classCounts.values()].reduce((sum, count) => sum + count, 0);
+  // The files the observations column marks: with a problem or a warning.
   const observed = files.filter(
     (node) =>
-      observations.has(node.id) && (!classFilter.only || classOf(node) === classFilter.only),
+      showsMarker(observations.get(node.id) ?? []) &&
+      (!classFilter.only || classOf(node) === classFilter.only),
   ).length;
   function tree(path: string, root: string, depth = 0): React.ReactNode {
     return children
@@ -513,7 +519,9 @@ export default function Explorer({
           )}
           onClick={() => setTab('objects')}
         >
-          {t('Skills and objects')} <span>{formatNumber(model.objects.length)}</span>
+          <span>
+            {t('Skills and objects')} · {formatNumber(model.objects.length)}
+          </span>
         </button>
       </div>
       {tab === 'files' && !search && model.roots.length > 0 && (
@@ -531,7 +539,7 @@ export default function Explorer({
             }
           >
             <option value="">
-              {t('All', { context: 'files' })} · {formatNumber(files.length)}
+              {t('All', { context: 'files' })} · {formatNumber(counted)}
             </option>
             {classKeys.map((key) => (
               <option
@@ -547,7 +555,7 @@ export default function Explorer({
             className="class-observed"
             aria-pressed={classFilter.observed}
             disabled={!observed && !classFilter.observed}
-            title={t('Only files with Audit observations (problems, warnings or info)')}
+            title={t('Only files with problems or warnings in the Audit')}
             onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
           >
             {t('With observations')} · <span>{formatNumber(observed)}</span>

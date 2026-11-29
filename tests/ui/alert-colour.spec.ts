@@ -10,10 +10,13 @@ import {
   colorOf,
   enterProject,
   expectAuditLineColours,
+  openStatus,
   readable,
   selectFile,
   sessionHeaders,
   showMap,
+  statusRow,
+  statusTrigger,
   toneColor,
   writeTree,
 } from './helpers';
@@ -47,7 +50,7 @@ function fixture() {
   linkSync(join(root, 'ligado.md'), join(base, 'outro-nome.md'));
   // A second project without observations, to reorder the projects.
   writeTree(join(base, 'outro'), { 'AGENTS.md': '# Outro\n' });
-  // A name that is not UTF-8: its folder is read in part, which the footer and the Structure say.
+  // A name that is not UTF-8: its folder is read in part, which the scan summary and the Structure say.
   mkdirSync(join(root, 'notas-parciais'));
   writeFileSync(join(root, 'notas-parciais', 'a.md'), '# A\n');
   writeFileSync(
@@ -149,15 +152,17 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     const listing = row('notas-parciais').locator('.structure-listing');
     await expect(listing).toContainText('lida em parte');
     expect(await colorOf(listing)).toBe(await toneColor(page, 'warning'));
-    // The footer link of the partial reading: its words in the warning colour, its name kept.
-    const partial = page.locator('.status-bar .status-partial');
-    await expect(partial).toHaveAccessibleName(/^Leitura parcial: /);
+    // The coverage of the bottom bar in the warning colour, and each cause of the partial reading in the
+    // summary too, without an icon.
+    const partial = statusTrigger(page);
+    await expect(partial).toHaveText(/^\d+ de \d+ arquivos lidos$/);
     expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
-    await noAlertIcon([
-      structure,
-      page.locator('.explorer'),
-      page.locator('.status-bar .status-link'),
-    ]);
+    const summary = await openStatus(page);
+    const cause = statusRow(page, 'text').locator('.status-summary-lead');
+    await expect(cause).toHaveText('1 arquivo não lido');
+    expect(await colorOf(cause)).toBe(await toneColor(page, 'warning'));
+    await noAlertIcon([structure, page.locator('.explorer'), page.locator('.status-bar'), summary]);
+    await page.keyboard.press('Escape');
 
     // Inspector: the counts by tone in their colours, the word of each group's tone in its colour.
     await selectFile(page, join(root, 'AGENTS.md'));
@@ -237,7 +242,7 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
       '.structure-view .observation-marker.tone-problem',
       '.structure-view .observation-marker.tone-warning',
       '.structure-view .structure-listing',
-      '.status-bar .status-partial',
+      '.status-bar .status-trigger.tone-warning > span',
       '.audit-levels .audit-level.tone-problem',
       '.audit-levels .audit-level.tone-warning',
       '.audit-line.tone-problem .file-observation-target',

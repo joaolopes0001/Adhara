@@ -23,7 +23,6 @@ import {
   FileText,
   FolderOpen,
   FolderPlus,
-  Info,
   GitBranch,
   Layers,
   MessageSquare,
@@ -37,7 +36,6 @@ import {
   Sun,
   PencilLine,
   PencilOff,
-  TextCursor,
 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -94,7 +92,6 @@ import {
 import type { ViewMode, Visit } from './scopeNavigation';
 import Explorer from './Explorer';
 import { MenuButton } from './MenuButton';
-import type { MenuAction } from './MenuButton';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
 import HomeList from './HomeList';
 import { HelpDialog } from './Help';
@@ -141,7 +138,9 @@ import {
   projectOf,
   projectPath,
   showsMarker,
+  countTone,
 } from './observations';
+import type { Tone } from './observations';
 import {
   Diagnosis,
   FileObservations,
@@ -152,12 +151,12 @@ import {
 import { classOf, filterActive, noClassFilter } from './fileClasses';
 import {
   describeInventoryCut,
-  describePartial,
   listingCauses,
   omittedAtLeast,
-  partialLabel,
   partialReading,
 } from './partialReading';
+import type { PartialCause } from './partialReading';
+import { StatusSummary, statusDesign } from './StatusSummary';
 import type { ClassFilter } from './fileClasses';
 import {
   markOf,
@@ -387,101 +386,14 @@ function WindowStrip({ notices }: { notices: StripNotice[] }) {
     </div>
   );
 }
-type StatusItem = {
-  key: string;
-  /** Higher stays longer: the link of partial reading goes last, then the one of unresolved destinations. */
-  priority: number;
-  node: ReactNode;
-  menu: Omit<MenuAction, 'onSelect'> & { onSelect?: () => void };
-};
-/**
- * The state of the reading, right of the tools. Items never end in an ellipsis: when the line has no room,
- * the least important ones leave whole (lowest priority first) and the "Status" menu lists them.
- */
-function StatusLine({ items }: { items: StatusItem[] }) {
-  const { t } = useI18n();
-  const box = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const fit = useCallback(() => {
-    const element = box.current;
-    if (!element) return;
-    const width = (selector: string) =>
-      [...element.querySelectorAll<HTMLElement>(selector)].map((slot) => ({
-        key: slot.dataset.key!,
-        width: slot.getBoundingClientRect().width,
-      }));
-    const slots = width(':scope > .status-slot');
-    const more = width(':scope > .status-more')[0]?.width ?? 0;
-    const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
-    const room = element.clientWidth;
-    const order = [...items].sort((a, b) => a.priority - b.priority).map((item) => item.key);
-    const out: string[] = [];
-    const used = () =>
-      slots
-        .filter((slot) => !out.includes(slot.key))
-        .reduce((sum, slot) => sum + slot.width + gap, 0) -
-      gap +
-      (out.length ? more + gap : 0);
-    for (const key of order) {
-      if (used() <= room) break;
-      out.push(key);
-    }
-    const next = out.sort().join('\0');
-    setHidden((previous) => (previous.slice().sort().join('\0') === next ? previous : out));
-  }, [items]);
-  useLayoutEffect(fit);
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => fit());
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fit]);
-  const left = items.filter((item) => hidden.includes(item.key));
+/** The count of a bottom tool, one format for all: "Audit · 5", the number muted or in the tone it counts. */
+function ToolCount({ tone, children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <div className="status-bar" ref={box}>
-      {items.map((item) => (
-        <span
-          key={item.key}
-          className="status-slot"
-          data-key={item.key}
-          data-hidden={hidden.includes(item.key) || undefined}
-          aria-hidden={hidden.includes(item.key) || undefined}
-        >
-          {item.node}
-        </span>
-      ))}
-      <span className="status-more" data-hidden={!left.length || undefined}>
-        <MenuButton
-          id="status-menu"
-          label={t('Status')}
-          title={t('Scan status that does not fit in the bar')}
-          icon={Info}
-          above
-          actions={left.map((item) => ({ onSelect: () => {}, ...item.menu }))}
-        />
-      </span>
-    </div>
+    <span className="tool-count" aria-hidden="true">
+      {' · '}
+      <span className={`dock-count${tone ? ` tone-${tone}` : ''}`}>{children}</span>
+    </span>
   );
-}
-/**
- * "34 of 36 files read": the texts read for references, of every file listed (`stats.files`, without folders
- * or symbolic links). Past the inventory limit the total also counts the files left out of it ("of at least"
- * when the existence index also overflowed), so the share read is never larger than it is.
- */
-function readCount(model: Model, listed: number, plural: Translator['plural']) {
-  const inventory = model.stats.inventory;
-  const cut = inventory && !inventory.complete;
-  const total = listed + (cut ? inventory.omittedFiles : 0);
-  const numbers = { parsed: model.stats.parsed, total };
-  return cut && !inventory.lookupComplete
-    ? plural(
-        total,
-        '{parsed} of at least {total} file read',
-        '{parsed} of at least {total} files read',
-        numbers,
-      )
-    : plural(total, '{parsed} of {total} file read', '{parsed} of {total} files read', numbers);
 }
 /** The contexts of the window: the inspector as the maps see it. */
 function WindowContexts({
@@ -496,7 +408,7 @@ function WindowContexts({
 export default function App() {
   const [theme, setTheme] = useState<Theme>(readTheme);
   useEffect(() => applyTheme(theme), [theme]);
-  const { t, plural: i18nPlural, rich, language, setLanguage } = useI18n();
+  const { t, plural: i18nPlural, rich, formatNumber, language, setLanguage } = useI18n();
   const otherLanguage = language === 'en' ? 'pt' : 'en';
   const [model, setModel] = useState<Model>();
   // The projects of the model on the screen: a new reading compares with them to know which ones left.
@@ -943,6 +855,23 @@ export default function App() {
       model && split ? observationsByNode(model, split.expectedIssues) : new Map<string, Issue[]>(),
     [model, split],
   );
+  // The count of the Audit button: active problems and warnings, the base of the Structure's observations
+  // column and of Home; the tooltip says it by tone.
+  const auditCount = useMemo(() => {
+    const counts = { problem: 0, warning: 0 };
+    for (const item of split?.issues ?? []) {
+      const tone = issueInfo(item).tone;
+      if (tone !== 'info') counts[tone]++;
+    }
+    return {
+      count: counts.problem + counts.warning,
+      tone: (counts.problem ? 'problem' : 'warning') as Tone,
+      title: (['problem', 'warning'] as const)
+        .filter((tone) => counts[tone])
+        .map((tone) => countTone(tone, counts[tone]))
+        .join(', '),
+    };
+  }, [split, t]);
   async function markExpected(root: string, key: string, expected: boolean, reason = '') {
     // Undoing keeps the reason for this session: marking again fills the form with it.
     const previous = model?.expected[root]?.[key];
@@ -989,7 +918,7 @@ export default function App() {
       include: filterActive(classFilter)
         ? (item) =>
             (!classFilter.only || classOf(item) === classFilter.only) &&
-            (!classFilter.observed || observations.has(item.id))
+            (!classFilter.observed || showsMarker(observations.get(item.id) ?? []))
         : undefined,
     }),
     [observations, classFilter, t],
@@ -1719,12 +1648,12 @@ export default function App() {
     auditViewModel.current = model;
     setAuditView(value);
   }
-  function openLimits() {
-    // Unreadable files are listed apart from the limits; with only them, that list opens.
-    const label = partialLabel(model);
+  /** The Audit on the warnings of a cause of a partial scan; without one, of the main cause. */
+  function openLimits(cause: PartialCause | undefined = partialReading(model).causes[0]) {
+    // Unreadable files are listed apart from the limits.
     chooseAuditView({
       level: 'warning',
-      type: label?.cause === 'unreadable' ? 'unreadable' : 'limit',
+      type: cause === 'unreadable' ? 'unreadable' : 'limit',
     });
     setAuditProject(allProjects);
     openTool('audit');
@@ -1990,59 +1919,52 @@ export default function App() {
       savingNotes.current.delete(id);
     }
   }
-  /** The end of the bottom bar: "Read-only", or "Editing on: project" in its place, the last item to leave the bar. */
-  function footerEditing(): StatusItem[] {
+  /**
+   * Before the scan summary, what writes stays in view (RF-28): the editor's line and column, then "Editing on:
+   * project · N unsaved", or only "N unsaved" while no open project has editing on. A narrow window has the
+   * short forms ("12:5", "Editing on · 1 unsaved"), whole in the tooltip and in the menu, so the line holds
+   * the tools, these and the summary's trigger without cutting any.
+   */
+  function footerEditing(): ReactNode[] {
     const { on, pending } = editingStatus(editing, model);
     const at = editing.cursor ? cursorText(editing.cursor, t) : '';
-    const cursor = at
-      ? [
-          {
-            key: 'cursor',
-            priority: 4.5,
-            menu: { label: at, icon: TextCursor, info: true },
-            node: <span className="status-cursor">{at}</span>,
-          },
-        ]
-      : [];
+    const cursor = at ? (
+      <span
+        key="cursor"
+        className="status-cursor"
+        data-key="cursor"
+        title={compact ? at : undefined}
+      >
+        {compact
+          ? t('{line}:{column}', {
+              line: String(editing.cursor!.line),
+              column: String(editing.cursor!.column),
+            })
+          : at}
+      </span>
+    ) : null;
     const unsaved = pending ? i18nPlural(pending, '{count} unsaved', '{count} unsaved') : '';
-    const list = {
-      label: i18nPlural(pending, '{count} unsaved document', '{count} unsaved documents'),
-      icon: FileText,
-      onSelect: editing.showList,
-    };
     if (!on.length)
       return [
-        ...cursor,
-        {
-          key: 'readonly',
-          priority: 1,
-          menu: { label: t('Read-only'), icon: ShieldCheck, info: true },
-          node: (
-            <span className="status-readonly">
-              <ShieldCheck size={12} aria-hidden="true" /> {t('Read-only')}
-            </span>
-          ),
-        },
-        ...(pending
-          ? [
-              {
-                key: 'unsaved',
-                priority: 8,
-                menu: list,
-                node: (
-                  <button className="status-link status-unsaved" onClick={editing.showList}>
-                    {unsaved}
-                  </button>
-                ),
-              },
-            ]
-          : []),
+        cursor,
+        pending ? (
+          <button
+            key="unsaved"
+            className="status-link status-unsaved"
+            data-key="unsaved"
+            onClick={editing.showList}
+          >
+            {unsaved}
+          </button>
+        ) : null,
       ];
     const label = [
-      on.length === 1
-        ? t('Editing on: {project}', { project: on[0].name })
-        : // Several: the count, so the bar never grows with the names (each one is in the menu).
-          i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
+      compact
+        ? t('Editing on')
+        : on.length === 1
+          ? t('Editing on: {project}', { project: on[0].name })
+          : // Several: the count, so the bar never grows with the names (each one is in the menu).
+            i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
       unsaved,
     ]
       .filter(Boolean)
@@ -2053,26 +1975,29 @@ export default function App() {
         icon: PencilOff,
         onSelect: () => void editing.disable(root.path),
       })),
-      ...(pending ? [list] : []),
+      ...(pending
+        ? [
+            {
+              label: i18nPlural(pending, '{count} unsaved document', '{count} unsaved documents'),
+              icon: FileText,
+              onSelect: editing.showList,
+            },
+          ]
+        : []),
     ];
     return [
-      ...cursor,
-      {
-        key: 'editing',
-        priority: 8,
-        menu: { label, icon: PencilLine, onSelect: editing.showList },
-        node: (
-          <MenuButton
-            id="editing-menu"
-            label={label}
-            title={t('Editing is on: the editor saves to the files of these projects')}
-            icon={PencilLine}
-            above
-            className="status-editing"
-            actions={actions}
-          />
-        ),
-      },
+      cursor,
+      <span key="editing" className="status-editing-slot" data-key="editing">
+        <MenuButton
+          id="editing-menu"
+          label={label}
+          title={t('Editing is on: the editor saves to the files of these projects')}
+          icon={PencilLine}
+          above
+          className="status-editing"
+          actions={actions}
+        />
+      </span>,
     ];
   }
   const crumbParts = useMemo(
@@ -2452,7 +2377,7 @@ export default function App() {
                     key: 'inventory',
                     text: describeInventoryCut(partial.inventoryCut),
                     tone: 'warning' as const,
-                    action: { label: t('View limits'), run: openLimits },
+                    action: { label: t('View limits'), run: () => openLimits() },
                   },
                 ]
               : []),
@@ -3390,7 +3315,9 @@ export default function App() {
                         ]
                           .filter(Boolean)
                           .join(' · ')
-                      : undefined
+                      : key === 'audit' && statusDesign === 'c' && auditCount.count
+                        ? auditCount.title
+                        : undefined
                   }
                   className={bottomOpen && bottom === key ? 'active' : ''}
                   aria-expanded={bottomOpen && bottom === key}
@@ -3399,12 +3326,21 @@ export default function App() {
                   }
                 >
                   <Icon size={15} />
-                  <span>{toolName(key, t)}</span>
-                  {key === 'changes' && (changes > 0 || skipped) && (
-                    <span className="dock-count" aria-hidden="true">
-                      {skipped ? (changes ? `${changes}+` : '?') : changes}
-                    </span>
-                  )}
+                  <span>
+                    {toolName(key, t)}
+                    {key === 'changes' && (changes > 0 || skipped) && (
+                      <ToolCount>
+                        {skipped
+                          ? changes
+                            ? `${formatNumber(changes)}+`
+                            : '?'
+                          : formatNumber(changes)}
+                      </ToolCount>
+                    )}
+                    {key === 'audit' && statusDesign === 'c' && auditCount.count > 0 && (
+                      <ToolCount tone={auditCount.tone}>{formatNumber(auditCount.count)}</ToolCount>
+                    )}
+                  </span>
                 </button>
               ))}
               <button
@@ -3416,7 +3352,7 @@ export default function App() {
                 <Filter size={15} />
                 <span>
                   {t('Filters')}
-                  {filters.length > 0 ? ` · ${filters.length}` : ''}
+                  {filters.length > 0 && <ToolCount>{formatNumber(filters.length)}</ToolCount>}
                 </span>
               </button>
               {(mapShown || showConventions) && (
@@ -3442,150 +3378,48 @@ export default function App() {
               )}
             </nav>
           )}
-          <StatusLine
-            items={[
-              {
-                key: 'state',
-                priority: 4,
-                menu: {
-                  label: busy ? t('Scanning…') : t('Ready'),
-                  info: true,
-                },
-                node: (
-                  <span className="status-state">
-                    <span className="status-dot" />
-                    {busy ? t('Scanning…') : t('Ready')}
-                  </span>
-                ),
-              },
-              ...(model?.roots.length
-                ? [
-                    {
-                      key: 'roots',
-                      priority: 2,
-                      menu: {
-                        label: i18nPlural(
-                          model.roots.length,
-                          '{count} project',
-                          '{count} projects',
-                        ),
-                        icon: FolderOpen,
-                        info: true,
-                      },
-                      node: (
-                        <span className="status-roots">
-                          {i18nPlural(model.roots.length, '{count} project', '{count} projects')}
-                        </span>
+          <div className="status-bar">
+            {footerEditing()}
+            {model?.roots.length ? (
+              <StatusSummary
+                model={model}
+                busy={busy}
+                compact={compact}
+                files={fileCount}
+                unresolved={{
+                  text: unresolvedText,
+                  count: unresolvedCount,
+                  expected: settled.size,
+                  title: settled.size
+                    ? i18nPlural(
+                        settled.size,
+                        'Not in this count: {count} target whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
+                        'Not in this count: {count} targets whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
+                      )
+                    : t(
+                        'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
                       ),
-                    },
-                  ]
-                : []),
-              ...(partial.partial && !partial.inventoryCut
-                ? [
-                    {
-                      key: 'partial',
-                      priority: 7,
-                      menu: {
-                        label: t('Partial scan: {cause}', {
-                          cause: partialLabel(model)?.text ?? '',
-                        }),
-                        tone: 'warning' as const,
-                        title: describePartial(partial),
-                        onSelect: openLimits,
-                      },
-                      node: (
-                        <button
-                          className="status-link status-partial"
-                          title={describePartial(partial)}
-                          aria-label={t('Partial scan: {cause}', {
-                            cause: partialLabel(model)?.text ?? '',
-                          })}
-                          onClick={openLimits}
-                        >
-                          {partialLabel(model)?.text ?? t('Partial scan')}
-                        </button>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(model?.roots.length
-                ? [
-                    {
-                      key: 'files',
-                      priority: 5,
-                      menu: {
-                        label: readCount(model, fileCount, i18nPlural),
-                        icon: FileText,
-                        info: true,
-                      },
-                      node: (
-                        <span
-                          className="status-files"
-                          title={t(
-                            'Files read for references, out of all those listed (without folders or symbolic links). In a scan cut by the item limit, the total adds the files left out',
-                          )}
-                        >
-                          {readCount(model, fileCount, i18nPlural)}
-                        </span>
-                      ),
-                    },
-                    {
-                      key: 'unresolved',
-                      priority: 6,
-                      menu: { label: unresolvedText, icon: ScanSearch, onSelect: openUnresolved },
-                      node: (
-                        <button
-                          className="status-link status-unresolved"
-                          title={
-                            settled.size
-                              ? i18nPlural(
-                                  settled.size,
-                                  'Not in this count: {count} target whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                                  'Not in this count: {count} targets whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                                )
-                              : t(
-                                  'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                                )
-                          }
-                          onClick={openUnresolved}
-                        >
-                          {unresolvedText}
-                        </button>
-                      ),
-                    },
-                    {
-                      key: 'relations',
-                      priority: 3,
-                      menu: {
-                        label: i18nPlural(
-                          model.stats.edges,
-                          '{total} relation',
-                          '{total} relations',
-                          {
-                            total: model.stats.edges,
-                          },
-                        ),
-                        icon: GitBranch,
-                        info: true,
-                      },
-                      node: (
-                        <span
-                          className="status-relations"
-                          title={t(
-                            'All the relations of the scan: each reference counts, with its line, including repeats and self-references; relations declared in a manifest and scope conventions count here even with Conventions off',
-                          )}
-                        >
-                          {i18nPlural(model.stats.edges, '{total} relation', '{total} relations', {
-                            total: model.stats.edges,
-                          })}
-                        </span>
-                      ),
-                    },
-                  ]
-                : []),
-              ...footerEditing(),
-            ]}
-          />
+                }}
+                editingOn={editingStatus(editing, model).on.map((root) => root.name)}
+                observations={
+                  statusDesign === 'a'
+                    ? {
+                        ...auditCount,
+                        onOpen: () => {
+                          chooseAuditView(defaultAuditView);
+                          setAuditProject(allProjects);
+                          openTool('audit');
+                        },
+                      }
+                    : undefined
+                }
+                onLimits={openLimits}
+                onUnresolved={openUnresolved}
+              />
+            ) : (
+              busy && <span className="status-scanning">{t('Scanning…')}</span>
+            )}
+          </div>
         </footer>
         <Tour tour={tour} />
         {dialog === 'filters' && model && (

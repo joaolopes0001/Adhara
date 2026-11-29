@@ -385,26 +385,6 @@ html[data-theme] .stale-notice > button {
   text-decoration: underline;
 }
 
-/* The bottom bar: "Editing on: {project}" as the "Status" menu button, its icon in the colour of the text
-   (a state, not a warning); the editor's line and column as the other plain items. */
-html[data-theme] .app-footer .status-editing.bar-menu {
-  min-height: 24px;
-  padding: 2px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-meta);
-  gap: 5px;
-}
-html[data-theme] .app-footer .status-editing.bar-menu:hover,
-html[data-theme] .app-footer .status-editing.bar-menu.active {
-  background: var(--scope-soft);
-}
-html .app-footer .status-cursor {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 html .edit-dialog-body {
   padding: 0 25px;
   color: var(--text);

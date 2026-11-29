@@ -1,0 +1,200 @@
+/* The right side of the bottom bar (App.tsx), the scan summary (StatusSummary.tsx) and the counts that share
+   its bases: the tools of the bar and the Structure's header. */
+
+/* What writes (the editor's line and column, "Editing on"), then the trigger of the summary, at the right end. */
+html[data-theme] .app-footer .status-bar {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+html .app-footer .status-bar > * {
+  flex: none;
+}
+html .app-footer .status-cursor {
+  font-variant-numeric: tabular-nums;
+}
+html .app-footer .status-scanning {
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+/* "N unsaved", while no open project has editing on: a link of at least 24 px. */
+html .app-footer .status-bar .status-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 2px;
+}
+html .app-footer .status-editing-slot {
+  display: inline-flex;
+}
+
+/* The trigger and "Editing on" have the shape of the top bar's menus: text, no frame, a soft background
+   on hover and while open. The pencil of "Editing on" is a state, in the colour of the text. */
+html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu):hover,
+html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu).active {
+  background: var(--scope-soft);
+  color: var(--text);
+}
+html[data-theme] .app-footer .status-trigger {
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+/* A partial scan: the coverage in the warning colour, also on hover and while open. */
+html[data-theme] .app-footer .status-trigger.tone-warning,
+html[data-theme] .app-footer .status-trigger.tone-warning:hover {
+  color: var(--tone-warning);
+}
+html .app-footer .status-trigger-arrow {
+  color: var(--muted);
+}
+html .app-footer .status-trigger.tone-warning .status-trigger-arrow {
+  color: inherit;
+}
+
+/* The summary: the surface of the menus, a list with 1 px lines between the groups and no box inside. */
+html[data-theme] .status-summary {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 32px));
+  overflow-y: auto;
+  padding: 0 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #0004;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  line-height: 16px;
+  white-space: normal;
+  text-align: left;
+}
+html .status-summary:focus {
+  outline: none;
+}
+html .status-summary-head {
+  padding: 7px 12px 6px;
+}
+html .status-summary-head > p {
+  margin: 0;
+}
+html .status-summary-mode {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+html .status-summary > section {
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+/* Above dark.css, which lights every heading of the dark theme. */
+html[data-theme] .app-footer .status-summary h3 {
+  margin: 0;
+  padding: 3px 12px 1px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  line-height: 16px;
+}
+html .status-summary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html[data-theme] .status-summary :is(.status-summary-fact, .status-summary-link) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  line-height: 16px;
+  text-align: left;
+  white-space: normal;
+}
+html[data-theme] .status-summary .status-summary-link:hover {
+  background: var(--scope-soft);
+  color: var(--text);
+}
+html[data-theme] .status-summary .status-summary-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* A text button: underlined in both themes; the base under it is not part of the link's words. */
+html .status-summary .status-summary-link > .status-summary-lead {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html .status-summary .status-summary-base {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 14px;
+}
+html .status-summary .status-summary-lead.tone-warning {
+  color: var(--tone-warning);
+}
+html .status-summary .status-summary-lead.tone-problem {
+  color: var(--tone-problem);
+}
+
+/* The count of a tool, one format for all ("Audit · 5"): muted, or the tone of the strongest observation. */
+html .app-footer .dock-tools > button .tool-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+html .app-footer .dock-tools > button .tool-count > .dock-count {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+html .app-footer .dock-tools > button .tool-count > .dock-count.tone-problem {
+  color: var(--tone-problem);
+}
+html .app-footer .dock-tools > button .tool-count > .dock-count.tone-warning {
+  color: var(--tone-warning);
+}
+
+/* "· 1 not read" in the Structure's header: only when a limit or a failure kept a file from being read. */
+html .structure-summary .structure-unread {
+  color: var(--tone-warning);
+}
+
+@media (max-width: 1023px) {
+  html[data-theme] .app-footer .status-bar {
+    gap: 4px;
+  }
+  html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
+    padding: 4px 6px;
+  }
+}

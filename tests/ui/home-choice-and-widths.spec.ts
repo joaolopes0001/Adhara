@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, writeTree } from './helpers';
+import { expectStatusMode, sessionHeaders, writeTree } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 // The project chosen on Home is the only view on the screen (the others wait minimized in the strip of
@@ -108,8 +108,8 @@ test('Home: a click on a project shows only its view; the others stay open, mini
   await expect(pane(page, paths.beta)).toBeVisible();
   await expect(pane(page, paths.alfa)).toBeHidden();
   expect(await shown(page)).toEqual({ alfa: 'minimized', beta: 'shown' });
-  // Both still read: the footer counts two folders, and alfa is a tab of the strip.
-  await expect(page.locator('.status-roots')).toHaveText('2 diretórios');
+  // Both still read: the scan summary counts two projects, and alfa is a tab of the strip.
+  await expectStatusMode(page, '2 projetos abertos');
   const strip = page.locator('.workspace-view-strip');
   await expect(strip.locator('.workspace-view-tab.is-minimized')).toHaveText(/alfa\s*Minimizada/);
   await page.screenshot({ path: test.info().outputPath('home-choice-two.png') });
@@ -208,7 +208,7 @@ test('the view of a project has no ×: only –, also beside a folder view; deri
   await expect(box).toBeVisible();
   await box.getByRole('button', { name: 'Fechar vista Guia de beta', exact: true }).click();
   await expect(box).toHaveCount(0);
-  await expect(page.locator('.status-roots')).toHaveText('2 diretórios');
+  await expectStatusMode(page, '2 projetos abertos');
   // Every view minimized: the strip and Restaurar vistas stay on the screen.
   for (const name of ['alfa', 'beta', 'modulo'])
     await page.getByRole('button', { name: `Minimizar vista ${name}`, exact: true }).click();

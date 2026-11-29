@@ -30,7 +30,6 @@ FORBIDDEN = {form for name in ALERT_ICONS for form in (name, f'{name}Icon', f'Lu
 # there, and why. A fact of a menu has no icon.
 INFO_EXCEPTIONS = {
     'src/ScopeWorkspace.tsx': (1, 'the ⓘ button that opens the details of a view'),
-    'src/App.tsx': (1, 'the icon of the "Estado" menu button of the bottom bar'),
 }
 # Uses of `Check` that are part of a control, never the mark of a state.
 CHECK_EXCEPTIONS = {

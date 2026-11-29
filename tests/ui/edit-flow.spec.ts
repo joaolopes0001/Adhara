@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { readable, selectFile } from './helpers';
+import { openStatus, readable, scanDone, selectFile, statusTrigger } from './helpers';
 import { runMoreAction } from './more-menu';
 import {
   editProject,
@@ -46,10 +46,14 @@ test('edit: the permission once per project, the editor at the observation, a di
   const guide = join(root, 'docs/guia.md');
   const cleanup = await openForEditing(page, root);
   try {
-    // Read-only by default: the bar says so, and nothing edits until asked.
+    // Read-only by default: the scan summary says so, and nothing edits until asked.
     const bar = page.locator('.status-bar');
-    await expect(bar.locator('[data-key="readonly"]')).toHaveText('Somente leitura');
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
+    await openStatus(page);
+    await expect(page.locator('.status-summary-mode')).toHaveText(
+      '1 projeto aberto · somente leitura',
+    );
+    await page.keyboard.press('Escape');
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
     // A file that is not Markdown: Editar is unavailable, with the reason.
@@ -88,7 +92,8 @@ test('edit: the permission once per project, the editor at the observation, a di
     // Esc closes it, and nothing was enabled.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(bar.locator('[data-key="readonly"]')).toBeVisible();
+    await expect(statusTrigger(page)).toBeVisible();
+    await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
     // Allowed: the editor opens on this file, at line 5, with only the destination selected.
@@ -103,8 +108,7 @@ test('edit: the permission once per project, the editor at the observation, a di
     await expect(page.locator('.status-bar [data-key="cursor"]')).toHaveText('Linha 5, coluna 16');
     // One click changes one thing: the center did not move.
     await expect(page.locator('.breadcrumbs')).toHaveText(center!);
-    // The bar says editing is on, in the place of "Somente leitura".
-    await expect(bar.locator('[data-key="readonly"]')).toHaveCount(0);
+    // The bar says editing is on, and so does the mode of the scan summary.
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: projeto');
 
     // Typing replaces only the destination; Ctrl+S saves directly.
@@ -160,7 +164,7 @@ test('edit: the permission once per project, the editor at the observation, a di
     // Turning editing off in the bar.
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto', exact: true }).click();
-    await expect(bar.locator('[data-key="readonly"]')).toBeVisible();
+    await expect(statusTrigger(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
@@ -307,7 +311,7 @@ test('edit reading: after a slow reading a save says the reading is stale and of
       await route.continue();
     });
     await page.getByRole('button', { name: 'Reler diretórios' }).click();
-    await expect(page.locator('.app-footer')).toContainText('Pronto');
+    await scanDone(page);
     await page.unrouteAll();
     await selectFile(page, guide);
     const text = await startEditing(page, 'guia.md');
@@ -380,7 +384,7 @@ for (const size of [
   { width: 1536, height: 960 },
   { width: 749, height: 396 },
 ])
-  test(`edit layout ${size.width}×${size.height}: the inspector keeps its width while editing, the bar keeps "Edição ligada" last, and both themes are readable`, async ({
+  test(`edit layout ${size.width}×${size.height}: the inspector keeps its width while editing, the bar keeps what writes whole, and both themes are readable`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -408,15 +412,20 @@ for (const size of [
       const versions = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
       await expect(versions).toBeVisible();
       await page.keyboard.press('Escape');
-      // "Edição ligada" is the last to leave the bar: whatever had to leave, it stays.
+      // What writes stays in the bar, whole, beside the scan summary's trigger; the narrow window has the
+      // short forms (the project is named in the menu, the whole position in the tooltip).
       const bar = page.locator('.status-bar');
-      await expect(bar.locator('[data-key="editing"]')).not.toHaveAttribute('data-hidden');
-      // In the narrow window others had to leave, and they did before it.
-      if (size.width < 1000)
-        await expect(bar.locator('.status-slot[data-hidden]')).not.toHaveCount(0);
-      await expect(bar.getByRole('button', { name: 'Edição ligada: projeto' })).toBeInViewport({
-        ratio: 1,
+      const narrow = size.width < 1024;
+      const editingOn = bar.getByRole('button', {
+        name: narrow ? /^Edição ligada · / : /^Edição ligada: projeto/,
       });
+      for (const part of [editingOn, bar.locator('[data-key="cursor"]'), statusTrigger(page)])
+        await expect(part).toBeInViewport({ ratio: 1 });
+      if (narrow)
+        await expect(bar.locator('[data-key="cursor"]')).toHaveAttribute(
+          'title',
+          /^Linha \d+, coluna \d+/,
+        );
       // Both themes: the editor's texts, the state line, the lists of the conflict and the bar read at
       // 4.5:1 at least.
       for (const [theme, next] of [
@@ -567,7 +576,8 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
     const bar = page.locator('.status-bar');
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto' }).click();
-    await expect(bar.locator('[data-key="readonly"]')).toBeVisible();
+    await expect(statusTrigger(page)).toBeVisible();
+    await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
 
     const after = tree(root);
     // a.md has its bytes back (a new inode: the save is a rename); b.md has the other program's text.

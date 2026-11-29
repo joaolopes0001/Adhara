@@ -17,8 +17,10 @@ import {
   ALERT_ICONS,
   colorOf,
   enterProject,
+  expectStatusRow,
   openOnly,
   readable,
+  statusTrigger,
   toneColor,
   writeTree,
 } from './helpers';
@@ -112,10 +114,8 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   const close = await openOnly(page, [loja, infra]);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.status-bar .status-files')).toHaveText(/ de 10 arquivos lidos$/);
-  await expect(page.locator('.status-bar .status-unresolved')).toHaveText(
-    '5 citados não encontrados',
-  );
+  await expect(statusTrigger(page)).toHaveText(/ de 10 arquivos lidos$/);
+  await expectStatusRow(page, 'unresolved', '5 citados não encontrados');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   // Tabs by level: 4 problems (3 in loja, 1 in infra) and 5 informative ones; it opens on the problems.
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 4');
@@ -519,12 +519,13 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Manifestos · 1',
     'Outros · 4',
   ]);
+  // The files the observations column marks (problems and warnings), not those with only info items.
   await expect(chips.getByRole('button', { name: /^Com observações/ })).toHaveText(
-    'Com observações · 6',
+    'Com observações · 3',
   );
   await expect(classes).toHaveValue('');
   // The logical objects tab says what it lists.
-  await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText('Skills e objetos 1');
+  await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText('Skills e objetos · 1');
 
   // The class of each file in the tree, by icon (tooltip with the class name).
   const icon = (path: string) => explorer.getByTitle(path, { exact: true }).locator('.file-class');
@@ -564,21 +565,12 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
   // "Com observações" combines with the class or works alone.
   await classes.selectOption('');
   await chips.getByRole('button', { name: /^Com observações/ }).click();
-  await expect(files).toHaveText([
-    'SKILL.md',
-    'checklist.md',
-    'antigo.md',
-    'checklist.md',
-    'AGENTS.md',
-    'AGENTS.md',
-  ]);
-  // The filter keeps the informative ones too: a file with only those is listed, without a marker.
+  await expect(files).toHaveText(['SKILL.md', 'AGENTS.md', 'AGENTS.md']);
+  // The filter keeps what the markers mark: a file with only informative ones stays out of it.
   await expect(
     explorer.locator('.tree-file-row', { has: page.getByTitle(join(loja, 'docs/antigo.md')) }),
-  ).not.toHaveClass(/has-marker/);
-  await expect(
-    explorer.locator('.tree-file-row', { has: page.getByTitle(join(loja, 'AGENTS.md')) }),
-  ).toHaveClass(/has-marker/);
+  ).toHaveCount(0);
+  await expect(explorer.locator('.tree-file-row:not(.has-marker)')).toHaveCount(0);
   await expect(structure.locator('.structure-row.is-file .structure-open')).toHaveText([
     'AGENTS.md',
   ]);

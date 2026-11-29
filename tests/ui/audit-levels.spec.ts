@@ -12,7 +12,14 @@ import {
   openAuditDetail,
   showAudit,
 } from './audit-list';
-import { closeAllProjects, enterProject, sessionHeaders, writeTree } from './helpers';
+import {
+  clickStatus,
+  closeAllProjects,
+  enterProject,
+  sessionHeaders,
+  statusTrigger,
+  writeTree,
+} from './helpers';
 
 // The audit opens on what asks for action: tabs by level with their counts, one collapsed group per file
 // (20 files and 10 lines at a time), one short line per observation, the meaning of a type said once, the
@@ -221,9 +228,11 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
   await expect(counting.locator('.audit-cli-note')).toContainText(
     'O aae audit conta 2: esta observação e 1 resolução por nome ou sufixo único.',
   );
-  await expect(counting.locator('.unresolved-note')).toContainText('Rodapé: 1 destino distinto');
-  // A complete reading: no limit anywhere, no partial-reading link.
-  await expect(page.locator('.status-bar .status-partial')).toHaveCount(0);
+  await expect(counting.locator('.unresolved-note')).toContainText(
+    'Resumo da leitura: 1 destino distinto',
+  );
+  // A complete reading: no limit anywhere, the coverage of the bar in the usual colour.
+  await expect(statusTrigger(page)).not.toHaveClass(/tone-warning/);
   await expect(page.getByLabel('Tipo de observação').locator('option[value="limit"]')).toHaveCount(
     0,
   );
@@ -329,18 +338,15 @@ test('audit levels (g): "Leitura parcial" opens the warnings on the limits, and 
   // Opened first on the problems, so that the links have something to change.
   await openAudit(page);
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
-  await page.locator('.status-bar').getByRole('button', { name: 'Leitura parcial' }).click();
+  await clickStatus(page, 'text');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
   await expect(page.locator('.audit-type-meaning')).toHaveText(observationCodes.limit.meaning);
   await expect(auditFiles(page)).toHaveCount(1);
   await expect(auditFiles(page).locator('.observation-group-head')).toContainText('grande.md');
   await expect(auditRows(page)).toHaveCount(1);
-  // The footer count of unresolved destinations: every level, the type that gathers them.
-  await page
-    .locator('.status-bar')
-    .getByRole('button', { name: /citados? não encontrados?/ })
-    .click();
+  // The summary's count of unresolved destinations: every level, the type that gathers them.
+  await clickStatus(page, 'unresolved');
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
   await openAllAuditFiles(page);

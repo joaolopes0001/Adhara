@@ -3,7 +3,16 @@ import { auditRow, auditRows, auditTab, openAllAuditFiles, showAudit } from './a
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, readable, sessionHeaders, writeTree } from './helpers';
+import {
+  closeAllProjects,
+  expectStatusRow,
+  openStatus,
+  readable,
+  sessionHeaders,
+  statusRow,
+  statusTrigger,
+  writeTree,
+} from './helpers';
 import { runMoreAction } from './more-menu';
 
 // Two references on one line (an ambiguous one and a missing one): each observation opens its own
@@ -50,20 +59,19 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // Footer and search count the same thing: distinct destinations that are not inventoried files.
-  await expect(page.locator('.status-bar .status-files')).toHaveText(/ de 4 arquivos lidos$/);
-  await expect(page.locator('.status-bar .status-unresolved')).toHaveText(
-    '5 citados não encontrados',
-  );
+  // The scan summary and the search count the same thing: distinct destinations that are not inventoried files.
+  await expect(statusTrigger(page)).toHaveText(/ de 4 arquivos lidos$/);
+  await expectStatusRow(page, 'unresolved', '5 citados não encontrados');
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('/');
   await expect(page.locator('.search-unresolved summary')).toHaveText('5 citados não encontrados');
   await page.getByLabel('Limpar busca').click();
 
-  // The footer count opens the audit on the references without a resolved destination.
-  const link = page
-    .locator('.status-bar')
-    .getByRole('button', { name: '5 citados não encontrados' });
+  // The summary's count opens the audit on the references without a resolved destination.
+  await openStatus(page);
+  const link = statusRow(page, 'unresolved').getByRole('button', {
+    name: /^5 citados não encontrados/,
+  });
   await expect(link).toHaveAttribute('title', /Abre na Auditoria/);
   await link.click();
   // Every level, with the type that gathers them.
@@ -82,7 +90,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
   const note = page.locator('.unresolved-note');
   // The footer counts distinct destinations; the list counts references, the ambiguous one without a destination.
   await expect(note).toHaveText(
-    'Rodapé: 5 destinos distintos (3 não existem, 2 fora dos diretórios abertos). Auditoria: 6 referências (4 ausentes, 1 nome sem arquivo, 1 ambígua, sem destino escolhido).',
+    'Resumo da leitura: 5 destinos distintos (3 não existem, 2 fora dos diretórios abertos). Auditoria: 6 referências (4 ausentes, 1 nome sem arquivo, 1 ambígua, sem destino escolhido).',
   );
   await expect(note).not.toContainText('unresolved-name');
 
@@ -110,7 +118,11 @@ test('observations: each reference of a line opens its own evidence, and the foo
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    for (const selector of ['.status-link', '.unresolved-note', '.observation-context'])
+    for (const selector of [
+      '.status-bar .status-trigger > span',
+      '.unresolved-note',
+      '.observation-context',
+    ])
       expect(
         await readable(page.locator(selector).first()),
         `${selector} (${theme})`,

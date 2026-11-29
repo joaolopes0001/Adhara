@@ -74,7 +74,9 @@ test('reference saved on disk: a restarted server compares with the reading of t
   });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.dock-tools .dock-count')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
   await expect(page.locator('.changes-times > span').first()).toContainText(
     'Referência: leitura de 01/10 18:05',

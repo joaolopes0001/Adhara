@@ -3,7 +3,14 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, enterProject, readable, sessionHeaders, writeTree } from './helpers';
+import {
+  closeAllProjects,
+  enterProject,
+  readable,
+  scanDone,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
 // Structure first: a folder shows the file system (a list, never a canvas of every node), a file shows
@@ -112,7 +119,8 @@ test('structure first: opening a project selects no file and lists the folder un
   ]);
   // One header of columns: the folder summary, then the words of the columns, said once for the list.
   const columns = structure.locator('.structure-columns');
-  await expect(columns.locator('.structure-summary')).toHaveText('4 pastas · 5 arquivos · 4 lidos');
+  // Everything here read or of a type the reader does not read: no "não lidos" in the summary.
+  await expect(columns.locator('.structure-summary')).toHaveText('4 pastas · 5 arquivos');
   await expect(columns.locator('.structure-heading')).toHaveText([
     'classe',
     'aponta para',
@@ -315,7 +323,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   await expect(page.getByRole('button', { name: 'Avançar seleção' })).toBeDisabled();
   // A re-reading keeps the mode chosen.
   await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-  await expect(page.locator('.status-bar')).toContainText('Pronto');
+  await scanDone(page);
   await expect(
     page.getByRole('button', { name: 'Estrutura de loja', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');

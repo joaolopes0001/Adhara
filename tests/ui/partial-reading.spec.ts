@@ -3,12 +3,20 @@ import { auditFiles, auditRows, auditTab } from './audit-list';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, enterProject, sessionHeaders } from './helpers';
+import {
+  closeAllProjects,
+  enterProject,
+  expectStatusRow,
+  openStatus,
+  sessionHeaders,
+  statusRow,
+  statusTrigger,
+} from './helpers';
 
 // A reading is partial for the same reasons the CLI answers "inconclusive": besides the inventory limit
 // (reader-limits.spec.ts, with a strip below the header) and the relation cap, a text over the size
-// limit or a file that cannot be read. Those show one link in the footer and never the strip; a complete
-// reading shows neither.
+// limit or a file that cannot be read. Those show the coverage of the bottom bar in the warning colour and
+// a link in its summary, never the strip; a complete reading shows neither.
 // openOnly of helpers.ts for one root, and then it reloads the page; nothing is returned.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);
@@ -25,7 +33,7 @@ function folder(files: Record<string, string>) {
   return root;
 }
 
-test('partial reading: a text over the size limit gives the footer link, not the strip', async ({
+test('partial reading: a text over the size limit gives the link of the scan summary, not the strip', async ({
   page,
 }) => {
   const root = folder({
@@ -34,15 +42,19 @@ test('partial reading: a text over the size limit gives the footer link, not the
     'grande.md': `# Grande\n${'linha sem referências\n'.repeat(60000)}`,
   });
   await openOnly(page, root);
-  const footer = page.locator('.status-bar');
-  const link = footer.getByRole('button', { name: 'Leitura parcial' });
-  await expect(link).toBeVisible();
-  // The link says the cause as a fact, with its count.
-  await expect(link).toHaveText('1 arquivo não lido');
-  await expect(link).toHaveAttribute(
+  // The coverage of the bar in the warning colour; the causes in its tooltip.
+  const trigger = statusTrigger(page);
+  await expect(trigger).toHaveText('1 de 2 arquivos lidos');
+  await expect(trigger).toHaveClass(/tone-warning/);
+  await expect(trigger).toHaveAttribute(
     'title',
     'Leitura parcial (limite de texto): pode faltar observação.',
   );
+  // The summary says the cause as a fact, with its count and its base.
+  await openStatus(page);
+  const link = statusRow(page, 'text').getByRole('button');
+  await expect(link.locator('.status-summary-lead')).toHaveText('1 arquivo não lido');
+  await expect(link.locator('.status-summary-base')).toHaveText('acima do limite de tamanho');
   await expect(page.locator('.error-banner')).toHaveCount(0);
   await link.click();
   // The audit opens on the warnings, with the type of limit chosen and its file open.
@@ -54,7 +66,7 @@ test('partial reading: a text over the size limit gives the footer link, not the
   await expect(auditRows(page).first()).toBeVisible();
 });
 
-test('partial reading: a file that cannot be read gives the footer link, which opens the read failures', async ({
+test('partial reading: a file that cannot be read gives the link of the scan summary, which opens the read failures', async ({
   page,
 }) => {
   const root = folder({ 'AGENTS.md': '# Entrada\n[Fechado](fechado.md)\n', 'fechado.md': '# x\n' });
@@ -69,12 +81,13 @@ test('partial reading: a file that cannot be read gives the footer link, which o
   test.skip(readable, 'Running with privileges that read any file: no read failure to show.');
   try {
     await openOnly(page, root);
-    const link = page.locator('.status-bar').getByRole('button', { name: 'Leitura parcial' });
-    await expect(link).toHaveText('1 falha de leitura');
-    await expect(link).toHaveAttribute(
+    await expect(statusTrigger(page)).toHaveAttribute(
       'title',
       'Leitura parcial (arquivo ilegível): pode faltar observação.',
     );
+    await openStatus(page);
+    const link = statusRow(page, 'unreadable').getByRole('button');
+    await expect(link.locator('.status-summary-lead')).toHaveText('1 falha de leitura');
     await expect(page.locator('.error-banner')).toHaveCount(0);
     await link.click();
     await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
@@ -99,10 +112,7 @@ test('partial reading: a name that is not UTF-8 leaves its folder read in part, 
     '# x\n',
   );
   await openOnly(page, root);
-  const footer = page.locator('.status-bar');
-  await expect(footer.getByRole('button', { name: 'Leitura parcial' })).toHaveText(
-    '1 falha de leitura',
-  );
+  await expectStatusRow(page, 'unreadable', '1 falha de leitura');
   // Not the inventory limit: no strip.
   await expect(page.locator('.error-banner')).toHaveCount(0);
   const name = root.split('/').at(-1)!;
@@ -134,14 +144,17 @@ test('partial reading: a name that is not UTF-8 leaves its folder read in part, 
   await expect(page.locator('.directory-overview')).toContainText('n\\xff.md');
 });
 
-test('partial reading: a complete reading shows neither the strip nor the footer link', async ({
+test('partial reading: a complete reading shows neither the strip nor a cause in the scan summary', async ({
   page,
 }) => {
   const root = folder({ 'AGENTS.md': '# Entrada\n[Nota](nota.md)\n', 'nota.md': '# Nota\n' });
   await openOnly(page, root);
-  await expect(page.locator('.status-bar .status-files')).toHaveText('2 de 2 arquivos lidos');
-  await expect(
-    page.locator('.status-bar').getByRole('button', { name: 'Leitura parcial' }),
-  ).toHaveCount(0);
+  await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
+  await expect(statusTrigger(page)).not.toHaveClass(/tone-warning/);
+  await expect(statusTrigger(page)).not.toHaveAttribute('title');
+  const summary = await openStatus(page);
+  await expect(summary.locator('[data-row]')).toHaveCount(3);
+  await expect(summary.locator('[data-row]').first()).toHaveAttribute('data-row', 'coverage');
+  await expect(summary.locator('.tone-warning')).toHaveCount(0);
   await expect(page.locator('.error-banner')).toHaveCount(0);
 });

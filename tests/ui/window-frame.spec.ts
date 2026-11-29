@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, selectFile, showMap, writeTree } from './helpers';
+import { enterProject, openOnly, selectFile, showMap, statusTrigger, writeTree } from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
 
 // The frame of the window: one bar on top (location, mode of a single view, Reler, Projetos, Mais) and
@@ -20,8 +20,10 @@ const LIST_HEIGHT_BEFORE = 696;
 function longProject() {
   const root = mkdtempSync(join(tmpdir(), 'aae-frame-'));
   const files: Record<string, string> = { 'AGENTS.md': '# Entrada\n[Um](doc-01.md)\n' };
+  // From doc-02 on, a missing target: 59 files with a problem, which "Com observações" counts.
   for (let index = 1; index <= 60; index++)
-    files[`doc-${String(index).padStart(2, '0')}.md`] = `# Documento ${index}\n`;
+    files[`doc-${String(index).padStart(2, '0')}.md`] =
+      `# Documento ${index}\n${index > 1 ? '[Falta](falta.md)\n' : ''}`;
   writeTree(root, files);
   return root;
 }
@@ -458,16 +460,12 @@ function deepProject() {
   return { root, folders, file: join(root, ...folders, 'fundo.md') };
 }
 
-/** Every element of the bottom bar's state shows its whole text (none ends in an ellipsis). */
+/** Every element of the right side of the bottom bar shows its whole text (none ends in an ellipsis). */
 const statusCut = (page: Page) =>
   page
     .locator('.status-bar')
     .evaluate((bar) =>
-      [
-        ...bar.querySelectorAll<HTMLElement>(
-          '.status-slot:not([data-hidden]), .status-slot:not([data-hidden]) *',
-        ),
-      ]
+      [bar, ...bar.querySelectorAll<HTMLElement>('*')]
         .filter((element) => element.scrollWidth > element.clientWidth + 1)
         .map((element) => element.textContent),
     );
@@ -476,7 +474,7 @@ for (const size of [
   { width: 1100, height: 700 },
   { width: 749, height: 396 },
 ])
-  test(`frame: in ${size.width}×${size.height} with a map on screen, the state never ends in an ellipsis; what leaves the bar is in the "Estado" menu`, async ({
+  test(`frame: in ${size.width}×${size.height} with a map on screen, the bottom bar holds its tools and the trigger of the scan summary whole, with nothing left out`, async ({
     page,
   }) => {
     const root = partialProject();
@@ -488,33 +486,27 @@ for (const size of [
     await showMap(page);
     await expect(page.getByRole('checkbox', { name: 'Convenções' })).toBeVisible();
     await resize(page, size);
-    const bar = page.locator('.status-bar');
     await expect.poll(() => statusCut(page)).toEqual([]);
-    // The two links stay in the bar, whole; the counts and "Somente leitura" leave first.
-    const partial = bar.getByRole('button', { name: /^Leitura parcial/ });
-    const unresolved = bar.getByRole('button', { name: '2 citados não encontrados' });
-    await expect(partial).toBeInViewport({ ratio: 1 });
-    await expect(unresolved).toBeInViewport({ ratio: 1 });
-    await expect(bar.locator('[data-key="readonly"]')).toHaveAttribute('data-hidden', 'true');
-    // What left is reachable by keyboard, whole, in the "Estado" menu.
-    const more = bar.getByRole('button', { name: 'Estado', exact: true });
-    await more.focus();
+    // One control on the right, whole and in view, in its short form in the narrow window; no "Estado"
+    // menu, no "Pronto", no project count and no "Somente leitura".
+    const trigger = statusTrigger(page);
+    await expect(trigger).toHaveText(size.width < 1024 ? '2 de 3 lidos' : '2 de 3 arquivos lidos');
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    const bar = page.locator('.app-footer');
+    await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
+    for (const gone of ['Pronto', 'Somente leitura', '1 projeto', 'citados não encontrados'])
+      await expect(bar).not.toContainText(gone);
+    // Nothing of the bar sits over the tools.
+    const tools = (await page.locator('.dock-tools').boundingBox())!;
+    const right = (await trigger.boundingBox())!;
+    expect(tools.x + tools.width).toBeLessThanOrEqual(right.x);
+    // The trigger is a click target of at least 24 px, and opens the summary by keyboard too.
+    expect(right.height).toBeGreaterThanOrEqual(24);
+    await trigger.focus();
     await page.keyboard.press('Enter');
-    const menu = page.getByRole('menu', { name: 'Estado' });
-    await expect(menu.getByRole('menuitem').first()).toBeFocused();
-    await expect(menu.getByRole('menuitem', { name: 'Somente leitura' })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: '1 diretório' })).toBeVisible();
-    for (const item of await menu.getByRole('menuitem').all())
-      await expect(item).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#status-summary')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(more).toBeFocused();
-    // The links are click targets of at least 24 px.
-    for (const link of [partial, unresolved])
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-    // With room again, everything comes back and the menu goes.
-    await resize(page, { width: 1536, height: 960 });
-    await expect(bar.locator('[data-hidden]')).toHaveCount(1);
-    await expect(bar.locator('.status-more')).toHaveAttribute('data-hidden', 'true');
+    await expect(trigger).toBeFocused();
   });
 
 test('frame: the focus outline of the location is drawn inside, never cut by the bar', async ({

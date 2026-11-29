@@ -9,7 +9,9 @@ import {
   enterProject,
   newProfile,
   openOnly,
+  openStatus,
   sessionHeaders,
+  statusTrigger,
   writeTree,
 } from './helpers';
 import { pickFile } from './edit-helpers';
@@ -525,8 +527,11 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   );
 
   await enterProject(page, 'demo');
-  await expect(page.locator('.status-bar .status-partial')).toBeVisible();
+  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
   await noPortuguese(page, 'Structure, with a partial scan');
+  await openStatus(page);
+  await noPortuguese(page, 'The scan summary of a partial scan');
+  await page.keyboard.press('Escape');
   await pickFile(page, `${root}/AGENTS.md`);
   await page.locator('.view-mode button').nth(1).click();
   await noPortuguese(page, 'Map of a file');
@@ -607,11 +612,10 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await noPortuguese(page, 'The notice of a closed project');
 
   await page.setViewportSize({ width: 749, height: 396 });
-  await page.locator('#status-menu-button').click();
-  await noPortuguese(page, 'Window of 749×396, the Status menu');
-  // No icon of a tone or a state in the menu (no loading wheel beside "Ready").
-  await expect(page.locator('#status-menu')).toBeVisible();
-  await expect(page.locator('#status-menu').locator(ALERT_ICONS)).toHaveCount(0);
+  const summary = await openStatus(page);
+  await noPortuguese(page, 'Window of 749×396, the scan summary');
+  // No icon of a tone or a state in the summary.
+  await expect(summary.locator(ALERT_ICONS)).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
   await close();

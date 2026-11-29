@@ -8,8 +8,10 @@ import {
   ALERT_ICONS,
   enterProject,
   expectAuditLineColours,
+  expectStatusRow,
   openOnlyWithWorkspace,
   readable,
+  statusTrigger,
   writeTree,
 } from './helpers';
 import { runMoreAction } from './more-menu';
@@ -73,12 +75,8 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // Bottom bar: the files read of the real files, and the unresolved destinations apart.
-  await expect(page.locator('.status-bar .status-files')).toHaveText(
-    `${model.stats.parsed} de 21 arquivos lidos`,
-  );
-  await expect(page.locator('.status-bar .status-unresolved')).toHaveText(
-    '2 citados não encontrados',
-  );
+  await expect(statusTrigger(page)).toHaveText(`${model.stats.parsed} de 21 arquivos lidos`);
+  await expectStatusRow(page, 'unresolved', '2 citados não encontrados');
 
   // Search: one real file; the two placeholders are collapsed in one line, marked as not existing.
   await page.keyboard.press('Control+k');
@@ -108,7 +106,7 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
       '.search-unresolved summary',
       '.search-unresolved .unresolved-tag',
       '.search-unresolved .unresolved-item small',
-      '.status-bar .status-files',
+      '.status-bar .status-trigger > span',
     ]) {
       expect(
         await readable(page.locator(selector).first()),
@@ -351,9 +349,9 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   );
   expect(comparison.new.length + comparison.resolved.length).toBe(1);
   // Dock count: 2 relations, 1 changed file and the observation set.
-  await expect(page.locator('.dock-tools .dock-count')).toHaveText(
-    String(3 + comparison.new.length + comparison.resolved.length),
-  );
+  await expect(
+    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+  ).toHaveText(String(3 + comparison.new.length + comparison.resolved.length));
   const observations = page.locator('.changes-section[aria-label="Observações"] .change-row');
   await expect(observations).toHaveCount(comparison.new.length + comparison.resolved.length);
   await expect(observations.first()).toContainText('honeypot/irrelevante.md');
@@ -409,7 +407,9 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     'Referência atualizada: leitura de',
   );
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
-  await expect(page.locator('.dock-tools .dock-count')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+  ).toHaveCount(0);
   const adopted = (await workspace()).delta;
   expect(adopted.reference.at).toBe(adopted.current.at);
   expect(adopted.roots[0].referenceOrigin).toBe('user');

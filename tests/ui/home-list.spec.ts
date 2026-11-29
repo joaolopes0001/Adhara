@@ -5,7 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, writeTree } from './helpers';
+import { expectStatusMode, openStatus, sessionHeaders, writeTree } from './helpers';
 import { runMenuAction, runMoreAction, runProjectsAction } from './more-menu';
 
 // Home is the list of projects (open ones, then the saved and closed ones), without the explorer;
@@ -520,11 +520,14 @@ test('views as windows: only – at the end of the header of a root view; – hi
   await expect(header.locator('.pane-remove')).toHaveCount(0);
   await expect(minimize).toHaveAttribute('title', /o projeto continua aberto e lido/);
   // The – takes the view out of the grid into the strip; the project stays open and read.
-  const footer = async () => ({
-    roots: await page.locator('.status-roots').textContent(),
-    files: await page.locator('.status-files').textContent(),
-    relations: await page.locator('.status-relations').textContent(),
-  });
+  const footer = async () => {
+    const summary = await openStatus(page);
+    const facts = await summary
+      .locator('.status-summary-mode, [data-row] .status-summary-lead')
+      .allTextContents();
+    await page.keyboard.press('Escape');
+    return facts;
+  };
   const read = await footer();
   const model = await call('workspace');
   await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
@@ -680,7 +683,7 @@ test('hide every view and bring them back, hide and read again, hide and forget 
   await pane('loja').getByRole('button', { name: 'Minimizar vista loja', exact: true }).click();
   await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
   await expect(page.locator('.workspace-minimized-empty')).toBeVisible();
-  await expect(page.locator('.status-roots')).toHaveText('2 diretórios');
+  await expectStatusMode(page, '2 projetos abertos');
   await page.getByRole('button', { name: 'Restaurar vistas', exact: true }).click();
   await expect(pane('loja')).toHaveAttribute('data-minimized', 'false');
   await expect(pane('outro')).toHaveAttribute('data-minimized', 'false');
@@ -690,7 +693,7 @@ test('hide every view and bring them back, hide and read again, hide and forget 
   await expect(page.getByRole('button', { name: 'Reler diretórios' })).toBeEnabled();
   await expect(pane('outro')).toHaveAttribute('data-minimized', 'true');
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
-  await expect(page.locator('.status-roots')).toHaveText('2 diretórios');
+  await expectStatusMode(page, '2 projetos abertos');
   // Hidden, then forgotten from Home: its tab goes with it.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();

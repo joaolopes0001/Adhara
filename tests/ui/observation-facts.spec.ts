@@ -4,7 +4,15 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, selectFile, writeTree } from './helpers';
+import {
+  clickStatus,
+  enterProject,
+  expectStatusRow,
+  openOnly,
+  selectFile,
+  statusTrigger,
+  writeTree,
+} from './helpers';
 
 // The screen says only what the model gives: the reader's caveat "não conclusivo" on the line and in the
 // facts, where the reader looked (never a search it did not make), a destination above the opened folder with
@@ -66,13 +74,14 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   // Home lists the projects, without the tree: into the project.
   await enterProject(page);
 
-  // The footer names the cause and its count, and opens the audit on the limits.
-  const link = page.locator('.status-bar .status-partial');
-  await expect(link).toHaveText('1 arquivo não lido');
-  await expect(link).toHaveAttribute(
+  // The bottom bar's coverage is in the warning colour; its summary names the cause and its count, and
+  // opens the audit on the limits.
+  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
+  await expect(statusTrigger(page)).toHaveAttribute(
     'title',
     'Leitura parcial (limite de texto): pode faltar observação.',
   );
+  await expectStatusRow(page, 'text', '1 arquivo não lido');
 
   // The marker counts the problem only (1), and so do the tooltip and the name; the informative one is
   // there too, apart, out of the number.
@@ -104,7 +113,7 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   );
 
   // Audit: the same mark on the line, the caveat in the facts and over the list of the type.
-  await link.click();
+  await clickStatus(page, 'text');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
   await showAudit(page, 'Informativos', 'unreachable');
@@ -130,10 +139,11 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await expect(page.locator('.inspector .copy-path code')).toHaveText(join(partial, 'orfa.md'));
   await close();
 
-  // Control: a complete reading has no caveat anywhere and no footer link.
+  // Control: a complete reading has no caveat anywhere and the coverage in the usual colour.
   close = await openOnly(page, [complete]);
   await page.goto('/');
-  await expect(link).toHaveCount(0);
+  await expect(statusTrigger(page)).toBeVisible();
+  await expect(statusTrigger(page)).not.toHaveClass(/tone-warning/);
   await selectFile(page, join(complete, 'orfa.md'));
   const sure = await openOccurrence(page, 'órfão · nenhum arquivo o cita');
   await expect(sure.locator('.file-observation-open')).not.toContainText('não conclusivo');
@@ -494,7 +504,7 @@ test('observation facts: a reading cut by the inventory limit (mocked): "./" pas
   await page.goto('/');
 
   // The bottom bar says the files read once, counting the files left out of the inventory.
-  await expect(page.locator('.status-bar .status-files')).toHaveText('5 de 3.006 arquivos lidos');
+  await expect(statusTrigger(page)).toHaveText('5 de 3.006 arquivos lidos');
   await expect(page.locator('.explorer-footer')).toHaveCount(0);
 
   await page.locator('.error-banner').getByRole('button', { name: 'Ver limites' }).click();

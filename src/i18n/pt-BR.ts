@@ -313,8 +313,16 @@ export const ptBR: Pack = {
     '{count} falha de leitura | {count} falhas de leitura',
   '{count} file partly read | {count} files partly read':
     '{count} arquivo lido em parte | {count} arquivos lidos em parte',
-  'relations cut': 'relações cortadas',
-  '+{count} other cause | +{count} other causes': '+{count} outra causa | +{count} outras causas',
+  'at least {count} item not listed | at least {count} items not listed':
+    'pelo menos {count} item não listado | pelo menos {count} itens não listados',
+  'item limit of the scan': 'limite de itens da leitura',
+  'larger than the size limit': 'acima do limite de tamanho',
+  'beyond the text budget of the scan': 'além do limite de texto da leitura',
+  'size limit or text budget': 'limite de tamanho ou de texto',
+  'failed to open, list or decode': 'falha ao abrir, listar ou decodificar',
+  '{count} relation left out | {count} relations left out':
+    '{count} relação deixada de fora | {count} relações deixadas de fora',
+  'limit of {max} relations': 'limite de {max} relações',
   'at least': 'pelo menos',
   'Partial scan: {count} item not listed. | Partial scan: {count} items not listed.':
     'Leitura parcial: {count} item não listado. | Leitura parcial: {count} itens não listados.',
@@ -419,10 +427,10 @@ export const ptBR: Pack = {
   '[reference] {count} unverified | {count} unverified':
     '{count} não verificada | {count} não verificadas',
   '{count} ambiguous | {count} ambiguous': '{count} ambígua | {count} ambíguas',
-  'Footer: {count} distinct target ({statuses}). | Footer: {count} distinct targets ({statuses}).':
-    'Rodapé: {count} destino distinto ({statuses}). | Rodapé: {count} destinos distintos ({statuses}).',
-  'Footer: {count} distinct target. | Footer: {count} distinct targets.':
-    'Rodapé: {count} destino distinto. | Rodapé: {count} destinos distintos.',
+  'Scan summary: {count} distinct target ({statuses}). | Scan summary: {count} distinct targets ({statuses}).':
+    'Resumo da leitura: {count} destino distinto ({statuses}). | Resumo da leitura: {count} destinos distintos ({statuses}).',
+  'Scan summary: {count} distinct target. | Scan summary: {count} distinct targets.':
+    'Resumo da leitura: {count} destino distinto. | Resumo da leitura: {count} destinos distintos.',
   'Audit: {count} reference ({parts}, no target chosen). | Audit: {count} references ({parts}, no target chosen).':
     'Auditoria: {count} referência ({parts}, sem destino escolhido). | Auditoria: {count} referências ({parts}, sem destino escolhido).',
   'Audit: {count} reference ({parts}). | Audit: {count} references ({parts}).':
@@ -829,8 +837,8 @@ export const ptBR: Pack = {
   'Filters the tree and the Structure by file class':
     'Filtra a árvore e a Estrutura pela classe do arquivo',
   '[files] All': 'Todos',
-  'Only files with Audit observations (problems, warnings or info)':
-    'Só arquivos com observações da Auditoria (problemas, avisos ou informativos)',
+  'Only files with problems or warnings in the Audit':
+    'Só arquivos com problemas ou avisos na Auditoria',
   'With observations': 'Com observações',
   'Clear class filter': 'Limpar filtro de classe',
   'first {limit}': 'primeiros {limit}',
@@ -950,8 +958,7 @@ export const ptBR: Pack = {
     '{filter}: {files} nesta pasta e nas subpastas (de {total})',
   'Class filter': 'Filtro de classe',
   '{count} folder | {count} folders': '{count} pasta | {count} pastas',
-  'Read for references: {extensions}': 'Lidos em busca de referências: {extensions}',
-  '{count} read | {count} read': '{count} lido | {count} lidos',
+  '{count} not read | {count} not read': '{count} não lido | {count} não lidos',
   'class': 'classe',
   'points to': 'aponta para',
   'referenced by': 'citado por',
@@ -1130,13 +1137,35 @@ export const ptBR: Pack = {
   'Changes since the baseline': 'Alterações desde a referência',
   'Dismiss notice': 'Dispensar aviso',
   '{count} notice | {count} notices': '{count} aviso | {count} avisos',
-  'Status': 'Estado',
-  'Scan status that does not fit in the bar': 'Estado da leitura que não cabe na barra',
   '{parsed} of {total} file read | {parsed} of {total} files read':
     '{parsed} de {total} arquivo lido | {parsed} de {total} arquivos lidos',
   '{parsed} of at least {total} file read | {parsed} of at least {total} files read':
     '{parsed} de pelo menos {total} arquivo lido | {parsed} de pelo menos {total} arquivos lidos',
+  '{parsed} of {total} read | {parsed} of {total} read':
+    '{parsed} de {total} lido | {parsed} de {total} lidos',
+  '{parsed} of at least {total} read | {parsed} of at least {total} read':
+    '{parsed} de pelo menos {total} lido | {parsed} de pelo menos {total} lidos',
+  // The scan summary of the bottom bar (src/StatusSummary.tsx)
+  'Scan': 'Leitura',
+  'Scan summary': 'Resumo da leitura',
+  'Scanned today at {time}': 'Leitura de hoje, {time}',
+  'Scanned on {date} at {time}': 'Leitura de {date}, {time}',
+  '{count} project open | {count} projects open':
+    '{count} projeto aberto | {count} projetos abertos',
+  'read-only': 'somente leitura',
+  'editing on in {project}': 'edição ligada em {project}',
+  'editing on in {count} project | editing on in {count} projects':
+    'edição ligada em {count} projeto | edição ligada em {count} projetos',
+  '{projects} · {mode}': '{projects} · {mode}',
+  'listed files, without folders or symlinks': 'arquivos listados, sem pastas nem links simbólicos',
+  'with the files past the item limit': 'com os arquivos além do limite de itens',
+  '{count} symlink | {count} symlinks': '{count} link simbólico | {count} links simbólicos',
+  'listed, not followed': 'listados, não seguidos',
+  'References': 'Referências',
   '{total} relation | {total} relations': '{total} relação | {total} relações',
+  'every reference, with repeats and conventions': 'cada referência, com repetições e convenções',
+  'written target with no file': 'destino escrito sem arquivo',
+  'problems and warnings, without info': 'problemas e avisos, sem informativos',
   'Class filter and with observations': 'Filtro de classe e com observações',
   'Filter with observations': 'Filtro com observações',
   '[selection] Back': 'Voltar seleção',
@@ -1175,9 +1204,6 @@ export const ptBR: Pack = {
     'Incluir convenções de escopo no mapa de diretórios',
   'Conventions': 'Convenções',
   'Scanning…': 'Lendo arquivos…',
-  'Ready': 'Pronto',
-  '{count} project | {count} projects': '{count} diretório | {count} diretórios',
-  'Partial scan: {cause}': 'Leitura parcial: {cause}',
   'Files read for references, out of all those listed (without folders or symbolic links). In a scan cut by the item limit, the total adds the files left out':
     'Arquivos lidos em busca de referências, de todos os listados (sem diretórios nem links simbólicos). Numa leitura cortada pelo limite de itens, o total soma os arquivos que ficaram de fora',
   '{total} target not found | {total} targets not found':
@@ -1189,7 +1215,6 @@ export const ptBR: Pack = {
     'Abre na Auditoria as referências sem destino encontrado (ausentes, nomes sem arquivo e ambíguas), com arquivo e linha.',
   'All the relations of the scan: each reference counts, with its line, including repeats and self-references; relations declared in a manifest and scope conventions count here even with Conventions off':
     'Todas as relações da leitura: cada citação conta, com sua linha, inclusive repetidas e autorreferências; relações declaradas em manifesto e convenções de escopo entram aqui mesmo com Convenções desligado',
-  'Read-only': 'Somente leitura',
 
   // Trace: the fields A and B, the result (src/App.tsx)
   'Source file A': 'Arquivo de origem A',
@@ -1516,6 +1541,7 @@ export const ptBR: Pack = {
   'Could not copy the text.': 'Não foi possível copiar o texto.',
   'Close editor': 'Fechar editor',
   'Line {line}, column {column}': 'Linha {line}, coluna {column}',
+  '{line}:{column}': '{line}:{column}',
   'Undo': 'Desfazer',
   'Undo the last save?': 'Desfazer a última gravação?',
   'The file on disk does not change; the text typed here is lost.':
@@ -1589,6 +1615,7 @@ export const ptBR: Pack = {
   '{count} document has unsaved edits in {project}. It stays in the list of unsaved documents; saving it needs editing on again. | {count} documents have unsaved edits in {project}. They stay in the list of unsaved documents; saving them needs editing on again.':
     '{count} documento tem edição não gravada em {project}. Ele continua na lista de documentos não gravados; para gravá-lo, ligue a edição de novo. | {count} documentos têm edição não gravada em {project}. Eles continuam na lista de documentos não gravados; para gravá-los, ligue a edição de novo.',
   'Editing on: {project}': 'Edição ligada: {project}',
+  'Editing on': 'Edição ligada',
   'Editing on: {count} project | Editing on: {count} projects':
     'Edição ligada: {count} projeto | Edição ligada: {count} projetos',
   'Editing is on: the editor saves to the files of these projects':
