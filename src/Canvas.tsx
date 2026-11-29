@@ -324,7 +324,7 @@ function noArrowsSentence(t: Translator['t'], sums: FolderSums) {
 const FOLDER_FIT_PADDING = 0.08;
 /**
  * The least zoom of the first framing of a folder map: the smallest card text (11 px) stays at 11 px of
- * the screen (principle 3 of docs/posicionamento-visual.md), never above 100%. Read when the map
+ * the screen (principle 3 of docs/visual-criteria.md), never above 100%. Read when the map
  * frames, so a page zoom (which resizes the pane) frames with the new ratio. What does not fit is
  * reached by dragging; the zoom buttons and "Enquadrar" may go below it.
  */

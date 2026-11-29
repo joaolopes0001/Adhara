@@ -11,7 +11,7 @@ import type { ServerPhrase } from './serverText';
  * "Changes"): short title, one sentence saying what the observation is in terms of the user's files, and a
  * tone. Used by the audit, the inspector, the item markers and the changes tool. The code itself stays a
  * secondary detail (tooltip), to match the CLI output. What each type means at length and what to do about it
- * lives in the usage guide (docs/guia-de-uso.md, "Observações"), not on screen. The words are written in
+ * lives in the user guide (docs/user-guide.md, "Observations"), not on screen. The words are written in
  * English where they are used and resolved when they are shown, so they follow the interface language.
  *
  * Tones are a reading aid, not a severity contract: `problem` is a reference or declaration to fix,
@@ -424,7 +424,7 @@ const citationKind = (kind: string) => {
       return undefined;
   }
 };
-/** A Markdown link is the plain reading; the other kinds have rules of their own (docs/modelo-e-leitura.md). */
+/** A Markdown link is the plain reading; the other kinds have rules of their own (docs/reading-model.md). */
 const citationMatters = (kind: string) => kind !== 'markdown' && kind !== 'markdown-reference';
 const LINE_EXTENSIONS = 'md|markdown|json|yaml|yml|toml|txt|py|sh|ts|js';
 const testId = /^(.*?\.[\p{L}\p{N}]+)::/u;
@@ -855,7 +855,7 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
       : normalize(`${sourceDir}/${written}`);
     const at = pathCode(show(placeholder));
     // The skill step of the cascade: from the nearest ancestor folder with a SKILL.md, when that folder is not
-    // the source's own folder (docs/modelo-e-leitura.md, "Resolução em cascata").
+    // the source's own folder (docs/reading-model.md, "Cascade resolution").
     const nearestSkill = model.nodes
       .filter((node) => node.kind === 'skill')
       .map((node) => dirname(node.path))
@@ -973,7 +973,7 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
       );
     else {
       // Step 1 of the cascade, from the reader rule: an unanchored reference that reaches the name step
-      // did not exist from the folder of its file (docs/modelo-e-leitura.md, "Resolução em cascata").
+      // did not exist from the folder of its file (docs/reading-model.md, "Cascade resolution").
       const at = pathCode(show(normalize(`${sourceDir}/${written}`)));
       result.searched =
         total === 1

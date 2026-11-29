@@ -102,7 +102,7 @@ html .tone-chip.tone-info {
   color: var(--tone-info);
 }
 
-/* Marker of an item with a problem or a warning (tree, Estrutura, Início): the count of them in the strongest
+/* Marker of an item with a problem or a warning (tree, Structure, Home): the count of them in the strongest
    tone, bold; the same count in words in the tooltip and the accessible name, the informative ones apart.
    Informative ones alone have no marker. */
 html[data-theme] button.observation-marker {
@@ -563,7 +563,7 @@ html .occurrence-detail .expected-form {
   background: transparent;
 }
 
-/* Relations to a missing destination: "não existe" × "nome sem arquivo"; evidence diagnosis. */
+/* Relations to a missing destination: "does not exist" × "name without a file"; evidence diagnosis. */
 html .name-dot {
   color: var(--muted);
 }
@@ -649,7 +649,7 @@ html em.expected-chip {
   align-self: center;
 }
 
-/* Audit: total of marks, the confirmation, and the collapsed sections "Esperadas" and orphan marks. */
+/* Audit: total of marks, the confirmation, and the collapsed sections "Expected" and orphan marks. */
 html .audit-summary button.audit-expected-total {
   display: inline;
   padding: 0;

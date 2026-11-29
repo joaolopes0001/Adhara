@@ -450,8 +450,8 @@ def _scalar(value):
 def declared_name(text):
     """Identity declared by a Markdown frontmatter (`name:`), or None. Never raises.
 
-    Minimal and bounded reader of untrusted input, not a YAML parser; rules in docs/modelo-e-leitura.md,
-    section "Wikilinks e identidade declarada". Quoted values and flow collections that continue on later
+    Minimal and bounded reader of untrusted input, not a YAML parser; rules in docs/reading-model.md,
+    section "Wikilinks and declared identity". Quoted values and flow collections that continue on later
     lines are followed, so a `name:` inside them is never a key.
     """
     head = text[:FRONTMATTER_MAX_BYTES + 1]  # characters never outnumber bytes
@@ -507,7 +507,7 @@ def references(text, suffix, manifest=True, ignored=None):
 def fence_contexts(lines):
     """Context of each line of a Markdown text: None, 'shell', 'other' or 'fence' (the fence lines).
 
-    Fence rules: docs/modelo-e-leitura.md, section "Sintaxe que não é referência" (`fenced`). A fence
+    Fence rules: docs/reading-model.md, section "Syntax that is not a reference" (`fenced`). A fence
     that never closes is no block, so it never silences the rest. Linear: for each character and indent
     limit, the longest closer after each line is known in advance, and a block is entered only when it closes.
     """
@@ -1484,8 +1484,8 @@ def read(roots, scope):
             outer = Path(min(nodes[source]['roots'], key=len))
             skill_cache[folder] = next((d for d in [folder, *folder.parents] if within(d, outer) and d in skill_dirs), None) if within(folder, outer) else None
         return skill_cache[folder]
-    # The probe above the opened root runs only inside a repository (docs/modelo-e-leitura.md, section
-    # "Resolução em cascata"). The home folder and those above it are never a repository for it: with
+    # The probe above the opened root runs only inside a repository (docs/reading-model.md, section
+    # "Cascade resolution"). The home folder and those above it are never a repository for it: with
     # dotfiles under Git, a folder opened below the home would test any file of the home. Both $HOME and
     # the account's own folder count: HOME is often redirected (isolated instances).
     homes = set()
@@ -1734,7 +1734,7 @@ def read(roots, scope):
         form = 'path' if anchored or '/' in clean or clean.startswith('~') else 'name' if EXTENSION.search(clean) else 'word'
         mode, target, candidates = None, None, None
         # A wikilink without a directory names the identity a file declares in its frontmatter, before any
-        # file-name rule (docs/modelo-e-leitura.md, section "Wikilinks e identidade declarada").
+        # file-name rule (docs/reading-model.md, section "Wikilinks and declared identity").
         bare_wiki = typ == 'wiki' and not anchored and '/' not in clean
         declarers, hidden_complete = frontmatter_declarers(nodes[source]['root'], clean) if bare_wiki else (None, True)
         if declarers:
@@ -2278,7 +2278,7 @@ class Suspension:
 def mirror_checks(linked, links, doubt, nodes, issue, written):
     """`manifest-mismatch` and `manifest-unchecked` of the manifests that declare `"linkedRelationships": true`.
 
-    Rules: docs/modelo-e-leitura.md, section "Manifesto e links: `linkedRelationships`". `linked` holds, for
+    Rules: docs/reading-model.md, section "Manifest and links: `linkedRelationships`". `linked` holds, for
     each manifest read whole, (manifest, object files, relationships with both ends named, relationships not
     compared with why, and the pairs those may stand for); `links` the first explicit link outside fenced
     blocks of each source to each file it names, wherever the relation cap fell; `doubt` where the other
@@ -2339,8 +2339,8 @@ def mirror_checks(linked, links, doubt, nodes, issue, written):
 def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue, partial_roots=frozenset()):
     """Directed BFS from entries over explicit references; candidates, never runtime claims.
 
-    Annotates `hops` on reached nodes and reports unreached documents (docs/modelo-e-leitura.md, section
-    "Alcançabilidade"). With any root in `partial_roots`, each `unreachable` carries `conclusive: false`.
+    Annotates `hops` on reached nodes and reports unreached documents (docs/reading-model.md, section
+    "Reachability"). With any root in `partial_roots`, each `unreachable` carries `conclusive: false`.
     """
     starts = {n: 'convention' for n in sorted(inventoried) if nodes[n]['kind'] == 'entry' and nodes[n]['status'] == 'resolved'}
     for n in sorted(declared_starts):

@@ -1,6 +1,6 @@
 """What changed on disk since a fixed reference reading of each opened root.
 
-The rules are in docs/architecture.md, section "Alterações entre leituras". A
+The rules are in docs/architecture.md, section "Changes between scans". A
 compact reading holds no evidence text and no document content. A saved
 reference is untrusted input when loaded: bounded before and after
 decompression, validated field by field, bound to the root being opened, never

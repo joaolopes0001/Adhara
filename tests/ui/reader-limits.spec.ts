@@ -322,7 +322,7 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
 });
 
 // The Help said the item limit was "per project": it is one budget, divided among the open projects
-// (docs/modelo-e-leitura.md, "Inventário").
+// (docs/reading-model.md, "Inventory and existence index").
 test('help: the item limit is divided among the open projects, in both languages', async ({
   page,
 }) => {

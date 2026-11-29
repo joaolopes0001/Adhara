@@ -383,7 +383,7 @@ function ScopePlaceEdit({
  * The declared-scope snippet for agent-architecture.json, per root that can hold it (the owner project, then
  * enclosing open roots): the choice between the two readings of a missing destination in words, then, per root,
  * where the snippet goes (one sentence) and the snippet to copy. Without a fitting v1 pattern, one sentence says
- * why. What a declaration changes and proves is in the usage guide, not here.
+ * why. What a declaration changes and proves is in the user guide, not here.
  */
 function ScopeSuggestion({
   scope,

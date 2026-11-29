@@ -1,6 +1,6 @@
 """Declared package scope (version 1): runtime workspace, local files, entries, implicit loads.
 
-Pattern syntax: docs/modelo-e-leitura.md, section "Declaração de escopo". Patterns are matched by this module
+Pattern syntax: docs/reading-model.md, section "Scope declaration". Patterns are matched by this module
 only, never by fnmatch. A declaration never resolves or hides a reference by itself: the scanner counts every
 absorption.
 """

@@ -1,4 +1,4 @@
-"""The server log never carries what the client sent in a request body (SPECS, "Segurança local").
+"""The server log never carries what the client sent in a request body (SPECS, section 7).
 
 Every POST route that reads a body gets a unique marker in valid and invalid fields, once answered
 normally and once with the client resetting the connection before the answer is written. The log

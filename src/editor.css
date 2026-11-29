@@ -5,7 +5,7 @@
    (.source-code), dialogs (.modal) and rows of the saved projects list (.saved-case). No box of its own;
    the only motion is the slide of the area when a small window has no room for the text (FileEditor.tsx). */
 
-/* "Definir como A", "Definir como B", "Editar"; editing, "Gravar" and "Fechar editor" in the boxes of A
+/* "Set as A", "Set as B", "Edit"; editing, "Save" and "Close editor" in the boxes of A
    and B and the third box empty: three equal boxes, and the height the letter badges of A and B give the
    row also without them, so that switching moves nothing. Unavailable keeps the tooltip with the reason
    (aria-disabled). */
@@ -22,8 +22,8 @@ html .inspector-identity .endpoint-actions > button {
     min-height: calc(1.2 * var(--fs-meta) + 18px);
   }
 }
-/* A button that appeared under the pointer when the row switched (Definir como B after Fechar editor, Ver
-   mudanças after Editar) keeps its plain look until the pointer moves. */
+/* A button that appeared under the pointer when the row switched (Set as B after Close editor, Show
+   changes after Edit) keeps its plain look until the pointer moves. */
 html[data-theme='light']
   .inspector-identity
   .endpoint-actions[data-fresh]
@@ -101,7 +101,7 @@ html .file-editor {
   display: contents;
 }
 /* The column of the line numbers, the same in the read-only text and in the editor: 12 px free (where
-   the signs of "Ver mudanças" go), the widest number of the file, 11 px to the text; 40 px at least, so
+   the signs of "Show changes" go), the widest number of the file, 11 px to the text; 40 px at least, so
    that nothing changes up to 99 lines. `--line-digits` is set by each text; `ch` is a digit of its
    letter. */
 html .inspector :is(.source-code, .editor-lines) {
@@ -366,7 +366,7 @@ html .diff-note {
   color: var(--muted);
 }
 
-/* "Leitura desatualizada", in the line of notices under the bar, drawn as "Desde a referência…". */
+/* "Stale scan", in the line of notices under the bar, drawn as "Since the baseline…". */
 html .stale-notice > span {
   padding: 4px 6px;
   font-size: var(--fs-meta);
@@ -385,7 +385,7 @@ html[data-theme] .stale-notice > button {
   text-decoration: underline;
 }
 
-/* The bottom bar: "Edição ligada: projeto" as the "Estado" menu button, its icon in the colour of the text
+/* The bottom bar: "Editing on: {project}" as the "Status" menu button, its icon in the colour of the text
    (a state, not a warning); the editor's line and column as the other plain items. */
 html[data-theme] .app-footer .status-editing.bar-menu {
   min-height: 24px;
@@ -523,7 +523,7 @@ html .diff-list .source-code code {
   max-width: none;
 }
 
-/* "Ver mudanças": the colors of the signs and of the underline of what differs, only there (contrast
+/* "Show changes": the colors of the signs and of the underline of what differs, only there (contrast
    at least 4.5:1 on the text's background in both themes). Added is green, removed the brick red that
    already says "erase". */
 html[data-theme='light'] {

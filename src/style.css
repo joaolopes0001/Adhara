@@ -846,7 +846,7 @@ html .source-code mark.line-target {
 .relation-list {
   padding: 0 11px;
 }
-/* One line per cited file: name (and "não existe" next to it), then its line numbers, each opening its evidence;
+/* One line per cited file: name (and "does not exist" next to it), then its line numbers, each opening its evidence;
    the path below only when it differs from the name. */
 .relation-row {
   padding: 5px 7px;

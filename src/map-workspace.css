@@ -728,7 +728,7 @@
   }
 }
 /* With the containment in the header (also in a view that opened by itself), a narrow header keeps the
-   selected name readable: the containment shrinks first and the "Arquivo"/"Conteúdo direto" label goes. */
+   selected name readable: the containment shrinks first and the "Child of {parent}" label goes. */
 .scope-header > .scope-parent {
   flex: 0 4 auto;
   min-width: 48px;

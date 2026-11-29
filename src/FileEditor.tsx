@@ -1,6 +1,6 @@
 /**
  * Editing documents from the inspector. `App.tsx` only places these pieces; the pure rules are in
- * `editing.ts`; the behavior is in `docs/guia-de-uso.md`, section "Editar documentos".
+ * `editing.ts`; the behavior is in `docs/user-guide.md`, section "Editing documents".
  *
  * Everything shown from a file is text: no HTML of a document is ever parsed.
  */

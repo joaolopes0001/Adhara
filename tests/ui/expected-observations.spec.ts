@@ -432,7 +432,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     expect(JSON.parse(await scope.locator('pre code').innerText())).toEqual(JSON.parse(snippet));
     await expect(scope.locator('pre code')).toHaveText(snippet);
     // One sentence: where the snippet goes, under the project's name. What a declaration changes and
-    // proves is in the usage guide, not here.
+    // proves is in the user guide, not here.
     await expect(scope.locator('.scope-place > p')).toHaveText(
       'No projeto loja: Crie agent-architecture.json na raiz de loja com este conteúdo:',
     );

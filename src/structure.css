@@ -187,7 +187,7 @@
 .structure-state {
   color: var(--muted);
 }
-/* Labels are plain words: a middle dot keeps two of them apart ("Link simbólico · não seguido"). */
+/* Labels are plain words: a middle dot keeps two of them apart ("Symlink · not followed"). */
 .structure-class > * + *::before {
   content: '· ';
   color: var(--muted);

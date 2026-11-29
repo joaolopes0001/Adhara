@@ -155,7 +155,7 @@ html .map-head .map-zoom-level {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-/* A 1 px line in the gap between the legend, the zoom, "Enquadrar" and "Focar seleção". */
+/* A 1 px line in the gap between the legend, the zoom, "Fit" and "Focus selection". */
 html .map-head > :is(.map-zoom, .map-fit, .focus-selection):not([data-hidden]) {
   position: relative;
 }
@@ -211,7 +211,7 @@ html[data-theme] .map-head .map-fit.canvas-offscreen:hover > span {
   overflow: visible;
   position: relative;
 }
-/* "Abrir inspetor" on the selected tile while the inspector is closed: a link inside its footer, left of
+/* "Open inspector" on the selected tile while the inspector is closed: a link inside its footer, left of
    the counts. Its 24 px target grows into the padding of the footer, so the tile keeps its size. */
 .contextual-canvas .file-tile .tile-foot {
   gap: 8px;

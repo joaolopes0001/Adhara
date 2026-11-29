@@ -3,7 +3,7 @@
 `say('Target not found: {raw}', raw='docs/x.md')` is a `str`: the sentence the CLI, the audit report and the log
 write. The app API sends `phrase` and `params` next to it (`spelled`), for the interface to translate. A parameter
 is written as it is, never interpreted: a path with `{`, `%` or quotes stays whole. How to write one:
-CONTRIBUTING.md, section "Texto do servidor".
+CONTRIBUTING.md, section "Server text".
 """
 from __future__ import annotations
 
