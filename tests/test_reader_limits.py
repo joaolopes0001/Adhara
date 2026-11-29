@@ -609,7 +609,8 @@ class HostileInput(ReaderCase):
                 json.dumps(model, ensure_ascii=False).encode('utf-8')  # every string of the model is valid UTF-8
                 messages = [i['message'] for i in model['issues'] if i['code'] == 'unreadable']
                 self.assertTrue(any('ruim\\xfe.md' in message for message in messages), messages)
-                self.assertFalse([n['id'] for n in model['nodes'] if 'ruim' in n['id'] or 'zz' in n['id']])
+                inside = [os.path.relpath(n['id'], self.root) for n in model['nodes']]
+                self.assertFalse([name for name in inside if 'ruim' in name or 'zz' in name])
                 code, report = self.cli('audit', '--root', self.root, '--summary', limit=limit)
                 self.assertEqual((code, report['status']), (3, 'inconclusive'))
 
