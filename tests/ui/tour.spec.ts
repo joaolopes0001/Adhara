@@ -1,6 +1,7 @@
-// The first-run tour (src/Tour.tsx): a card next to one control of the bars at a time, on the first view
-// of a project, once; More › Quick tour shows it again. Every test starts without the key the rest of
-// the suite stores (playwright.config.ts), as a new profile in English.
+// The first-run tour (src/Tour.tsx): a card next to one control of the bars at a time, over the window
+// dimmed but for a cutout around the control, on the first view of a project, once; More › Quick tour
+// shows it again. Every test starts without the key the rest of the suite stores (playwright.config.ts),
+// as a new profile in English.
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -62,14 +63,14 @@ const stored = (page: Page) => page.evaluate(() => localStorage.getItem('aae-tou
 const settle = (page: Page) => page.waitForTimeout(700);
 
 /** Opens `root` alone and enters its view from Home. */
-async function enter(page: Page, root: string, path = '/') {
+async function enter(page: Page, root: string) {
   const close = await openOnly(page, [root]);
-  await page.goto(path);
+  await page.goto('/');
   await enterProject(page);
   return close;
 }
 
-/** The card, its control and the outline, as the page lays them out. */
+/** The card, its control and the cutout, as the page lays them out. */
 async function layout(page: Page) {
   return await page.evaluate(() => {
     const box = (element: Element | null) => {
@@ -88,7 +89,7 @@ async function layout(page: Page) {
       step: tour.dataset.step,
       card: box(tour)!,
       anchor: box(anchor)!,
-      ring: box(document.querySelector('.tour-ring, .tour-cutout')),
+      cutout: box(document.querySelector('.tour-cutout')),
       width: innerWidth,
       height: innerHeight,
       scroll: document.documentElement.scrollWidth > innerWidth,
@@ -100,12 +101,13 @@ type Box = { left: number; top: number; right: number; bottom: number };
 const crosses = (a: Box, b: Box) =>
   !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
 
-/** The card is inside the window and covers neither its control nor the outline. */
+/** The card is inside the window and covers neither its control nor the cutout. */
 async function expectPlaced(page: Page, context: string) {
   const at = await layout(page);
   const where = `${context}, ${at.step}: ${JSON.stringify(at)}`;
   expect(crosses(at.card, at.anchor), where).toBe(false);
-  if (at.ring) expect(crosses(at.card, at.ring), where).toBe(false);
+  expect(at.cutout, where).not.toBeNull();
+  expect(crosses(at.card, at.cutout!), where).toBe(false);
   expect(at.card.left, where).toBeGreaterThanOrEqual(0);
   expect(at.card.top, where).toBeGreaterThanOrEqual(0);
   expect(at.card.right, where).toBeLessThanOrEqual(at.width);
@@ -191,7 +193,7 @@ test('first use, with a server of its own: nothing on an empty Home; after Add f
   expect(errors).toEqual([]);
 });
 
-test('the steps: in the order of the window, the outline on each control, Previous, Skip and Done where they belong; the card is a dialog that does not block', async ({
+test('the steps: in the order of the window, the cutout on each control, Previous, Skip and Done where they belong; the card is a modal dialog', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -202,24 +204,25 @@ test('the steps: in the order of the window, the outline on each control, Previo
   expect(await stored(page)).toBe('seen');
   const steps = await expected(page);
   await expect(card(page)).toHaveAttribute('role', 'dialog');
-  await expect(card(page)).toHaveAttribute('aria-modal', 'false');
+  await expect(card(page)).toHaveAttribute('aria-modal', 'true');
   await expect(card(page)).toHaveAccessibleName('Quick tour');
   await expect(card(page)).toHaveAccessibleDescription(`${TEXTS.en.explorer} 1 of ${steps.length}`);
-  await expect(page.locator('.tour-ring')).toHaveAttribute('aria-hidden', 'true');
-  await expect(page.locator('.tour-shade')).toHaveCount(0);
+  // Four dimmed rectangles and the clear cutout, all hidden from reading aloud.
+  await expect(page.locator('.tour-shade')).toHaveCount(5);
+  await expect(page.locator('.tour-shade:not([aria-hidden="true"])')).toHaveCount(0);
   for (const index of steps.keys()) {
     await onStep(page, steps, index);
     await expect(primary(page)).toBeFocused();
     const at = await expectPlaced(page, '1536×960');
-    // The outline: the control grown 3 px, 1 px inside the window.
-    const ring = {
+    // The cutout: the control grown 3 px, 1 px inside the window.
+    const cutout = {
       left: Math.max(1, at.anchor.left - 3),
       top: Math.max(1, at.anchor.top - 3),
       right: Math.min(at.width - 1, at.anchor.right + 3),
       bottom: Math.min(at.height - 1, at.anchor.bottom + 3),
     };
     for (const side of ['left', 'top', 'right', 'bottom'] as const)
-      expect(Math.abs(at.ring![side] - ring[side]), side).toBeLessThanOrEqual(1);
+      expect(Math.abs(at.cutout![side] - cutout[side]), side).toBeLessThanOrEqual(1);
     await expect(card(page).getByRole('button', { name: 'Previous' })).toHaveCount(index ? 1 : 0);
     const last = index === steps.length - 1;
     await expect(card(page).getByRole('button', { name: 'Skip' })).toHaveCount(last ? 0 : 1);
@@ -236,7 +239,7 @@ test('the steps: in the order of the window, the outline on each control, Previo
     await primary(page).click();
   }
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator('.tour-ring')).toHaveCount(0);
+  await expect(page.locator('.tour-shade')).toHaveCount(0);
   expect(errors).toEqual([]);
   await close();
 });
@@ -321,7 +324,7 @@ test('Done, Skip, Esc and a reload in the middle all count as seen: the tour doe
   await close();
 });
 
-test('Quick tour starts again on step 1 and gives the focus back to More; Esc in the card ends it, Esc in a menu closes the menu only; one card at a time, under menus and dialogs', async ({
+test('Quick tour starts again on step 1 and gives the focus back to More; a dialog opened over the card takes the keys, and Esc closes only it', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
@@ -342,59 +345,61 @@ test('Quick tour starts again on step 1 and gives the focus back to More; Esc in
   await onStep(page, steps, 1);
   await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
+  await expect(page.locator('.tour-shade')).toHaveCount(0);
   await expect(menuButton(page, 'More')).toBeFocused();
   expect(await stored(page)).toBe('seen');
 
-  // Quick tour twice: still one card, on step 1.
-  await quickTour(page);
-  await primary(page).click();
+  // Again, to the last step: Ctrl+O opens its dialog over the card and the backdrop.
   await quickTour(page);
   await expect(card(page)).toHaveCount(1);
-  await onStep(page, steps, 0);
-  // Esc with the focus in a menu belongs to the menu; the tour stays.
-  await menuButton(page, 'More').click();
-  await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
-  await onStep(page, steps, 0);
-  // On the last step, the More menu and the Help dialog open over the card.
   for (let step = 1; step < steps.length; step++) await primary(page).click();
   await onStep(page, steps, steps.length - 1);
   const centre = async () =>
     await card(page).evaluate((element) => {
       const { left, top, width, height } = element.getBoundingClientRect();
       const hit = document.elementFromPoint(left + width / 2, top + height / 2);
-      return hit?.closest('.dock-menu, .modal-shade, .tour-card')?.className;
+      return hit?.closest('.modal-shade, .tour-card')?.className;
     });
-  await menuButton(page, 'More').click();
-  expect(await centre()).toBe('dock-menu');
-  await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Help' }).click();
-  await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+  await page.keyboard.press('Control+o');
+  await expect(page.locator('.modal-shade')).toBeVisible();
   expect(await centre()).toBe('modal-shade');
+  // Tab and Esc belong to the dialog: Esc closes it, and the tour stays.
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.modal'))).toBe(true);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
+  await expect(page.locator('.modal-shade')).toHaveCount(0);
+  await onStep(page, steps, steps.length - 1);
   expect(await centre()).toBe('tour-card');
+  await expect(primary(page)).toBeFocused();
   await card(page).getByRole('button', { name: 'Done' }).click();
   await expect(card(page)).toHaveCount(0);
   await close();
 });
 
-test('language and theme switched during the tour: same step, the other language; outline and text readable in both themes', async ({
-  page,
+test('in Portuguese and in both themes: the names of the card, its text readable, the window dimmed but for the control', async ({
+  browser,
+  baseURL,
 }) => {
-  const close = await enter(page, project());
-  await primary(page).click();
-  await onStep(page, await expected(page), 1);
-  await runMenuAction(page, 'More', 'Português');
-  const steps = await expected(page, 'pt');
-  await onStep(page, steps, 1);
-  await expect(card(page)).toHaveAccessibleName('Tour rápido');
-  await expect(card(page).getByRole('button')).toHaveText(['Pular', 'Anterior', 'Próximo']);
-  await expectPlaced(page, 'Portuguese');
+  const root = project();
   for (const theme of ['dark', 'light']) {
+    const page = await newPage(
+      browser,
+      baseURL!,
+      { viewport: { width: 1536, height: 960 }, deviceScaleFactor: 1 },
+      [
+        { name: 'aae-lang', value: 'pt' },
+        { name: 'aae-theme', value: theme },
+      ],
+    );
+    const close = await enter(page, root);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await primary(page).click();
+    const steps = await expected(page, 'pt');
     await onStep(page, steps, 1);
-    const colours = await page.evaluate(() => {
+    await expect(card(page)).toHaveAccessibleName('Tour rápido');
+    await expect(card(page).getByRole('button')).toHaveText(['Pular', 'Anterior', 'Próximo']);
+    await expectPlaced(page, `Portuguese ${theme}`);
+    const seen = await page.evaluate(() => {
       const opaque = (element: Element | null): string => {
         for (let node = element; node; node = node.parentElement) {
           const colour = getComputedStyle(node).backgroundColor;
@@ -403,23 +408,35 @@ test('language and theme switched during the tour: same step, the other language
         return 'rgb(255, 255, 255)';
       };
       const tour = document.querySelector('.tour-card')!;
+      const control = [...document.querySelectorAll('[data-tour="view-mode"]')]
+        .map((element) => element.getBoundingClientRect())
+        .find((rect) => rect.width > 0)!;
+      const bar = document.querySelector('.app-header')!.getBoundingClientRect();
+      const top = (x: number, y: number) => document.elementFromPoint(x, y)?.className ?? '';
       return {
-        ring: getComputedStyle(document.querySelector('.tour-ring')!).outlineColor,
-        bar: opaque(document.querySelector('.app-header')),
         text: getComputedStyle(tour.querySelector('p')!).color,
         card: opaque(tour),
         count: getComputedStyle(tour.querySelector('.tour-count')!).color,
+        // The middle of the control, and a point of the top bar away from it.
+        control: top((control.left + control.right) / 2, (control.top + control.bottom) / 2),
+        bar: top(bar.right - 4, (bar.top + bar.bottom) / 2),
+        cutout: getComputedStyle(document.querySelector('.tour-cutout')!).backgroundColor,
+        shade: getComputedStyle(document.querySelector('.tour-shade:not(.tour-cutout)')!)
+          .backgroundColor,
       };
     });
-    expect(contrast(colours.ring, colours.bar), theme).toBeGreaterThanOrEqual(3);
-    expect(contrast(colours.text, colours.card), theme).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(colours.count, colours.card), theme).toBeGreaterThanOrEqual(4.5);
-    if (theme === 'dark') await runMenuAction(page, 'Mais', 'Ativar tema claro');
+    expect(contrast(seen.text, seen.card), theme).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(seen.count, seen.card), theme).toBeGreaterThanOrEqual(4.5);
+    expect(seen.control, theme).toBe('tour-shade tour-cutout');
+    expect(seen.bar, theme).toBe('tour-shade');
+    expect(seen.cutout, theme).toBe('rgba(0, 0, 0, 0)');
+    expect(seen.shade, theme).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
+    await close();
+    await page.context().close();
   }
-  await close();
 });
 
-test('the window stays usable under the outline: Map from step 2, a file opens the inspector, Tab leaves the card', async ({
+test('the window takes no clicks while the tour is on, the control in the cutout included; Tab stays in the card, and Esc from outside it ends the tour', async ({
   page,
 }) => {
   const close = await enter(page, project());
@@ -427,25 +444,37 @@ test('the window stays usable under the outline: Map from step 2, a file opens t
   await primary(page).click();
   await onStep(page, steps, 1);
   const map = page.locator('#top-view-mode').getByRole('button', { name: /^Map of / });
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(map).toHaveAttribute('aria-pressed', 'false');
+  const file = page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' });
+  const row = (await file.boundingBox())!;
+  await page.mouse.click(row.x + 10, row.y + row.height / 2);
+  await expect(page.locator('.inspector')).toHaveCount(0);
+  await onStep(page, steps, 1);
+  await expect(primary(page)).toBeFocused();
+  // A click on the card's text keeps the focus in the card.
+  await card(page).locator('p').click();
+  expect(await card(page).evaluate((element) => element.contains(document.activeElement))).toBe(
+    true,
+  );
+  // Tab and Shift+Tab go round the card's buttons.
+  await primary(page).focus();
+  await page.keyboard.press('Tab');
+  await expect(card(page).getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(primary(page)).toBeFocused();
+  // From outside the card, Tab comes back into it, and Esc ends the tour.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Tab');
+  await expect(card(page).getByRole('button').first()).toBeFocused();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.locator('.tour-shade')).toHaveCount(0);
+  // The window answers again.
   await map.click();
   await expect(map).toHaveAttribute('aria-pressed', 'true');
-  await onStep(page, steps, 1);
-  await page
-    .locator('#top-view-mode')
-    .getByRole('button', { name: /^Structure of / })
-    .click();
-  // A row clear of the card.
-  await page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' }).click();
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(/notes\.md$/);
-  await onStep(page, steps, 1);
-  await expectPlaced(page, 'inspector open');
-  // Not modal: Shift+Tab from the first button goes to the bottom bar.
-  await card(page).getByRole('button', { name: 'Skip' }).focus();
-  await page.keyboard.press('Shift+Tab');
-  expect(await card(page).evaluate((element) => element.contains(document.activeElement))).toBe(
-    false,
-  );
-  await expect(card(page)).toBeVisible();
   await close();
 });
 
@@ -457,6 +486,14 @@ test('the card follows its control when the window shrinks, and fades in except 
   expect(await card(page).evaluate((element) => getComputedStyle(element).animationDuration)).toBe(
     '0.12s',
   );
+  // A taller window alone: the backdrop reaches the new bottom edge.
+  await page.setViewportSize({ width: 1536, height: 1040 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.elementFromPoint(innerWidth - 2, innerHeight - 2)?.className),
+    )
+    .toBe('tour-shade');
+  await expectPlaced(page, 'taller');
   await page.setViewportSize({ width: 749, height: 396 });
   const steps = await expected(page);
   for (const index of steps.keys()) {
@@ -566,27 +603,30 @@ test('a step whose control is not on the screen is skipped: two views, all minim
   await onStep(page, steps, 1);
   expect(
     await page.evaluate(() => {
-      const ring = document.querySelector('.tour-ring')!.getBoundingClientRect();
+      const cutout = document.querySelector('.tour-cutout')!.getBoundingClientRect();
       const pair = document.querySelector('.scope-pane .view-mode')!.getBoundingClientRect();
-      return Math.abs(ring.left + 3 - pair.left) <= 1 && Math.abs(ring.top + 3 - pair.top) <= 1;
+      return Math.abs(cutout.left + 3 - pair.left) <= 1 && Math.abs(cutout.top + 3 - pair.top) <= 1;
     }),
   ).toBe(true);
   await expectPlaced(page, 'two views');
-  // The control leaves while its step is on: the next step, counted among what is left.
-  await page.getByRole('button', { name: 'Minimize view alfa' }).click();
+  // The control leaves while its step is on: the next step, counted among what is left. The backdrop
+  // takes the pointer, so the clicks go to the buttons directly.
+  await page.getByRole('button', { name: 'Minimize view alfa' }).dispatchEvent('click');
   await onStep(page, steps, 1);
-  await page.getByRole('button', { name: 'Minimize view gama' }).click();
+  await page.getByRole('button', { name: 'Minimize view gama' }).dispatchEvent('click');
   await expect(page.getByText('All views are minimized')).toBeVisible();
   const left = await expected(page, 'en', ['view-mode']);
   await onStep(page, left, 1);
+  await page.keyboard.press('Escape');
   await quickTour(page);
   await onStep(page, left, 0);
   await primary(page).click();
   await onStep(page, left, 1);
   // Home: the view leaves the screen and the tour ends.
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).dispatchEvent('click');
   await expect(page.locator('.home-list')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+  await expect(page.locator('.tour-shade')).toHaveCount(0);
   await close();
 });
 
@@ -650,67 +690,6 @@ test('the tour changes nothing in the window: layout, view mode, selection and p
   await expect(card(page)).toHaveCount(0);
   expect(await snapshot()).toEqual(before);
   await close();
-});
-
-test.describe('comparison links (temporary)', () => {
-  test('?tour=a shows the outline form even when seen, once per load, and writes nothing', async ({
-    page,
-  }) => {
-    const close = await enter(page, project(), '/?tour=a');
-    await expect(card(page)).toBeVisible();
-    await expect(page.locator('.tour-shade')).toHaveCount(0);
-    await expect(page.locator('.tour-ring')).toHaveCount(1);
-    expect(await stored(page)).toBeNull();
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Home', exact: true }).click();
-    await enterProject(page);
-    await settle(page);
-    await expect(card(page)).toHaveCount(0);
-    await page.evaluate(() => localStorage.setItem('aae-tour', 'seen'));
-    await page.reload();
-    await enterProject(page);
-    await expect(card(page)).toBeVisible();
-    await close();
-  });
-
-  test('?tour=b dims all but the control, takes the clicks, keeps Tab in the card and ends with Esc', async ({
-    page,
-  }) => {
-    await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
-    const close = await enter(page, project(), '/?tour=b');
-    await expect(card(page)).toBeVisible();
-    await expect(card(page)).toHaveAttribute('aria-modal', 'true');
-    await expect(page.locator('.tour-ring')).toHaveCount(0);
-    await expect(page.locator('.tour-shade')).toHaveCount(5);
-    await primary(page).click();
-    await onStep(page, await expected(page), 1);
-    await expectPlaced(page, 'variant B');
-    // A click on the control in the cutout, and one elsewhere, reach nothing.
-    const map = page.locator('#top-view-mode').getByRole('button', { name: /^Map of / });
-    const box = (await map.boundingBox())!;
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(map).toHaveAttribute('aria-pressed', 'false');
-    const file = page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' });
-    const row = (await file.boundingBox())!;
-    await page.mouse.click(row.x + 10, row.y + row.height / 2);
-    await expect(page.locator('.inspector')).toHaveCount(0);
-    await expect(primary(page)).toBeFocused();
-    // A click on the card's text keeps the focus in the card.
-    await card(page).locator('p').click();
-    expect(await card(page).evaluate((element) => element.contains(document.activeElement))).toBe(
-      true,
-    );
-    await primary(page).focus();
-    // Tab goes round the card.
-    await page.keyboard.press('Tab');
-    await expect(card(page).getByRole('button').first()).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(primary(page)).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(card(page)).toHaveCount(0);
-    await expect(page.locator('.tour-shade')).toHaveCount(0);
-    await close();
-  });
 });
 
 async function newPage(

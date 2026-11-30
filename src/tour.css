@@ -51,17 +51,7 @@ html[data-theme] .tour-row button.tour-skip:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* The outline of the control: `outline`, because dark.css forces `border-color` on every element. */
-.tour-ring {
-  position: fixed;
-  z-index: 25;
-  box-sizing: border-box;
-  pointer-events: none;
-  border-radius: 6px;
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-/* The dimmed form, in the colour of the dialogs' shade and without its blur. */
+/* The backdrop, in the colour of the dialogs' shade and without its blur. */
 .tour-shade {
   position: fixed;
   z-index: 24;

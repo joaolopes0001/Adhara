@@ -53,22 +53,6 @@ function markTourSeen() {
   }
 }
 
-// TEMPORARY, while the maintainer compares the two forms: `?tour=a` (outline) or `?tour=b` (dimmed
-// backdrop with a cutout) picks the form and shows the tour on the first view of a project of the page
-// load, seen or not, without reading or writing `aae-tour`; `?tour=start` does the same with the outline.
-// Once one form is chosen, delete this, the other form (`Shade`, `.tour-shade`) and its tests together.
-const comparison: { variant: 'a' | 'b'; force: boolean } = (() => {
-  try {
-    const value = new URLSearchParams(location.search).get('tour');
-    if (value === 'a' || value === 'b') return { variant: value, force: true };
-    if (value === 'start') return { variant: 'a', force: true };
-  } catch {
-    /* No location outside the browser (the logic tests import this module). */
-  }
-  return { variant: 'a', force: false };
-})();
-let forcePending = comparison.force;
-
 /** On the screen: laid out, inside the window, and not under a hidden, inert or aria-hidden ancestor. */
 function onScreen(element: Element) {
   if (element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
@@ -90,7 +74,7 @@ function anchorOf(step: TourStep) {
 type Box = { left: number; top: number; right: number; bottom: number };
 const GAP = 8;
 const EDGE = 8;
-/** Room between the control and the outline (and the cutout of the dimmed form). */
+/** Room between the control and the edge of the cutout. */
 const PAD = 3;
 
 /**
@@ -142,7 +126,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
   }, []);
   useEffect(() => {
     if (step !== null || !viewShown || !idle) return;
-    if (comparison.force ? !forcePending : tourSeen()) return;
+    if (tourSeen()) return;
     // 250 ms of the conditions in a row: they cover the Add folder dialog giving the focus back as it
     // closes and the explorer coming in. Dialogs the window does not keep in its state (the editing
     // ones) and the control of the Map step are checked when the time is up; if one fails, it waits again.
@@ -150,9 +134,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
     const wait = () => {
       timer = window.setTimeout(() => {
         if (document.querySelector('[aria-modal="true"]') || !anchorOf('view-mode')) return wait();
-        const forced = forcePending;
-        forcePending = false;
-        begin(!forced);
+        begin(true);
       }, 250);
     };
     wait();
@@ -183,7 +165,7 @@ const boxStyle = ({ left, top, right, bottom }: Box): CSSProperties => ({
   height: Math.max(0, bottom - top),
 });
 
-/** The dimmed form: four rectangles around the cutout and a clear one over it, all taking the clicks. */
+/** The backdrop: four dimmed rectangles around the cutout and a clear one over it, all taking the clicks. */
 function Shade({ hole }: { hole: Box }) {
   const width = innerWidth;
   const height = innerHeight;
@@ -219,7 +201,6 @@ function Shade({ hole }: { hole: Box }) {
 export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
   const { step, run, end, setStep } = tour;
   const { t, rich } = useI18n();
-  const variant = comparison.variant;
   const card = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const [geometry, setGeometry] = useState<Geometry | null>(null);
@@ -250,7 +231,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
       { width: box.offsetWidth, height: box.offsetHeight },
       { width: innerWidth, height: innerHeight },
     );
-    // The outline grows 3 px around the control and stays 1 px inside the window (the bottom bar
+    // The cutout grows 3 px around the control and stays 1 px inside the window (the bottom bar
     // touches its edges).
     const hole = {
       left: Math.max(1, Math.round(rect.left - PAD)),
@@ -308,11 +289,10 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     grab.current = false;
     primary.current?.focus();
   }, [placed, step, run]);
-  const modal = variant === 'b';
   useEffect(() => {
-    if (!step || !modal) return;
-    // The dimmed form is modal: Esc from anywhere ends it and Tab stays in the card, as in a dialog. A
-    // dialog opened over it (Ctrl+O) takes the keys.
+    if (!step) return;
+    // Modal, as a dialog: Esc from anywhere ends it and Tab stays in the card. A dialog opened over it
+    // (Ctrl+O) takes the keys.
     const key = (event: KeyboardEvent) => {
       if (document.querySelector('.modal-shade')) return;
       if (event.key === 'Escape') {
@@ -333,7 +313,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [step, modal, end]);
+  }, [step, end]);
   if (!step) return null;
   const steps = placed ? geometry.steps : STEPS.filter((id) => id === step || anchorOf(id));
   const position = steps.indexOf(step);
@@ -344,24 +324,21 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
   };
   const keys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape') return;
-    // Only with the focus in the card: elsewhere Esc belongs to the window (a menu, a drag) and the tour stays.
+    // Esc in the card goes no further than the tour.
     event.preventDefault();
     event.stopPropagation();
     end(true);
   };
   return (
     <>
-      {placed && modal && <Shade hole={geometry.hole} />}
-      {placed && !modal && (
-        <div className="tour-ring" aria-hidden="true" style={boxStyle(geometry.hole)} />
-      )}
+      {placed && <Shade hole={geometry.hole} />}
       <div
         key={`${run}-${step}`}
         ref={card}
         className="tour-card"
         data-step={step}
         role="dialog"
-        aria-modal={modal}
+        aria-modal="true"
         aria-label={t('Quick tour')}
         aria-describedby="tour-text tour-count"
         // A click on the text keeps the focus in the card, where Esc ends the tour.
