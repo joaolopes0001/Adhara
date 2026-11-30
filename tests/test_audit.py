@@ -151,6 +151,10 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(edges[-1]['line'], CAP + 2)
         self.assertEqual(len({edge['id'] for edge in edges}), CAP)
         self.assertTrue(any(issue['code'] == 'limit' and 'relations' in issue['message'] for issue in model['issues']))
+        limit = next(issue['message'] for issue in model['issues'] if issue['code'] == 'limit' and 'relations' in issue['message'])
+        self.assertTrue(limit.startswith('Limit of 50,000 relations reached'), limit)
+        # Marked as numbers, so a Portuguese interface writes them as 50.000.
+        self.assertEqual((limit.params['max'].number, limit.params['omitted'].number), (CAP, 1))
         self.assertEqual(model['stats']['relations'], {'complete': False, 'omitted': 1, 'max': CAP})
         self.assertEqual(len(model['nodes']), 4)
 

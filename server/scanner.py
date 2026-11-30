@@ -18,10 +18,10 @@ from urllib.parse import unquote, urlsplit
 
 try:
     from .scope import Declaration, validate_scope
-    from .texts import of, say
+    from .texts import number, of, say
 except ImportError:
     from scope import Declaration, validate_scope
-    from texts import of, say
+    from texts import number, of, say
 
 EXCLUDED = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.cache', '.next', '.local-state', '.tmp-suites', '.pytest_cache', 'coverage'}
 TEXT = {'.md', '.markdown', '.txt', '.json', '.yaml', '.yml', '.toml'}
@@ -2118,7 +2118,8 @@ def read(roots, scope):
             issue('no-entry', say('No AGENTS.md or CLAUDE.md in {root}.', root=root), root)
     if cut_keys:
         issue('limit', say('Limit of {max} relations reached: relations beyond it left out of the scan: {omitted}; '
-                            'reachability, the signals and the resolution counts are computed without them.', max=MAX_EDGES, omitted=len(cut_keys)))
+                            'reachability, the signals and the resolution counts are computed without them.',
+                            max=number(MAX_EDGES), omitted=number(len(cut_keys))))
     # Structural signals are review aids, kept out of issues: none of them is a defect.
     structure = structural_observations(edges, signal, endpoints)
     for item in scope_patterns:

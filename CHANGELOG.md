@@ -5,6 +5,7 @@ Visible changes to Adhara, one entry per version, with the date. What has not be
 ## Unreleased
 
 - **CLI:** `aae inventory` and `aae freeze` accept a root written with `..`, such as `--root ../project`; they refused it with a message about symbolic links that were not there. A root that is a symlink, or where a symlink before the `..` leads to another folder, is still refused.
+- **Audit:** the warning of the relation limit writes its two numbers with thousands separators, as the other counts do: “Limit of 100,000 relations reached … 21,305”, and 100.000 in Portuguese.
 
 ## 2.0.0 — Adhara
 
