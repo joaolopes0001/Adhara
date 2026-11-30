@@ -34,8 +34,8 @@ export const ptBR: Pack = {
     '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles.',
   '<b>Tools</b>: path between two files, observations, changes since the baseline, filters.':
     '<b>Ferramentas</b>: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-  '<b>Status</b>: files read, targets not found, whether editing is on.':
-    '<b>Estado</b>: arquivos lidos, citados não encontrados, se a edição está ligada.',
+  '<b>Scan summary</b>: files read, targets not found, whether editing is on.':
+    '<b>Resumo da leitura</b>: arquivos lidos, citados não encontrados, se a edição está ligada.',
   '<b>More</b>: panels, theme, language, Help and this tour.':
     '<b>Mais</b>: painéis, tema, idioma, Ajuda e este tour.',
   '{step} of {total}': '{step} de {total}',

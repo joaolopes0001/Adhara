@@ -10,7 +10,14 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { placeCard } from '../../src/Tour';
-import { ALERT_ICONS, contrast, enterProject, openOnly, writeTree } from './helpers';
+import {
+  ALERT_ICONS,
+  contrast,
+  enterProject,
+  openOnly,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { menuButton, runMenuAction } from './more-menu';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -20,7 +27,7 @@ const TEXTS = {
     explorer: 'Explorer: shows or hides the tree of folders and files.',
     'view-mode': 'Structure lists folders and files; Map draws the references between them.',
     tools: 'Tools: path between two files, observations, changes since the baseline, filters.',
-    status: 'Status: files read, targets not found, whether editing is on.',
+    status: 'Scan summary: files read, targets not found, whether editing is on.',
     more: 'More: panels, theme, language, Help and this tour.',
   },
   pt: {
@@ -28,7 +35,7 @@ const TEXTS = {
     'view-mode': 'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles.',
     tools:
       'Ferramentas: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-    status: 'Estado: arquivos lidos, citados não encontrados, se a edição está ligada.',
+    status: 'Resumo da leitura: arquivos lidos, citados não encontrados, se a edição está ligada.',
     more: 'Mais: painéis, tema, idioma, Ajuda e este tour.',
   },
 } as const;
@@ -131,6 +138,52 @@ const onStep = (page: Page, steps: (readonly [string, string])[], index: number)
 async function quickTour(page: Page) {
   await runMenuAction(page, 'More', 'Quick tour');
   await expect(card(page)).toBeVisible();
+}
+
+/** Where the focus is: never the body after the tour, and in the view when nothing was focused. */
+const focusPlace = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) return 'body';
+    return active.closest('.main-pane')
+      ? 'view'
+      : (active.getAttribute('aria-label') ?? active.tagName);
+  });
+
+/** The parts of the window the tour made inert, and those it did not (but its own). */
+const inertParts = (page: Page) =>
+  page.evaluate(() => {
+    const parts = [...document.querySelectorAll('.app-shell > *')].filter(
+      (element) => !element.matches('.tour-card, .tour-shade'),
+    );
+    return {
+      inert: parts.filter((element) => element.hasAttribute('inert')).length,
+      free: parts.filter((element) => !element.hasAttribute('inert')).length,
+    };
+  });
+
+/**
+ * On Home with no key stored, a Rescan held by the test and the project entered while it runs: the view is
+ * on the screen and the scan postpones the start. Returns what lets the scan end.
+ */
+async function enterDuringScan(page: Page) {
+  await page.evaluate(() => localStorage.removeItem('aae-tour'));
+  await page.reload();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/refresh', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const rescan = page.getByRole('button', { name: 'Rescan projects' });
+  await rescan.click();
+  await expect(rescan).toBeDisabled();
+  await enterProject(page);
+  return async () => {
+    release();
+    await expect(rescan).toBeEnabled();
+    await page.unroute('**/api/refresh');
+  };
 }
 
 test('placeCard: below a control at the top, above one at the foot, right edges in the right half, 8 px from the sides', () => {
@@ -279,7 +332,7 @@ test('the card never covers its control: 1512×671 at 1.25 and 749×396, in Engl
       }
 });
 
-test('Done, Skip, Esc and a reload in the middle all count as seen: the tour does not come back; a stored key of any value keeps it away', async ({
+test('Done, Skip, Esc and a reload in the middle all count as seen: the tour does not come back, the focus goes to the view; a stored key of any value keeps it away', async ({
   page,
 }) => {
   const close = await openOnly(page, [project()]);
@@ -293,6 +346,13 @@ test('Done, Skip, Esc and a reload in the middle all count as seen: the tour doe
     ],
     ['Skip', () => card(page).getByRole('button', { name: 'Skip' }).click()],
     ['Esc', () => page.keyboard.press('Escape')],
+    [
+      'Esc with the focus on the body',
+      async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.keyboard.press('Escape');
+      },
+    ],
     [
       'reload on step 2',
       async () => {
@@ -310,6 +370,8 @@ test('Done, Skip, Esc and a reload in the middle all count as seen: the tour doe
     await expect(card(page), name).toBeVisible();
     await ending();
     await expect(card(page), name).toHaveCount(0);
+    // Nothing had the focus before the automatic start: it goes to the view, never to the body.
+    if (!name.startsWith('reload')) expect(await focusPlace(page), name).toBe('view');
     await page.reload();
     await enterProject(page);
     await settle(page);
@@ -552,37 +614,186 @@ test('without storage the tour does not start by itself, the app works, and Quic
   await close();
 });
 
-test('the tour waits for a dialog to close and for a scan to end', async ({ page }) => {
+test('the automatic start waits for a scan, a dialog, a menu, the focus in a field and the editor to go', async ({
+  page,
+}) => {
+  const root = project();
+  const close = await openOnly(page, [root]);
+  const headers = await sessionHeaders(page);
+  expect((await page.request.post('/api/edit/enable', { headers, data: { root } })).status()).toBe(
+    200,
+  );
+  await page.goto('/');
+  // Each one is opened and closed by events of the page, not of the person (`isTrusted` false): a key or
+  // a press in the view would give the start up (the next test). They stand in for what was already open
+  // when the view came.
+  const more = menuButton(page, 'More');
+  const notes = page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' });
+  const cases: [string, () => Promise<void>, () => Promise<void>][] = [
+    ['scan', async () => {}, async () => {}],
+    [
+      'dialog',
+      async () => {
+        await more.dispatchEvent('click');
+        await page.getByRole('menuitem', { name: 'Help' }).dispatchEvent('click');
+        await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+      },
+      async () => {
+        await page
+          .getByRole('dialog', { name: 'Help' })
+          .getByRole('button', { name: 'Close dialog' })
+          .dispatchEvent('click');
+      },
+    ],
+    [
+      'menu',
+      async () => {
+        await more.dispatchEvent('click');
+        await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
+      },
+      async () => {
+        await page.evaluate(() =>
+          document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
+        );
+        await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
+      },
+    ],
+    [
+      'field',
+      () => page.locator('#workspace-search').focus(),
+      () => page.locator('#workspace-search').blur(),
+    ],
+    [
+      'editor',
+      async () => {
+        await notes.dispatchEvent('click');
+        await page.locator('.inspector .edit-button').dispatchEvent('click');
+        await expect(page.locator('.file-editor .editor-text')).toBeVisible();
+        // Only the editor: the focus out of its text.
+        await page.locator('.file-editor .editor-text').blur();
+      },
+      () => page.getByRole('button', { name: 'Close editor' }).dispatchEvent('click'),
+    ],
+  ];
+  for (const [name, open, shut] of cases) {
+    const scanEnds = await enterDuringScan(page);
+    await open();
+    await settle(page);
+    await expect(card(page), name).toHaveCount(0);
+    await scanEnds();
+    await settle(page);
+    if (name !== 'scan') {
+      await expect(card(page), name).toHaveCount(0);
+      expect(await stored(page), name).toBeNull();
+      await shut();
+    }
+    await expect(card(page), name).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card(page), name).toHaveCount(0);
+  }
+  await page.request.post('/api/edit/disable', { headers, data: { root } });
+  await close();
+});
+
+test('a key or a press in the view before the automatic start gives it up until the page loads again, without the key: what is typed all reaches the editor', async ({
+  page,
+}) => {
+  const root = project();
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  const scanEnds = await enterDuringScan(page);
+  // Past the half second that is still the gesture that opened the view.
+  await settle(page);
+  await page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' }).click();
+  await page.locator('.inspector .edit-button').click();
+  const allow = page.getByRole('button', { name: 'Allow editing', exact: true });
+  await allow.click();
+  await expect(allow).toHaveCount(0);
+  const text = page.locator('.file-editor .editor-text');
+  await text.click();
+  await page.keyboard.press('Control+End');
+  const before = await text.inputValue();
+  const typed = [' Answer in the language of the customer,', ' and never promise a refund.'];
+  await page.keyboard.type(typed[0], { delay: 40 });
+  // The scan ends while the person types: the tour would come 250 ms later, in the middle of it.
+  await scanEnds();
+  await page.keyboard.type(typed[1], { delay: 40 });
+  await settle(page);
+  await expect(card(page)).toHaveCount(0);
+  await expect(text).toBeFocused();
+  expect((await text.inputValue()).slice(before.length)).toBe(typed.join(''));
+  expect(await stored(page)).toBeNull();
+  // Quick tour still shows it; a later first view, in a new page, starts it by itself.
+  const later = await page.context().newPage();
+  await later.goto('/');
+  await enterProject(later);
+  await expect(card(later)).toBeVisible();
+  expect(await stored(later)).toBe('seen');
+  await later.close();
+  const headers = await sessionHeaders(page);
+  await page.request.post('/api/edit/disable', { headers, data: { root } });
+  await close();
+});
+
+test('while the tour is on the rest of the window is inert: Ctrl+K leaves the focus in the card, Esc still ends it, and a menu that opens stays under the backdrop', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
   const close = await enter(page, project());
-  await expect(card(page)).toBeVisible();
+  expect(await inertParts(page)).toEqual({ inert: 0, free: expect.any(Number) });
+  await quickTour(page);
+  await expect(primary(page)).toBeFocused();
+  const parts = await inertParts(page);
+  expect(parts.inert).toBeGreaterThan(2);
+  expect(parts.free).toBe(0);
+  // Ctrl+K: the explorer's search cannot take the focus, and what is typed goes nowhere.
+  await page.keyboard.press('Control+k');
+  await expect(primary(page)).toBeFocused();
+  await page.keyboard.type('abc');
+  await expect(page.locator('#workspace-search')).toHaveValue('');
   await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
-  // A dialog over the view: not while it is open; 250 ms after it closes.
-  await page.evaluate(() => localStorage.removeItem('aae-tour'));
-  await runMenuAction(page, 'More', 'Help');
-  await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
-  await settle(page);
-  await expect(card(page)).toHaveCount(0);
+  await expect(menuButton(page, 'More')).toBeFocused();
+  expect((await inertParts(page)).inert).toBe(0);
+
+  // A menu opened during the tour (by the page: the person cannot reach it) is under the backdrop and
+  // takes no click.
+  await quickTour(page);
+  await menuButton(page, 'Projects').dispatchEvent('click');
+  const menu = page.getByRole('menu', { name: 'Projects' });
+  await expect(menu).toBeVisible();
+  const item = (await menu.getByRole('menuitem', { name: 'Add folder' }).boundingBox())!;
+  expect(
+    await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.className,
+      [item.x + item.width / 2, item.y + item.height / 2],
+    ),
+  ).toMatch(/^tour-shade/);
+  await page.mouse.click(item.x + item.width / 2, item.y + item.height / 2);
+  await expect(page.getByLabel('Folder path')).toHaveCount(0);
+  await expect(primary(page)).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(card(page)).toBeVisible();
-  await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
-  // A scan held by the test: not while it runs.
-  await page.evaluate(() => localStorage.removeItem('aae-tour'));
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/refresh', async (route) => {
-    await held;
-    await route.continue();
-  });
-  const rescan = page.getByRole('button', { name: 'Rescan projects' });
-  await rescan.click();
-  await expect(rescan).toBeDisabled();
-  await settle(page);
-  await expect(card(page)).toHaveCount(0);
-  release();
-  await expect(rescan).toBeEnabled();
-  await expect(card(page)).toBeVisible();
+  await close();
+});
+
+test('a step that left with its control comes back with it: More off the screen in a narrow window, and the window wide again', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
+  const close = await enter(page, project());
+  await quickTour(page);
+  const steps = await expected(page);
+  for (let step = 1; step < steps.length; step++) await primary(page).click();
+  await onStep(page, steps, steps.length - 1);
+  // Below the least window of the app (700×360), More is past the right edge.
+  await page.setViewportSize({ width: 600, height: 360 });
+  await expect(card(page)).not.toHaveAttribute('data-step', 'more');
+  await expect(primary(page)).toBeFocused();
+  await page.setViewportSize({ width: 1536, height: 960 });
+  await onStep(page, steps, steps.length - 1);
+  await expect(primary(page)).toBeFocused();
+  await expect(primary(page)).toHaveText('Done');
   await close();
 });
 

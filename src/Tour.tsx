@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 
@@ -28,7 +28,7 @@ function stepText(step: TourStep, rich: Translator['rich']) {
         { b: bold },
       );
     case 'status':
-      return rich('<b>Status</b>: files read, targets not found, whether editing is on.', {
+      return rich('<b>Scan summary</b>: files read, targets not found, whether editing is on.', {
         b: bold,
       });
     case 'more':
@@ -53,9 +53,14 @@ function markTourSeen() {
   }
 }
 
-/** On the screen: laid out, inside the window, and not under a hidden, inert or aria-hidden ancestor. */
+/** Marks what the tour made inert: the rest of the window, which is still on the screen. */
+const INERT = 'data-tour-inert';
+/**
+ * On the screen: laid out, inside the window, and not under a hidden, inert (but by the tour) or
+ * aria-hidden ancestor.
+ */
 function onScreen(element: Element) {
-  if (element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  if (element.closest(`[hidden], [inert]:not([${INERT}]), [aria-hidden="true"]`)) return false;
   const box = element.getBoundingClientRect();
   return (
     box.width > 0 &&
@@ -69,6 +74,39 @@ function onScreen(element: Element) {
 /** The first control of the step on the screen, in document order (with two views, the first header). */
 function anchorOf(step: TourStep) {
   return [...document.querySelectorAll(`[data-tour="${step}"]`)].find(onScreen) ?? null;
+}
+
+/** The menus and the scan summary: drawn above the backdrop, they would take its clicks. */
+const POPUPS = '.dock-menu, .status-summary, .root-menu[open], .pane-arrange[open]';
+/** A field where keys type: a space pressed there would press a button of the card. */
+function typesKeys(element: Element | null) {
+  if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;
+  if (element instanceof HTMLInputElement)
+    return ![
+      'button',
+      'checkbox',
+      'color',
+      'file',
+      'image',
+      'radio',
+      'range',
+      'reset',
+      'submit',
+    ].includes(element.type);
+  return element instanceof HTMLElement && element.isContentEditable;
+}
+const FOCUSABLE =
+  ':is(a[href], button, input, select, textarea, summary, [tabindex]):not([tabindex="-1"], :disabled)';
+/** Where the focus was; when that was nowhere or is gone, the view, else the explorer button. */
+function giveFocusBack(target: Element | null) {
+  if (target instanceof HTMLElement && target !== document.body && target.isConnected) {
+    target.focus();
+    if (document.activeElement === target) return;
+  }
+  const view = [...document.querySelectorAll<HTMLElement>(`.main-pane ${FOCUSABLE}`)].find(
+    onScreen,
+  );
+  (view ?? document.querySelector<HTMLElement>('[data-tour="explorer"]'))?.focus();
 }
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -106,34 +144,74 @@ export function useTour(viewShown: boolean, idle: boolean) {
   // The run: each start mounts a new card, also when Quick tour restarts an open tour on its first step.
   const [run, setRun] = useState(0);
   const returnFocus = useRef<Element | null>(null);
+  // The step the person moved to: when its control leaves, the card goes to another one, and comes back
+  // with the control.
+  const chosen = useRef<TourStep | null>(null);
+  const restore = useRef(false);
+  // A key or a press in the view before the automatic start: the person is at work, and the start is given
+  // up until the page loads again, without the key, so that it comes on a later first view.
+  const working = useRef(false);
   const begin = useCallback((record: boolean) => {
     const first = STEPS.find(anchorOf);
     if (!first) return;
     // Written on the first step, not at the end: however the tour ends, it does not start again by itself.
     if (record) markTourSeen();
     returnFocus.current = document.activeElement;
+    restore.current = false;
+    chosen.current = first;
     setRun((value) => value + 1);
     setStep(first);
   }, []);
   /** Quick tour, in More. */
   const start = useCallback(() => begin(true), [begin]);
-  const end = useCallback((restore: boolean) => {
+  const choose = useCallback((next: TourStep) => {
+    chosen.current = next;
+    setStep(next);
+  }, []);
+  const end = useCallback((giveBack: boolean) => {
+    restore.current = giveBack;
     setStep(null);
+  }, []);
+  // After the window stops being inert (a layout effect of the card, cleaned up before this one runs).
+  useLayoutEffect(() => {
+    if (step !== null) return;
     const target = returnFocus.current;
     returnFocus.current = null;
-    if (restore && target instanceof HTMLElement && target.isConnected && target !== document.body)
-      target.focus();
-  }, []);
+    if (restore.current) giveFocusBack(target);
+    restore.current = false;
+  }, [step]);
+  useEffect(() => {
+    if (step !== null || !viewShown || working.current || tourSeen()) return;
+    // The first half second is the end of the gesture that opened the view (the second click of a double
+    // click on Home).
+    const since = performance.now();
+    const work = (event: Event) => {
+      if (event.isTrusted && performance.now() - since > 500) working.current = true;
+    };
+    window.addEventListener('keydown', work, true);
+    window.addEventListener('pointerdown', work, true);
+    return () => {
+      window.removeEventListener('keydown', work, true);
+      window.removeEventListener('pointerdown', work, true);
+    };
+  }, [step, viewShown]);
   useEffect(() => {
     if (step !== null || !viewShown || !idle) return;
     if (tourSeen()) return;
     // 250 ms of the conditions in a row: they cover the Add folder dialog giving the focus back as it
-    // closes and the explorer coming in. Dialogs the window does not keep in its state (the editing
-    // ones) and the control of the Map step are checked when the time is up; if one fails, it waits again.
+    // closes and the explorer coming in. What the window does not keep in its state (the editing dialogs,
+    // the menus, the editor, the focus in a field) and the control of the Map step are checked when the
+    // time is up; if one fails, it waits again.
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(() => {
-        if (document.querySelector('[aria-modal="true"]') || !anchorOf('view-mode')) return wait();
+        if (working.current) return;
+        if (
+          document.querySelector(`[aria-modal="true"], ${POPUPS}, .file-editor`) ||
+          typesKeys(document.activeElement) ||
+          !anchorOf('view-mode')
+        )
+          return wait();
         begin(true);
       }, 250);
     };
@@ -143,7 +221,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
   useEffect(() => {
     if (!viewShown) end(false);
   }, [viewShown, end]);
-  return { step, run, start, end, setStep };
+  return { step, run, start, end, setStep, choose, chosen };
 }
 
 type Geometry = { step: TourStep; steps: TourStep[]; left: number; top: number; hole: Box };
@@ -199,7 +277,7 @@ function Shade({ hole }: { hole: Box }) {
 }
 
 export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
-  const { step, run, end, setStep } = tour;
+  const { step, run, end, setStep, choose, chosen } = tour;
   const { t, rich } = useI18n();
   const card = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
@@ -210,9 +288,16 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
   const measure = useCallback(() => {
     if (!step) return;
     const steps = STEPS.filter(anchorOf);
+    const back = chosen.current !== step && chosen.current && steps.includes(chosen.current);
+    // Kept until the card is placed: a second change before that finds the focus on the body.
+    if (back || !steps.includes(step))
+      grab.current ||= !!card.current?.contains(document.activeElement);
+    if (back) {
+      setStep(chosen.current);
+      return;
+    }
     if (!steps.includes(step)) {
       // The control left (a view minimized, a panel closed): the next step, else the previous, else the end.
-      grab.current = !!card.current?.contains(document.activeElement);
       const after = STEPS.slice(STEPS.indexOf(step) + 1).find((id) => steps.includes(id));
       const before = STEPS.slice(0, STEPS.indexOf(step))
         .reverse()
@@ -241,7 +326,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     };
     const next = { step, steps, left: place.left, top: place.top, hole };
     setGeometry((previous) => (sameGeometry(previous, next) ? previous : next));
-  }, [step, setStep, end]);
+  }, [step, setStep, end, chosen]);
   // After every render of the window (selection, views, panels, language, theme), before the paint.
   useLayoutEffect(measure);
   useEffect(() => {
@@ -289,14 +374,51 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     grab.current = false;
     primary.current?.focus();
   }, [placed, step, run]);
+  const active = !!step;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const shell = document.querySelector('.app-shell');
+    if (!shell) return;
+    // The rest of the window is inert: no focus (Ctrl+K cannot take it behind the card), no click, out of
+    // the accessibility tree. A dialog opened over the card (Ctrl+O), with the part of the window that
+    // holds it, is not.
+    const made = new Set<Element>();
+    const free = (child: Element) => {
+      made.delete(child);
+      child.removeAttribute('inert');
+      child.removeAttribute(INERT);
+    };
+    const apply = () => {
+      for (const child of shell.children) {
+        if (
+          child.matches('.tour-card, .tour-shade, .modal-shade') ||
+          child.querySelector('.modal-shade')
+        ) {
+          if (made.has(child)) free(child);
+        } else if (!child.hasAttribute('inert')) {
+          child.setAttribute('inert', '');
+          child.setAttribute(INERT, '');
+          made.add(child);
+        }
+      }
+    };
+    apply();
+    const changed = new MutationObserver(apply);
+    changed.observe(shell, { childList: true, subtree: true });
+    return () => {
+      changed.disconnect();
+      made.forEach(free);
+    };
+  }, [active]);
   useEffect(() => {
     if (!step) return;
-    // Modal, as a dialog: Esc from anywhere ends it and Tab stays in the card. A dialog opened over it
-    // (Ctrl+O) takes the keys.
+    // Modal, as a dialog: Esc ends it wherever the focus is, before any handler of the window can stop it,
+    // and goes no further; Tab stays in the card. A dialog opened over it (Ctrl+O) takes the keys.
     const key = (event: KeyboardEvent) => {
       if (document.querySelector('.modal-shade')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         end(true);
       } else if (event.key === 'Tab') {
         const items = [...(card.current?.querySelectorAll<HTMLElement>('button') ?? [])];
@@ -311,8 +433,8 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
         items[next]?.focus();
       }
     };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, [step, end]);
   if (!step) return null;
   const steps = placed ? geometry.steps : STEPS.filter((id) => id === step || anchorOf(id));
@@ -320,14 +442,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
   const last = position === steps.length - 1;
   const go = (offset: number) => {
     grab.current = true;
-    setStep(steps[position + offset]);
-  };
-  const keys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc in the card goes no further than the tour.
-    event.preventDefault();
-    event.stopPropagation();
-    end(true);
+    choose(steps[position + offset]);
   };
   return (
     <>
@@ -341,14 +456,13 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
         aria-modal="true"
         aria-label={t('Quick tour')}
         aria-describedby="tour-text tour-count"
-        // A click on the text keeps the focus in the card, where Esc ends the tour.
+        // A click on the text keeps the focus in the card.
         tabIndex={-1}
         style={
           placed
             ? { left: geometry.left, top: geometry.top }
             : { left: 0, top: 0, visibility: 'hidden' }
         }
-        onKeyDown={keys}
       >
         <p id="tour-text">{stepText(step, rich)}</p>
         <div className="tour-row">
