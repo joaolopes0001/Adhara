@@ -697,7 +697,7 @@ test('negative: a filter in front with Convenções on, two views, a view minimi
   await explorer(page, true);
   await page.locator(`.tree-item[title="${join(alfa, 'AGENTS.md')}"]`).click();
   await page.getByRole('checkbox', { name: 'Convenções' }).check();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Entrada');
   await page.getByLabel('Incluir convenções de escopo').check();
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();

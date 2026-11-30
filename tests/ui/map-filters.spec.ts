@@ -262,7 +262,7 @@ test('map first: directory identity, manual highlight, independent views, themes
     page.locator('.workspace-pane:not([aria-hidden="true"]) .outside-group[data-kind="self"]'),
   ).toContainText('Este diretório (.)');
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('CLAUDE principal');
   await page.getByLabel('Direção do filtro').selectOption('outgoing');
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
@@ -275,7 +275,7 @@ test('map first: directory identity, manual highlight, independent views, themes
     .evaluate((element) => getComputedStyle(element).opacity);
   expect(Number(opacity)).toBeLessThan(0.2);
   await page.screenshot({ path: test.info().outputPath('map-filter-highlight.png') });
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByRole('button', { name: 'Abrir vista', exact: true }).click();
   const pane = page.locator('.workspace-pane[data-pane-id^="filter:"] .filter-pane');
   await expect(pane).toHaveCount(1);
@@ -294,7 +294,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   await pane.getByRole('button', { name: /linha 3/ }).click();
   await expect(page.locator('.inspector')).toContainText('[Bridge](bridge.md)');
   await runMoreAction(page, 'Recolher inspetor');
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByRole('button', { name: 'Novo filtro', exact: true }).click();
   // A new filter starts with the selected file. Replace it with explicit endpoints.
   for (const button of await page.locator('.filter-files button').all()) await button.click();
@@ -327,7 +327,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   await runMoreAction(page, 'Ativar tema claro');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(pathsPane.locator('.react-flow')).toHaveClass(/light/);
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 749, height: 396 });
@@ -348,7 +348,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   await page.screenshot({ path: test.info().outputPath('map-filter-compact-light.png') });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await expect(page.locator('.saved-filters > div')).toHaveCount(2);
   await page.getByRole('button', { name: 'Editar filtro Caminhos escolhidos' }).click();
   await expect(page.locator('.filter-files > div')).toHaveCount(3);
@@ -362,7 +362,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   // A file removed externally is reported after refresh; a saved path isn't silently replaced.
   unlinkSync(join(root, 'isolated.md'));
   await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page
     .locator('.saved-filters > div')
     .filter({ hasText: 'Caminhos escolhidos' })
@@ -393,7 +393,7 @@ test('filter dialog: at 1512×671 the last field stays whole; the list of files 
   await page.goto('/');
   await page.locator('main').getByText('filtros', { exact: true }).first().click();
   await page.locator(`.tree-item[title="${root}/AGENTS.md"]`).click();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Filtros do mapa' });
   await dialog.locator('.filter-candidates button').first().click();
   await expect(dialog.locator('.filter-files > div')).toHaveCount(2);

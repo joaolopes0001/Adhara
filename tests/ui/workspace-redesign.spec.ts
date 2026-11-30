@@ -284,7 +284,7 @@ test('workspace redesign: four quadrants move in every direction and minimized v
   // A filter joins the same layout and can also move, minimize and restore.
   // A child folder view closes by "Fechar vista".
   await gamma.getByRole('button', { name: 'Fechar vista gamma', exact: true }).click();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Contexto filtrado');
   await page.getByRole('button', { name: 'Salvar e abrir vista', exact: true }).click();
   await expect(visible).toHaveCount(4);
@@ -343,7 +343,7 @@ test('workspace redesign: a complete trace temporarily takes priority over an ac
 }) => {
   const { root } = await openFixture(page);
   await selectFile(page, join(root, 'alpha/context.md'));
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Só Alpha');
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
   await expect(

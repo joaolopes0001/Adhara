@@ -112,6 +112,7 @@ import {
 import type { Delta, FileNode, Issue, Model, Relation, Trace } from './types';
 import {
   analyzedExtensions,
+  isCountedFile,
   isFile,
   isUnresolved,
   kinds,
@@ -823,10 +824,7 @@ export default function App() {
   // Real inventoried files only, as stats.files and `aae audit` metrics.files (no symlink); reference
   // placeholders are counted apart. Destinations whose references are all marked as expected leave the count.
   const settled = useMemo(() => (model ? settledDestinations(model) : new Set<string>()), [model]);
-  const fileCount = useMemo(
-    () => model?.nodes.filter((n) => isFile(n) && n.kind !== 'symlink').length ?? 0,
-    [model],
-  );
+  const fileCount = useMemo(() => model?.nodes.filter(isCountedFile).length ?? 0, [model]);
   const unresolvedCount = useMemo(
     () => (model?.nodes.filter(isUnresolved).length ?? 0) - settled.size,
     [model, settled],
@@ -920,8 +918,10 @@ export default function App() {
           : classFilter.observed
             ? t('Filter with observations')
             : t('Class filter'),
+      // On the base of the counts beside the filter: a symbolic link is listed only without a filter.
       include: filterActive(classFilter)
         ? (item) =>
+            isCountedFile(item) &&
             (!classFilter.only || classOf(item) === classFilter.only) &&
             (!classFilter.observed || showsMarker(observations.get(item.id) ?? []))
         : undefined,
@@ -3365,7 +3365,12 @@ export default function App() {
               ))}
               <button
                 className="map-filter-button"
-                aria-label={t('Map filters')}
+                // ToolCount hides the number from screen readers, and the tooltip does not say it.
+                aria-label={
+                  filters.length
+                    ? t('Map filters · {count}', { count: filters.length })
+                    : t('Map filters')
+                }
                 title={t('Create and manage filters')}
                 onClick={() => setDialog('filters')}
               >

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditTab } from './audit-list';
@@ -13,6 +13,7 @@ import {
   openStatus,
   readable,
   sessionHeaders,
+  showMap,
   statusRow,
   statusTrigger,
   toneColor,
@@ -47,6 +48,27 @@ function whole() {
   writeTree(root, {
     'AGENTS.md': '# Entrada\n[Nota](nota.md)\n[Falta](falta.md)\n',
     'nota.md': '# Nota\n',
+  });
+  return root;
+}
+
+/** A symbolic link next to the file it points to: listed, never followed, and not a file of any count. */
+function linked() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-status-link-')), 'vinculos');
+  writeTree(root, { 'AGENTS.md': '# Entrada\n[B](docs/b.md)\n', 'docs/b.md': '# B\n' });
+  symlinkSync('b.md', join(root, 'docs', 'atalho.md'));
+  return root;
+}
+
+/** Past the cap of 100,000 relations: an observation of the whole scan, without a file. */
+function overCap() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-status-cap-')), 'teto');
+  const many = '[t](t.md)\n'.repeat(60000);
+  writeTree(root, {
+    'AGENTS.md': '# Entrada\n[A](docs/a.md)\n[B](docs/b.md)\n',
+    'docs/t.md': '# t\n',
+    'docs/a.md': many,
+    'docs/b.md': many,
   });
   return root;
 }
@@ -239,7 +261,15 @@ test('status summary: no quantity is shown twice among the bar, the summary and 
       keys.filter((key) => key === coverage),
       found.map((item) => item.part).join(' | '),
     ).toHaveLength(2);
-    const others = keys.filter((key) => key !== coverage);
+    // The links of the folder shown, in the Structure, and those of the scan, in the summary: two bases
+    // that give the same number in the root of aurora, where all of the lab's links are.
+    const symlinks = folder ? '' : '2:simb';
+    if (symlinks)
+      expect(
+        keys.filter((key) => key === symlinks),
+        found.map((item) => item.part).join(' | '),
+      ).toHaveLength(2);
+    const others = keys.filter((key) => key !== coverage && key !== symlinks);
     expect(new Set(others).size, found.map((item) => item.part).join(' | ')).toBe(others.length);
     await page.keyboard.press('Escape');
   }
@@ -265,9 +295,9 @@ test('status summary: the counts of the explorer and of the tools have the bases
   const model = await workspace(page);
   await enterProject(page, 'aurora');
   const explorer = page.locator('.explorer');
-  // "Todos" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
+  // "Tudo" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
   await expect(explorer.getByLabel('Classe dos arquivos').locator('option').first()).toHaveText(
-    `Todos · ${model.stats.files}`,
+    `Tudo · ${model.stats.files}`,
   );
   await expect(statusTrigger(page)).toHaveText(
     new RegExp(` de ${model.stats.files} arquivos lidos$`),
@@ -322,6 +352,162 @@ test('status summary: the counts of the explorer and of the tools have the bases
     .locator('.tree-file-row .tree-item')
     .evaluateAll((items) => items.map((item) => item.getAttribute('title')).sort());
   expect(kept).toEqual(marked);
+
+  // "Filtros · 2": the number, hidden from screen readers in the label, is in the button's name.
+  const filters = page.locator('.dock-tools .map-filter-button');
+  await expect(filters).toHaveAccessibleName('Filtros do mapa');
+  await expect(filters.locator('.tool-count')).toHaveCount(0);
+  const file = model.nodes.find((node: { kind: string }) => node.kind === 'entry').path;
+  await page.evaluate(
+    (files) =>
+      localStorage.setItem(
+        'aae-map-filters',
+        JSON.stringify(
+          ['um', 'dois'].map((name) => ({
+            id: name,
+            name,
+            files,
+            kind: 'connections',
+            direction: 'both',
+            conventions: false,
+          })),
+        ),
+      ),
+    [file],
+  );
+  await page.reload();
+  await expect(filters).toHaveText('Filtros · 2');
+  await expect(filters).toHaveAccessibleName('Filtros do mapa · 2');
+  await page.evaluate(() => localStorage.removeItem('aae-map-filters'));
+  await close();
+});
+
+test('status summary: a symbolic link is listed, but no count of files takes it, and the class filter leaves it out', async ({
+  page,
+}) => {
+  const root = linked();
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'vinculos');
+  const explorer = page.locator('.explorer');
+  await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
+  const classes = explorer.getByLabel('Classe dos arquivos');
+  await expect(classes.locator('option')).toHaveText([
+    'Tudo · 2',
+    'Instruções · 1',
+    'Memória · 0',
+    'Skills · 0',
+    'Manifestos · 0',
+    'Outros · 1',
+  ]);
+  // Without a filter the tree lists the link; with "Outros · 1", the one file the count says.
+  const closed = explorer.locator('.tree-directory-toggle[aria-expanded="false"]');
+  for (let turn = 0; turn < 20 && (await closed.count()); turn++) await closed.first().click();
+  await expect(closed).toHaveCount(0);
+  const listed = () =>
+    explorer
+      .locator('.tree-file-row .tree-item')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('title')).sort());
+  expect(await listed()).toEqual(
+    [join(root, 'AGENTS.md'), join(root, 'docs', 'atalho.md'), join(root, 'docs', 'b.md')].sort(),
+  );
+  const header = page.locator('.structure-summary').first();
+  // No link in the root: the header does not name any.
+  await expect(header).toHaveText('1 pasta · 1 arquivo');
+  await classes.selectOption('other');
+  await expect.poll(listed).toEqual([join(root, 'docs', 'b.md')]);
+  await expect(header).toHaveText('Filtro de classe: 1 arquivo nesta pasta e nas subpastas (de 2)');
+  await classes.selectOption('');
+  await expect.poll(listed).toHaveLength(3);
+  // The folder with the link: one file, and the link apart, as the summary names it.
+  await page.locator('.structure-open', { hasText: /^docs$/ }).click();
+  await expect(header).toHaveText('0 pastas · 1 arquivo · 1 link simbólico');
+  await openStatus(page);
+  await expect(statusRow(page, 'symlinks').locator('.status-summary-lead')).toHaveText(
+    '1 link simbólico',
+  );
+  await page.keyboard.press('Escape');
+  // The card of the folder in the map of the root counts the same file.
+  await page.locator('.structure-up').click();
+  await showMap(page);
+  const card = page.locator('.react-flow__node-file', {
+    has: page.locator(`strong[title="${join(root, 'docs')}"]`),
+  });
+  await expect(card.locator('.item-facts')).toHaveText('1 arquivo');
+  await close();
+});
+
+test('status summary: the focus leaving it closes it, also past the last link, and Esc gives the focus back to the trigger', async ({
+  page,
+}) => {
+  const close = await openOnly(page, [whole()]);
+  await page.goto('/');
+  const trigger = statusTrigger(page);
+  const summary = page.getByRole('dialog', { name: 'Resumo da leitura' });
+  const link = statusRow(page, 'unresolved').getByRole('button');
+  // Back to the trigger, which belongs to it, it stays open.
+  await trigger.click();
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await expect(summary).toBeVisible();
+  // Tab past its last link: nothing follows it on the page, and the focus leaves for the browser.
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(summary).toHaveCount(0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  // The focus taken away by other means, to the page itself, closes it too.
+  await trigger.click();
+  await expect(summary).toBeFocused();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(summary).toHaveCount(0);
+  // Esc from a link: closed, with the focus on the trigger.
+  await trigger.click();
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(summary).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await close();
+});
+
+test('status summary: an observation without a file (the cap of relations) counts in Home for each project, as the Audit lists it there', async ({
+  page,
+}) => {
+  const clean = join(mkdtempSync(join(tmpdir(), 'aae-status-clean-')), 'limpo');
+  writeTree(clean, { 'AGENTS.md': '# Entrada\n[Nota](nota.md)\n', 'nota.md': '# Nota\n' });
+  const close = await openOnly(page, [overCap(), clean]);
+  await page.goto('/');
+  const model = await workspace(page);
+  const cap = model.issues.filter((item: { code: string; node: string | null }) => !item.node);
+  expect(cap.map((item: { code: string }) => item.code)).toEqual(['limit']);
+  const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
+  await expect(audit.locator('.tool-count')).toHaveText(' · 1');
+  // Home: the observation is of the whole scan, so each project's row has it.
+  const marker = (name: string) =>
+    page.locator(`.home-row[data-project="${name}"] .observation-marker`);
+  for (const root of model.roots) {
+    await expect(marker(root.path)).toHaveText('1');
+    await expect(marker(root.path)).toHaveAttribute(
+      'aria-label',
+      /^1 aviso nos arquivos deste projeto: limite de leitura\b/,
+    );
+  }
+  // The marker opens the Audit on that project, which lists it under the project's name.
+  await marker(clean).click();
+  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(clean);
+  await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
+  await expect(page.locator('.audit-project strong')).toHaveText(['limpo']);
+  await expect(page.locator('.audit-file-group .observation-group-head')).toHaveText(
+    /^Sem arquivo de origem\s*· 1$/,
+  );
+  // All projects: once, under a header that says it is of all of them.
+  await page.getByLabel('Projeto da auditoria').selectOption('');
+  await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
+  await expect(page.locator('.audit-project strong')).toHaveText(['Todos os projetos']);
   await close();
 });
 
@@ -356,6 +542,56 @@ test('status summary: during a scan the trigger says so; with editing on, the su
   await page.request.post('/api/edit/disable', { headers, data: { root } });
   await close();
 });
+
+for (const size of [
+  { width: 1512, height: 671, scale: 1.25 },
+  { width: 749, height: 396, scale: 1 },
+])
+  test.describe(`in Portuguese at ${size.width}×${size.height}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: size.scale,
+    });
+    test(`explorer at ${size.width}×${size.height}: the class selector and "Com observações" share one line at the default width, with a four-digit total`, async ({
+      page,
+    }) => {
+      // 2,927 files, 10 of them with a missing target: "Tudo · 2.927" and "Com observações · 10".
+      const root = join(mkdtempSync(join(tmpdir(), 'aae-status-wide-')), 'grande');
+      const files: Record<string, string> = { 'AGENTS.md': '# Entrada\n' };
+      for (let index = 0; index < 10; index++)
+        files[`notas/n${index}.md`] = `# N\n[Falta](falta-${index}.md)\n`;
+      for (let index = 0; index < 2916; index++) files[`dados/d${index}.md`] = '# D\n';
+      writeTree(root, files);
+      const close = await openOnly(page, [root]);
+      await page.goto('/');
+      await enterProject(page, 'grande');
+      const explorer = page.locator('.explorer');
+      if (!(await explorer.isVisible())) await page.keyboard.press('Control+b');
+      const line = explorer.getByRole('group', { name: 'Filtrar arquivos por classe' });
+      const select = line.getByRole('combobox', { name: 'Classe dos arquivos' });
+      const observed = line.getByRole('button', { name: /^Com observações/ });
+      await expect(observed).toHaveText('Com observações · 10');
+      // The explorer at its default width (246 px, at most 28% of the window; 32% below 1024 px), once
+      // it has slid in.
+      await expect.poll(async () => (await explorer.boundingBox())!.x).toBe(0);
+      const box = (await explorer.boundingBox())!;
+      expect(box.width).toBeCloseTo(
+        Math.min(246, size.width * (size.width < 1024 ? 0.32 : 0.28)),
+        0,
+      );
+      const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
+      expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(await observed.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      );
+      await expect(select.locator('option').first()).toHaveText('Tudo · 2.927');
+      await explorer.screenshot({
+        path: test.info().outputPath(`explorer-line-${size.width}.png`),
+      });
+      await close();
+    });
+  });
 
 for (const size of [
   { width: 1512, height: 671, scale: 1.25 },

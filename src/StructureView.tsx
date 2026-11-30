@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
 import type { FileNode, Model } from './types';
-import { analyzedExtensions, isFile, kinds, outsideInventory } from './types';
+import { analyzedExtensions, isCountedFile, isFile, kinds, outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
 import { ItemDecorationsContext } from './itemDecorations';
 import { plural, t, useI18n } from './i18n';
@@ -272,13 +272,14 @@ export default function StructureView({
   }, [model.nodes, include]);
   const shown = (node: FileNode) =>
     !include || (node.kind === 'directory' ? !!keptFolders?.has(node.path) : include(node));
-  // With a filter, the summary counts the files it keeps in this folder and below (of all of them there).
+  // With a filter, the summary counts the files it keeps in this folder and below (of all of them there,
+  // without symbolic links, which the filter leaves out).
   const filtered = useMemo(() => {
     if (!include) return null;
     let kept = 0,
       total = 0;
     for (const node of model.nodes)
-      if (inventoried(node) && node.kind !== 'directory' && node.path.startsWith(`${directory}/`)) {
+      if (inventoried(node) && isCountedFile(node) && node.path.startsWith(`${directory}/`)) {
         total++;
         if (include(node)) kept++;
       }
@@ -297,7 +298,9 @@ export default function StructureView({
   const parent = dirname(directory);
   const top = (children.get(directory) || []).filter(shown);
   const folders = top.filter((node) => node.kind === 'directory').length;
-  const files = top.length - folders;
+  // On the base of the coverage: a symbolic link is counted apart, as the scan summary does.
+  const files = top.filter(isCountedFile).length;
+  const symlinks = top.filter((node) => node.kind === 'symlink').length;
   // Files of this folder a limit or a failure kept from being read: the only "not read" of the summary
   // (a type the reader does not read says so in the class column, and a symbolic link is not a file read).
   const unread = top.filter(
@@ -532,6 +535,7 @@ export default function StructureView({
               <span>
                 {plural(folders, '{count} folder', '{count} folders')} ·{' '}
                 {plural(files, '{count} file', '{count} files')}
+                {symlinks > 0 && ` · ${plural(symlinks, '{count} symlink', '{count} symlinks')}`}
                 {unread.length > 0 && (
                   <>
                     {' · '}

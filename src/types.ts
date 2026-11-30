@@ -432,6 +432,11 @@ export const scopeKinds: Record<ScopeKind, string> = labels({
 /** Reference placeholders (missing, declared, external, unscanned): never counted or listed as files. */
 export const isUnresolved = (node: FileNode) => node.kind === 'unresolved';
 export const isFile = (node: FileNode) => node.kind !== 'directory' && node.kind !== 'unresolved';
+/**
+ * The base of every count of files on screen (the coverage, the class selector and its filter, the Structure and
+ * Home): a symbolic link is listed, but not followed nor read, so it is not counted as a file.
+ */
+export const isCountedFile = (node: FileNode) => isFile(node) && node.kind !== 'symlink';
 /** How an unresolved destination is marked where it appears next to real files. */
 export const unresolvedLabels: Record<string, string> = labels({
   missing: () => t('does not exist'),

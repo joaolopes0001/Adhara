@@ -595,7 +595,7 @@ test('conventions, filters and trace beside the folder map; the Estrutura sums f
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
 
   // A filter highlights in its own box; the folder map stays.
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Entrada');
   await page.getByLabel('Buscar arquivo para filtro').fill('AGENTS.md');
   await page.locator(`.filter-candidates button[title="${at('AGENTS.md')}"]`).click();

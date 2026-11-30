@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, FocusEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { CSSProperties, FocusEvent } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
@@ -59,7 +59,8 @@ type Row = {
  * The scan in the bottom bar: one trigger with the coverage ("26 of 26 files read", in the warning colour
  * when the scan is partial) that opens, above it, the summary of the scan: when it happened and in which
  * mode, then each number once with what it counts. The causes of a partial scan and the targets not found
- * are links to the Audit. Esc, a click outside or the focus leaving close it, like the menus of the bars.
+ * are links to the Audit. Esc, a click outside or the focus leaving close it, like the menus of the bars; Esc
+ * also returns the focus to the trigger.
  */
 export function StatusSummary({
   model,
@@ -113,24 +114,28 @@ export function StatusSummary({
       const target = event.target as Node;
       if (!panel.current?.contains(target) && !trigger.current?.contains(target)) setPlace(null);
     };
-    const resize = () => setPlace(null);
-    document.addEventListener('pointerdown', away);
-    window.addEventListener('resize', resize);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      window.removeEventListener('resize', resize);
-    };
-  }, [open]);
-  const keys = (event: ReactKeyboardEvent) => {
-    if (event.key === 'Escape' && open) {
+    // In the capture phase and wherever the focus is: this Esc only closes the summary.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
       close(true);
-    }
-  };
+    };
+    const resize = () => setPlace(null);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape, true);
+    window.addEventListener('resize', resize);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape, true);
+      window.removeEventListener('resize', resize);
+    };
+  }, [open]);
+  // No `relatedTarget` when the focus leaves the page: Tab past the last link, or the window losing it.
   const leave = (event: FocusEvent) => {
     const next = event.relatedTarget as Node | null;
-    if (next && !panel.current?.contains(next) && !trigger.current?.contains(next)) setPlace(null);
+    if (!next || (!panel.current?.contains(next) && !trigger.current?.contains(next)))
+      setPlace(null);
   };
   const choose = (run: () => void) => () => {
     close(true);
@@ -240,7 +245,6 @@ export function StatusSummary({
         aria-expanded={open}
         aria-controls={open ? 'status-summary' : undefined}
         onClick={() => (open ? close(false) : show())}
-        onKeyDown={keys}
         onBlur={leave}
       >
         <span>{label}</span>
@@ -255,7 +259,6 @@ export function StatusSummary({
           aria-label={t('Scan summary')}
           tabIndex={-1}
           style={place}
-          onKeyDown={keys}
           onBlur={leave}
         >
           <div className="status-summary-head">

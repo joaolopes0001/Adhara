@@ -325,7 +325,7 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   await page.screenshot({ path: test.info().outputPath('copia-real-espaco.png') });
   await page.getByLabel('Buscar arquivos').fill(basename(entry!));
   await page.locator(`.search-results button[title="${entry}"]`).click();
-  await page.getByRole('button', { name: 'Filtros do mapa', exact: true }).click();
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Entrada da cópia');
   await page.getByLabel('Direção do filtro').selectOption('outgoing');
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();

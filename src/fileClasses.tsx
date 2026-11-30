@@ -6,7 +6,7 @@ import { kinds } from './types';
 
 /**
  * Classes of the class filter, from the node kind the reader assigns (`node.kind`): instructions, memory,
- * skills, manifests and every other file (plain files and symbolic links).
+ * skills, manifests and every other file. A symbolic link is in none: the filter leaves it out (`isCountedFile`).
  */
 export type FileClass = 'entry' | 'memory' | 'skill' | 'manifest' | 'other';
 export type ClassFilter = { only: FileClass | null; observed: boolean };

@@ -31,7 +31,14 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import type { FileNode, Issue, Model, Root } from './types';
-import { isFile, isUnresolved, outsideInventory, statuses, unresolvedLabels } from './types';
+import {
+  isCountedFile,
+  isFile,
+  isUnresolved,
+  outsideInventory,
+  statuses,
+  unresolvedLabels,
+} from './types';
 import { ItemDecorationsContext } from './itemDecorations';
 import {
   ClassIcon,
@@ -417,17 +424,16 @@ export default function Explorer({
   }, [keptFolders]);
   const shown = (n: FileNode) =>
     !include || (n.kind === 'directory' ? !!keptFolders?.has(n.path) : include(n));
-  // The counts of the selector have the base of the coverage in the bottom bar: files without symbolic
-  // links, which the tree still lists.
+  // The counts of the selector and of "With observations" have the base of the coverage in the bottom bar,
+  // as the filter does: files without symbolic links, which the tree lists only without a filter.
+  const counted = useMemo(() => files.filter(isCountedFile), [files]);
   const classCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const node of files)
-      if (node.kind !== 'symlink') counts.set(classOf(node), (counts.get(classOf(node)) ?? 0) + 1);
+    for (const node of counted) counts.set(classOf(node), (counts.get(classOf(node)) ?? 0) + 1);
     return counts;
-  }, [files]);
-  const counted = [...classCounts.values()].reduce((sum, count) => sum + count, 0);
+  }, [counted]);
   // The files the observations column marks: with a problem or a warning.
-  const observed = files.filter(
+  const observed = counted.filter(
     (node) =>
       showsMarker(observations.get(node.id) ?? []) &&
       (!classFilter.only || classOf(node) === classFilter.only),
@@ -542,7 +548,7 @@ export default function Explorer({
             }
           >
             <option value="">
-              {t('All', { context: 'files' })} · {formatNumber(counted)}
+              {t('All', { context: 'files' })} · {formatNumber(counted.length)}
             </option>
             {classKeys.map((key) => (
               <option
@@ -554,25 +560,27 @@ export default function Explorer({
               </option>
             ))}
           </select>
-          <button
-            className="class-observed"
-            aria-pressed={classFilter.observed}
-            disabled={!observed && !classFilter.observed}
-            title={t('Only files with problems or warnings in the Audit')}
-            onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
-          >
-            {t('With observations')} · <span>{formatNumber(observed)}</span>
-          </button>
-          {filterActive(classFilter) && (
+          <span className="class-toggle">
             <button
-              className="class-clear"
-              aria-label={t('Clear class filter')}
-              title={t('Clear class filter')}
-              onClick={() => setClassFilter(noClassFilter)}
+              className="class-observed"
+              aria-pressed={classFilter.observed}
+              disabled={!observed && !classFilter.observed}
+              title={t('Only files with problems or warnings in the Audit')}
+              onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
             >
-              <X size={11} />
+              {t('With observations')} · <span>{formatNumber(observed)}</span>
             </button>
-          )}
+            {filterActive(classFilter) && (
+              <button
+                className="class-clear"
+                aria-label={t('Clear class filter')}
+                title={t('Clear class filter')}
+                onClick={() => setClassFilter(noClassFilter)}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </span>
         </div>
       )}
       <div className="explorer-scroll" ref={scrollRef}>

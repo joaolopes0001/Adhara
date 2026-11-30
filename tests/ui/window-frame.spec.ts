@@ -292,7 +292,7 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
   expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(4);
   await expect(select.locator('option')).toHaveText([
-    'Todos · 61',
+    'Tudo · 61',
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',

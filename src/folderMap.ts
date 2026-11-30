@@ -58,7 +58,7 @@ export type FolderItem = {
   id: string;
   node: FileNode;
   folder: boolean;
-  /** Inventoried files inside a folder, at any depth (0 for a file). */
+  /** Inventoried files inside a folder, at any depth, without symbolic links (0 for a file). */
   files: number;
   /** Of `files`, those whose text was read for references. */
   read: number;
@@ -229,7 +229,7 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
     const item = itemOf(node.path);
     const owner = item && item !== node.path ? items.get(item) : undefined;
     if (!owner) continue;
-    owner.files++;
+    if (node.kind !== 'symlink') owner.files++;
     if (node.analysis === 'parsed' || node.analysis === 'partial') owner.read++;
     if (node.kind === 'entry' && dirname(node.path) === owner.id) owner.ownEntries.push(node.name);
   }

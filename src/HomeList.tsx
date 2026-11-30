@@ -58,6 +58,8 @@ export default function HomeList({
         item.instructions.push(node.relative);
     }
     for (const issue of observations) {
+      // Without a file or folder (the relation cap), it is of the whole scan: of every open project.
+      if (!issue.node) for (const item of byRoot.values()) item.issues.push(issue);
       const root = projectOf(model.roots, issue.node);
       if (root) byRoot.get(root.path)?.issues.push(issue);
     }

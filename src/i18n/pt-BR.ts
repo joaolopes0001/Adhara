@@ -740,6 +740,7 @@ export const ptBR: Pack = {
   'Review files': 'Revisar arquivos',
   // MapFilters
   'Map filters': 'Filtros do mapa',
+  'Map filters · {count}': 'Filtros do mapa · {count}',
   'Saved filters': 'Filtros salvos',
   'New filter': 'Novo filtro',
   '{count} files · paths': '{count} arquivos · caminhos',
@@ -835,7 +836,7 @@ export const ptBR: Pack = {
   'File class': 'Classe dos arquivos',
   'Filters the tree and the Structure by file class':
     'Filtra a árvore e a Estrutura pela classe do arquivo',
-  '[files] All': 'Todos',
+  '[files] All': 'Tudo',
   'Only files with problems or warnings in the Audit':
     'Só arquivos com problemas ou avisos na Auditoria',
   'With observations': 'Com observações',
@@ -1351,7 +1352,7 @@ export const ptBR: Pack = {
     'Compara a leitura atual com a referência de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura é a referência; ela avança com <b>Atualizar referência</b>, continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
   'Filters': 'Filtros',
   'Above the tree, the class (All, Instructions, Memory, Skills, Manifests, Other) and With observations filter the tree and the Structure, without changing the map.':
-    'Acima da árvore, a classe (Todos, Instruções, Memória, Skills, Manifestos, Outros) e Com observações filtram a árvore e a Estrutura, sem mudar o mapa.',
+    'Acima da árvore, a classe (Tudo, Instruções, Memória, Skills, Manifestos, Outros) e Com observações filtram a árvore e a Estrutura, sem mudar o mapa.',
   '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in a view of their own.':
     '<b>Filtros</b>, na barra de baixo, escolhe arquivos pelo caminho e mostra as relações deles ou os caminhos entre eles, em destaque no mapa ou numa vista própria.',
   'Create an architecture': 'Criar uma arquitetura',

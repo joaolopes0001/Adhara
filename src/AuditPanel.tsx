@@ -302,8 +302,9 @@ export default function AuditPanel({
   // A project filter applies with two or more projects open, and only while it names one of them.
   const several = model.roots.length > 1;
   const only = several ? model.roots.find((root) => root.path === project) : undefined;
+  // An item without a source (the relation cap) is of the whole scan: it is in every project, as in Home.
   const inProject = (path: string | null | undefined) =>
-    !only || projectOf(model.roots, path)?.path === only.path;
+    !only || !path || projectOf(model.roots, path)?.path === only.path;
   const issuesHere = useMemo(
     () => split.issues.filter((item) => inProject(item.node)),
     [split.issues, only],
@@ -701,7 +702,7 @@ export default function AuditPanel({
       )}
       <div className="audit-observations">
         {shown.map((group, index) => {
-          const root = group.root;
+          const root = group.root ?? (group.node ? undefined : only);
           const newProject = several && (index === 0 || root?.path !== shown[index - 1].root?.path);
           const open = current.open.has(group.key);
           const limit = current.rows[group.key] ?? ROWS;
@@ -714,7 +715,11 @@ export default function AuditPanel({
                 >
                   <FolderOpen size={13} aria-hidden="true" />
                   <strong>
-                    {root ? root.name : t('Outside open projects', { context: 'audit' })}
+                    {root
+                      ? root.name
+                      : group.node
+                        ? t('Outside open projects', { context: 'audit' })
+                        : t('All projects')}
                   </strong>
                   {root && !only && (
                     <button onClick={() => setProject(root.path)}>{t('Only this project')}</button>

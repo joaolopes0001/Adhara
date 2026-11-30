@@ -512,7 +512,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
   const chips = explorer.getByRole('group', { name: 'Filtrar arquivos por classe' });
   const classes = chips.getByRole('combobox', { name: 'Classe dos arquivos' });
   await expect(classes.locator('option')).toHaveText([
-    'Todos · 10',
+    'Tudo · 10',
     'Instruções · 2',
     'Memória · 2',
     'Skills · 1',
