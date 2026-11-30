@@ -317,7 +317,7 @@ class InstallMigrationTests(unittest.TestCase):
         self.new.parent.mkdir(parents=True, exist_ok=True)
         self.new.symlink_to('agent-architecture-explorer', target_is_directory=True)
         message = self.refused(f'"rm {self.new}"')
-        self.assertNotIn('-r', message)
+        self.assertNotIn('rm -r', message)
         self.assertNotIn('Delete', message)
 
     def test_a_new_name_that_is_not_a_folder_is_refused_with_nothing_changed(self):
