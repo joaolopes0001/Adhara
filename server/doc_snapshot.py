@@ -143,12 +143,16 @@ def _relative(value):
 def _roots(values):
     if not isinstance(values, list) or not 1 <= len(values) <= MAX_ROOTS or any(not isinstance(p, str) for p in values):
         raise InvalidInput(f'Give 1 to {MAX_ROOTS} directories.')
-    roots = list(dict.fromkeys(str(Path(value).expanduser().absolute()) for value in values))
-    for root in roots:
-        path = Path(root)
-        if path.resolve(strict=True) != path or not path.is_dir():
+    roots = []
+    for value in values:
+        given = Path(value).expanduser().absolute()
+        # `..` is collapsed as text, and the given path must resolve to that same directory:
+        # a link before a `..` that leads to another folder makes the two differ.
+        path = Path(os.path.normpath(given))
+        if given.resolve(strict=True) != path or not path.is_dir():
             raise InvalidInput('Roots must be real directories, without symbolic links.')
-    return roots
+        roots.append(str(path))
+    return list(dict.fromkeys(roots))
 
 
 def prepare(roots, suite):

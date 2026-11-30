@@ -218,7 +218,7 @@ Overhaul: `freeze` against the original revision → `audit --suite` before → 
 python3 -B -m server.cli inventory --root "$lab_parent/lab/atlas"
 ```
 
-The inventory considers regular files, including non-document file types, up to 20,000 elements, 16 MiB per file and 128 MiB in total. Omissions and errors result in `partial` and status `inconclusive` (exit 3). It does not follow symlinks, does not read FIFOs nor accept hardlinks. It is a limited observation, not an atomic snapshot against a concurrent hostile process. Multiple roots preserve indices and order.
+The inventory considers regular files, including non-document file types, up to 20,000 elements, 16 MiB per file and 128 MiB in total. Omissions and errors result in `partial` and status `inconclusive` (exit 3). It does not follow symlinks, does not read FIFOs nor accept hardlinks. It is a limited observation, not an atomic snapshot against a concurrent hostile process. Multiple roots preserve indices and order. The roots of `inventory` and `freeze` must be real directories: a `..` is resolved by text (`work/../lab` is `lab`), and a root is refused with `invalid-input` when it is a symlink or when a symlink before a `..` leads to another folder.
 
 ## Verification
 

@@ -1,6 +1,7 @@
 """Inventory of regular files: hashes and sizes, bounded, never following links."""
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -34,6 +35,43 @@ class FileInventoryTests(unittest.TestCase):
         alias.symlink_to(self.root, target_is_directory=True)
         with self.assertRaises(ValueError):
             file_inventory.capture_inventory([str(alias)])
+
+    def test_inventory_accepts_a_root_written_with_dot_dot(self):
+        (Path(self.temp.name) / 'work').mkdir()
+        expected = file_inventory.capture_inventory([str(self.root)])
+        inventory = file_inventory.capture_inventory([str(Path(self.temp.name) / 'work' / '..' / 'architecture')])
+        self.assertEqual(inventory, expected)
+
+    def test_roots_equal_after_dot_dot_become_one(self):
+        (Path(self.temp.name) / 'work').mkdir()
+        inventory = file_inventory.capture_inventory([str(self.root), str(Path(self.temp.name) / 'work' / '..' / 'architecture')])
+        self.assertEqual(inventory, file_inventory.capture_inventory([str(self.root)]))
+
+    def test_inventory_accepts_a_link_whose_dot_dot_lands_where_the_text_says(self):
+        # sibling/.. is the temporary folder both by text and through the link, so the root is the same.
+        (Path(self.temp.name) / 'sibling').mkdir()
+        (Path(self.temp.name) / 'link').symlink_to(Path(self.temp.name) / 'sibling', target_is_directory=True)
+        inventory = file_inventory.capture_inventory([str(Path(self.temp.name) / 'link' / '..' / 'architecture')])
+        self.assertEqual(inventory, file_inventory.capture_inventory([str(self.root)]))
+
+    def test_inventory_refuses_a_link_before_dot_dot(self):
+        # By text, link/../architecture is the real root; the kernel follows the link first
+        # and reaches other/architecture, so the root is refused rather than misread.
+        other = Path(self.temp.name) / 'other'
+        (other / 'inner').mkdir(parents=True)
+        (other / 'architecture').mkdir()
+        (Path(self.temp.name) / 'link').symlink_to(other / 'inner', target_is_directory=True)
+        with self.assertRaises(ValueError):
+            file_inventory.capture_inventory([str(Path(self.temp.name) / 'link' / '..' / 'architecture')])
+
+    def test_cli_inventory_accepts_a_relative_root_with_dot_dot(self):
+        work = Path(self.temp.name) / 'work'
+        work.mkdir()
+        launcher = Path(__file__).resolve().parents[1] / 'scripts' / 'aae.py'
+        result = subprocess.run([sys.executable, str(launcher), 'inventory', '--root', '../architecture'],
+                                cwd=work, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('AGENTS.md', result.stdout)
 
     def test_inventory_limits_make_a_complete_tree_partial(self):
         # A root with regular files only: without a limit the inventory is complete, so each

@@ -60,6 +60,14 @@ class CLIContractTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual((report['kind'], report['roots'][0]['path']), ('audit', str(self.folder / 'lab/atlas')))
 
+    def test_freeze_accepts_a_relative_root_with_dot_dot(self):
+        launcher = Path(__file__).resolve().parents[1] / 'scripts/aae.py'
+        (self.folder / 'work').mkdir()
+        result = subprocess.run([sys.executable, str(launcher), 'freeze', '--root', '../lab/atlas', '--suite', '../lab/suite.json'],
+                                cwd=self.folder / 'work', capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(json.loads(result.stdout)['kind'], 'freeze')
+
     def test_installer_adds_headless_launcher_and_preserves_existing_state(self):
         # Use only a new synthetic installation; never modify the personal install.
         source = self.folder / 'source'
