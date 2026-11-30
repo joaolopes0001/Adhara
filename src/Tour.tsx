@@ -186,14 +186,18 @@ export function useTour(viewShown: boolean, idle: boolean) {
     // click on Home).
     const since = performance.now();
     const work = (event: Event) => {
-      if (event.isTrusted && performance.now() - since > 500) working.current = true;
+      if (!event.isTrusted || performance.now() - since <= 500) return;
+      working.current = true;
+      // Given up: nothing listens any more.
+      stop();
     };
-    window.addEventListener('keydown', work, true);
-    window.addEventListener('pointerdown', work, true);
-    return () => {
+    const stop = () => {
       window.removeEventListener('keydown', work, true);
       window.removeEventListener('pointerdown', work, true);
     };
+    window.addEventListener('keydown', work, true);
+    window.addEventListener('pointerdown', work, true);
+    return stop;
   }, [step, viewShown]);
   useEffect(() => {
     if (step !== null || !viewShown || !idle) return;
@@ -379,6 +383,8 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     if (!active) return;
     const shell = document.querySelector('.app-shell');
     if (!shell) return;
+    const root = document.documentElement;
+    root.setAttribute('data-tour-on', '');
     // The rest of the window is inert: no focus (Ctrl+K cannot take it behind the card), no click, out of
     // the accessibility tree. A dialog opened over the card (Ctrl+O), with the part of the window that
     // holds it, is not.
@@ -408,6 +414,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
     return () => {
       changed.disconnect();
       made.forEach(free);
+      root.removeAttribute('data-tour-on');
     };
   }, [active]);
   useEffect(() => {
