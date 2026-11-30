@@ -1133,10 +1133,14 @@ export default function App() {
       if (dialog) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
+        // The one shortcut the tour lets through: its dialog opens over the card (SPECS).
         setDialog('open');
       }
+      // The tour's card has the keys; the other shortcuts would act on the window behind it.
+      const held = !!tour.step;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (held) return;
         show('explorer', true);
         // On Home, asking for the search brings the explorer in there too.
         showPanel('explorer', true);
@@ -1144,6 +1148,7 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
+        if (held) return;
         showPanel('explorer', !shown('explorer'));
       }
       if (
@@ -1155,6 +1160,7 @@ export default function App() {
         )
       ) {
         e.preventDefault();
+        if (held) return;
         travel(e.key === 'ArrowLeft' ? -1 : 1);
       }
     };

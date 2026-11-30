@@ -735,6 +735,47 @@ test('a key or a press in the view before the automatic start gives it up until 
   await close();
 });
 
+test('while the tour is on the shortcuts of the window do nothing: Ctrl+B, Ctrl+K, Alt+← and Alt+→ leave the window, the step and the focus as they were; after it they act again', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
+  const close = await enter(page, project());
+  // What each shortcut would change: the explorer, its search, the place (Alt+← goes back to Home).
+  const window = () =>
+    page.evaluate(() => ({
+      explorer: document.querySelector('[data-tour="explorer"]')?.getAttribute('aria-pressed'),
+      home: !!document.querySelector('.home-list'),
+      place: document.querySelector('.breadcrumbs [aria-current="location"]')?.textContent,
+      search: document.activeElement?.id === 'workspace-search',
+      step: document.querySelector<HTMLElement>('.tour-card')?.dataset.step,
+    }));
+  await quickTour(page);
+  await primary(page).click();
+  await expect(primary(page)).toBeFocused();
+  const before = await window();
+  expect(before).toMatchObject({ home: false, search: false, step: 'view-mode' });
+  for (const key of ['Control+b', 'Control+k', 'Alt+ArrowLeft', 'Alt+ArrowRight']) {
+    await page.keyboard.press(key);
+    // Past the explorer's slide and the frame in which Ctrl+K would focus the search.
+    await page.waitForTimeout(400);
+    expect(await window(), key).toEqual(before);
+    await expect(primary(page), key).toBeFocused();
+    expect(await focusPlace(page), key).not.toBe('body');
+  }
+  // Esc is still the tour's, and gives the focus back.
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toHaveCount(0);
+  expect(await focusPlace(page)).not.toBe('body');
+  // With the tour over, the same keys act on the window.
+  await page.keyboard.press('Control+b');
+  await expect
+    .poll(async () => (await window()).explorer)
+    .toBe(before.explorer === 'true' ? 'false' : 'true');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect.poll(async () => (await window()).home).toBe(true);
+  await close();
+});
+
 test('while the tour is on the rest of the window is inert: Ctrl+K leaves the focus in the card, Esc still ends it, and a menu that opens stays under the backdrop', async ({
   page,
 }) => {
