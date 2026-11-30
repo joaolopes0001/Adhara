@@ -1143,7 +1143,6 @@ export const ptBR: Pack = {
   '{parsed} of at least {total} read | {parsed} of at least {total} read':
     '{parsed} de pelo menos {total} lido | {parsed} de pelo menos {total} lidos',
   // The scan summary of the bottom bar (src/StatusSummary.tsx)
-  'Scan': 'Leitura',
   'Scan summary': 'Resumo da leitura',
   'Scanned today at {time}': 'Leitura de hoje, {time}',
   'Scanned on {date} at {time}': 'Leitura de {date}, {time}',
@@ -1162,7 +1161,6 @@ export const ptBR: Pack = {
   '{total} relation | {total} relations': '{total} relação | {total} relações',
   'every reference, with repeats and conventions': 'cada referência, com repetições e convenções',
   'written target with no file': 'destino escrito sem arquivo',
-  'problems and warnings, without info': 'problemas e avisos, sem informativos',
   'Class filter and with observations': 'Filtro de classe e com observações',
   'Filter with observations': 'Filtro com observações',
   '[selection] Back': 'Voltar seleção',

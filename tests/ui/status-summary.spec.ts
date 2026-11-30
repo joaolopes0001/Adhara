@@ -357,27 +357,6 @@ test('status summary: during a scan the trigger says so; with editing on, the su
   await close();
 });
 
-test('status summary: design A for the comparison (?status=a) has a fixed label and lists the observations', async ({
-  page,
-}) => {
-  const close = await openOnly(page, lab());
-  await page.goto('/?status=a');
-  const trigger = statusTrigger(page);
-  await expect(trigger).toHaveText('Leitura');
-  expect(await colorOf(trigger)).toBe(await toneColor(page, 'warning'));
-  const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
-  await expect(audit.locator('.tool-count')).toHaveCount(0);
-  const summary = await openStatus(page);
-  await expect(summary.locator('h3')).toHaveText(['Arquivos', 'Referências', 'Auditoria']);
-  await expect(statusRow(page, 'observations').locator('.status-summary-lead')).toHaveText(
-    /^\d+ observações$/,
-  );
-  await statusRow(page, 'observations').getByRole('button').click();
-  await expect(page.locator('.bottom-panel')).toBeVisible();
-  await expect(audit).toHaveAttribute('aria-expanded', 'true');
-  await close();
-});
-
 for (const size of [
   { width: 1512, height: 671, scale: 1.25 },
   { width: 749, height: 396, scale: 1 },

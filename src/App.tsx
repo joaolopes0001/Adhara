@@ -155,7 +155,7 @@ import {
   partialReading,
 } from './partialReading';
 import type { PartialCause } from './partialReading';
-import { StatusSummary, statusDesign } from './StatusSummary';
+import { StatusSummary } from './StatusSummary';
 import type { ClassFilter } from './fileClasses';
 import {
   markOf,
@@ -3335,7 +3335,7 @@ export default function App() {
                         ]
                           .filter(Boolean)
                           .join(' · ')
-                      : key === 'audit' && statusDesign === 'c' && auditCount.count
+                      : key === 'audit' && auditCount.count
                         ? auditCount.title
                         : undefined
                   }
@@ -3357,7 +3357,7 @@ export default function App() {
                           : formatNumber(changes)}
                       </ToolCount>
                     )}
-                    {key === 'audit' && statusDesign === 'c' && auditCount.count > 0 && (
+                    {key === 'audit' && auditCount.count > 0 && (
                       <ToolCount tone={auditCount.tone}>{formatNumber(auditCount.count)}</ToolCount>
                     )}
                   </span>
@@ -3421,18 +3421,6 @@ export default function App() {
                       ),
                 }}
                 editingOn={editingStatus(editing, model).on.map((root) => root.name)}
-                observations={
-                  statusDesign === 'a'
-                    ? {
-                        ...auditCount,
-                        onOpen: () => {
-                          chooseAuditView(defaultAuditView);
-                          setAuditProject(allProjects);
-                          openTool('audit');
-                        },
-                      }
-                    : undefined
-                }
                 onLimits={openLimits}
                 onUnresolved={openUnresolved}
               />

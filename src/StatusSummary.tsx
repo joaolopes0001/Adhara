@@ -11,19 +11,6 @@ import { isFile, outsideInventory } from './types';
 import './status.css';
 
 /**
- * Temporary, while the maintainer compares two designs of the bottom bar: `?status=a` gives design A (the
- * trigger says only "Scan", and the summary also lists the observations), anything else design C. The
- * losing design goes in one commit: this constant and the branches that read it.
- */
-export const statusDesign: 'a' | 'c' = (() => {
-  try {
-    return new URLSearchParams(window.location.search).get('status') === 'a' ? 'a' : 'c';
-  } catch {
-    return 'c';
-  }
-})();
-
-/**
  * "34 of 36 files read": the texts read for references, of every file listed (`stats.files`, without folders
  * or symbolic links). Past the inventory limit the total also counts the files left out of it ("of at least"
  * when the existence index also overflowed), so the share read is never larger than it is. `short` is the
@@ -81,7 +68,6 @@ export function StatusSummary({
   files,
   unresolved,
   editingOn,
-  observations,
   onLimits,
   onUnresolved,
 }: {
@@ -94,8 +80,6 @@ export function StatusSummary({
   unresolved: { text: string; count: number; expected: number; title: string };
   /** Names of the open projects with editing on. */
   editingOn: string[];
-  /** Design A only: the active problems and warnings, which design C shows on the Audit button. */
-  observations?: { count: number; tone: Tone; title: string; onOpen: () => void };
   onLimits: (cause: PartialCause) => void;
   onUnresolved: () => void;
 }) {
@@ -234,31 +218,9 @@ export function StatusSummary({
   const groups = [
     { key: 'files', title: t('Files'), rows: filesRows },
     { key: 'references', title: t('References'), rows: referenceRows },
-    ...(observations
-      ? [
-          {
-            key: 'audit',
-            title: t('Audit'),
-            rows: [
-              {
-                key: 'observations',
-                lead: plural(observations.count, '{count} observation', '{count} observations'),
-                base: t('problems and warnings, without info'),
-                tone: observations.count ? observations.tone : undefined,
-                title: observations.title,
-                onSelect: observations.onOpen,
-              },
-            ],
-          },
-        ]
-      : []),
   ];
 
-  const label = busy
-    ? t('Scanning…')
-    : statusDesign === 'a'
-      ? t('Scan')
-      : readCount(model, files, plural, compact);
+  const label = busy ? t('Scanning…') : readCount(model, files, plural, compact);
   return (
     <>
       <button
@@ -268,7 +230,7 @@ export function StatusSummary({
         className={`status-trigger${open ? ' active' : ''}${reading.partial ? ' tone-warning' : ''}`}
         title={
           [
-            statusDesign === 'c' && compact && !busy ? readCount(model, files, plural) : '',
+            compact && !busy ? readCount(model, files, plural) : '',
             reading.partial ? describePartial(reading) : '',
           ]
             .filter(Boolean)
