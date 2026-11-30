@@ -821,7 +821,6 @@ export const ptBR: Pack = {
   'Expand folder {name}': 'Expandir pasta {name}',
   'Folder with its own instructions (AGENTS.md or CLAUDE.md): opens a view next to the parent view':
     'Pasta com instruções próprias (AGENTS.md ou CLAUDE.md): abre uma vista ao lado da do pai',
-  'instructions': 'instruções',
   '{name} is now project {position} of {count}.':
     '{name} agora é o {position}º de {count} projetos.',
   'Could not change the project order: {message} The previous order was kept.':
@@ -868,8 +867,7 @@ export const ptBR: Pack = {
   'Projects': 'Projetos',
   '{count} open project | {count} open projects':
     '{count} projeto aberto | {count} projetos abertos',
-  'folder': 'pasta',
-  'files': 'arquivos',
+  'Folder': 'Pasta',
   'Saved and closed · {count}': 'Salvos e fechados · {count}',
   'Show project {name}': 'Mostrar o projeto {name}',
   'Open project {name}': 'Abrir projeto {name}',
@@ -959,10 +957,9 @@ export const ptBR: Pack = {
   'Class filter': 'Filtro de classe',
   '{count} folder | {count} folders': '{count} pasta | {count} pastas',
   '{count} not read | {count} not read': '{count} não lido | {count} não lidos',
-  'class': 'classe',
-  'points to': 'aponta para',
-  'referenced by': 'citado por',
-  'observations': 'observações',
+  'Class': 'Classe',
+  'Points to': 'Aponta para',
+  'Referenced by': 'Citado por',
   'Distinct files the item points to, not counting the file itself':
     'Arquivos para os quais o item aponta, em arquivos distintos, sem contar o próprio arquivo',
   'Distinct files that reference the item, not counting the file itself':
@@ -1304,6 +1301,8 @@ export const ptBR: Pack = {
   'preview limited to 1 MiB': 'prévia limitada a 1 MiB',
   'Use this file as source A of the Trace': 'Usar este arquivo como origem A do Caminho',
   'Set as <b>A</b>': 'Definir como <b>A</b>',
+  'More actions for {name}': 'Mais ações para {name}',
+  'Set as A or B of the Trace': 'Definir como A ou B do Caminho',
   'Use this file as target B of the Trace': 'Usar este arquivo como destino B do Caminho',
   'Set as <b>B</b>': 'Definir como <b>B</b>',
   'File details': 'Detalhes do arquivo',

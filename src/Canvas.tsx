@@ -88,6 +88,12 @@ type FileData = {
   grid?: boolean;
 };
 type BundleData = { bundle: RelationBundle; inspect: () => void };
+/** A skill's card is named by the skill (its declared name, else its folder), as in the Skills list; its
+    SKILL.md stays in the path line. */
+function skillName(node: FileNode) {
+  if (node.kind !== 'skill' || node.name !== 'SKILL.md') return node.name;
+  return node.declaredName || node.relative.split('/').at(-2) || node.name;
+}
 function FileTile({ data }: NodeProps<Node<FileData>>) {
   const n = data.file;
   const badge = useContext(ItemDecorationsContext).badge?.(n);
@@ -124,18 +130,20 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
         {badge}
       </div>
       <div className="tile-name">
-        {n.kind === 'directory' ? <Folder size={17} /> : <FileText size={17} />}
+        {n.kind === 'directory' ? <Folder size={16} /> : <FileText size={16} />}
         <strong title={n.path}>
           {data.currentDirectory
             ? t('This folder (.)')
             : data.rootReference
               ? t('{name} (project)', { name: n.name })
-              : n.name}
+              : skillName(n)}
         </strong>
       </div>
-      {(data.currentDirectory || data.outside || n.relative !== n.name) && (
-        <div className="tile-path" title={n.path}>
-          {data.currentDirectory || data.outside || n.relative === '.' ? n.path : n.relative}
+      {(data.currentDirectory || data.outside || n.relative !== skillName(n)) && (
+        <div className="tile-path path-tail" title={n.path}>
+          <bdi>
+            {data.currentDirectory || data.outside || n.relative === '.' ? n.path : n.relative}
+          </bdi>
         </div>
       )}
       <div className="tile-foot">

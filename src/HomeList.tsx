@@ -161,20 +161,20 @@ export default function HomeList({
               {plural(model.roots.length, '{count} open project', '{count} open projects')}
             </span>
             <span className="structure-heading is-class" aria-hidden="true">
-              {t('folder')}
+              {t('Folder')}
             </span>
             <span className="structure-heading is-number" aria-hidden="true">
-              {t('files')}
+              {t('Files')}
             </span>
             <span className="structure-heading is-number" aria-hidden="true">
-              {t('instructions')}
+              {t('Instructions')}
             </span>
             <span
               className="structure-heading is-number"
               aria-hidden="true"
               title={t('Problems and warnings of the Audit in the files of the project')}
             >
-              {t('observations')}
+              {t('Observations')}
             </span>
             <span />
           </div>

@@ -130,15 +130,17 @@
   border-radius: 6px;
   box-shadow: 0 8px 24px #0004;
 }
+/* Every menu item, in every menu: one line, one height, the type of the bar buttons. */
 .root-menu button,
 .dock-menu button {
   width: 100%;
+  min-height: var(--row);
   justify-content: flex-start;
   border: 0;
   background: none;
   color: var(--text);
-  font-size: var(--fs-meta);
-  padding: 7px 8px;
+  font-size: var(--fs-ui);
+  padding: 0 var(--space-2);
 }
 .root-menu button:hover,
 .dock-menu button:hover,
@@ -153,7 +155,6 @@
 }
 .dock-menu button {
   gap: 8px;
-  font-size: var(--fs-ui);
 }
 .dock-menu kbd {
   margin-left: auto;
@@ -215,19 +216,32 @@ html .home > .welcome-actions {
 }
 .home-list .structure-grid,
 .home-list .structure-row {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) 5.25rem 5.25rem 5.25rem 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(2.75rem, 11rem) 5rem 6rem 5.5rem 24px;
 }
 @container (max-width: 640px) {
   .home-list .structure-grid,
   .home-list .structure-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) 4.5rem 4.5rem 4.75rem 24px;
+    grid-template-columns: minmax(0, 1fr) minmax(2.75rem, 0.45fr) 5rem 6rem 5.5rem 24px;
   }
 }
 @container (max-width: 460px) {
   .home-list .structure-grid,
   .home-list .structure-row {
-    grid-template-columns: minmax(0, 1fr) 4.25rem 4.25rem 4.5rem 24px;
+    grid-template-columns: minmax(0, 1fr) 5rem 6rem 5.5rem 24px;
   }
+}
+@container (max-width: 400px) {
+  .home-list .structure-grid,
+  .home-list .structure-row {
+    grid-template-columns: minmax(0, 1fr) 3.5rem 4.75rem 5.5rem 24px;
+  }
+}
+/* The line under the headings ends where the columns end, at the × of the rows. */
+.home-list .structure-columns {
+  border-bottom: 0;
+}
+.home-list .structure-columns > .structure-grid {
+  border-bottom: 1px solid var(--line);
 }
 .home-list .structure-row {
   cursor: pointer;
@@ -252,7 +266,7 @@ html .home > .welcome-actions {
   direction: rtl;
   text-align: left;
   color: var(--muted);
-  font-size: var(--fs-meta);
+  font: var(--fs-meta) var(--font-mono);
 }
 .home-list .home-path > bdi {
   direction: ltr;

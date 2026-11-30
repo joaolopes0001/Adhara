@@ -634,8 +634,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
       await new Promise((done) => setTimeout(done, 800));
       await route.continue();
     });
-    // Gravar and Fechar editor are in the line of the file's actions, in the boxes of A and B, and Ver
-    // mudanças in the box of Editar.
+    // Gravar, in the place of Editar, Fechar editor and Ver mudanças are the line of the file's actions.
     const save = page.locator('.inspector .endpoint-actions .edit-save');
     await expect(page.locator('.inspector .endpoint-actions button')).toHaveText([
       'Gravar',

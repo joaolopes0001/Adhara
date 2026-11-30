@@ -161,7 +161,7 @@ test.afterAll(() => {
 for (const size of WINDOWS) {
   const W = size.width;
   test.describe(`${W}×${size.height}`, () => {
-    test(`entering by Editar: nothing moves; the boxes of A and B; the state line ${W}`, async ({
+    test(`entering by Editar: nothing moves; Gravar in the place of Editar; the state line ${W}`, async ({
       page,
     }) => {
       const { close } = await begin(page, size);
@@ -186,16 +186,23 @@ for (const size of WINDOWS) {
       expect(after.center).toEqual(before.center);
       expect(after.map).toBe(before.map);
       note(`inspector-after-entering ${W}`, after.inspector);
-      // Gravar in the box of A, Fechar editor in the box of B, Ver mudanças in the box
-      // of Editar, unavailable while nothing changed.
+      // Gravar in the place of Editar, then Fechar editor and Ver mudanças (unavailable while nothing
+      // changed) on the same line, at the same height: the "…" of Definir como A/B leaves the line.
+      expect(before.actions.map((each) => each.text)).toEqual([
+        'Editar',
+        'Mais ações para AGENTS.md',
+      ]);
       expect(after.actions.map((each) => each.text)).toEqual([
         'Gravar',
         'Fechar editor',
         'Ver mudanças',
       ]);
       await expect(page.locator('.inspector .edit-marks')).toHaveAttribute('aria-disabled', 'true');
-      for (const index of [0, 1, 2])
-        expect(after.actions[index].box).toEqual(before.actions[index].box);
+      expect(after.actions[0].box.x).toBe(before.actions[0].box.x);
+      for (const each of after.actions) {
+        expect(each.box.y).toBe(before.actions[0].box.y);
+        expect(each.box.height).toBe(before.actions[0].box.height);
+      }
       note(
         `action-boxes ${W}`,
         after.actions.map((each) => each.box),
@@ -267,8 +274,8 @@ for (const size of WINDOWS) {
         expect(duration).toBeGreaterThanOrEqual(140);
         expect(duration).toBeLessThanOrEqual(220);
         note(`scroll-and-duration ${W}`, { scroll: after.scroll, duration: Math.round(duration) });
-        // 8.4 lines in view.
-        expect(textInView(after)).toBeCloseTo(167, 0);
+        // 8.5 lines in view (the line of the file's actions is one text button high).
+        expect(textInView(after)).toBeCloseTo(168.3, 0);
         note(`text-in-view ${W}`, textInView(after));
         // Entering by Editar chooses no observation, so none is named even with the list out of view
         // (entering by a line number names one).

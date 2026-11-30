@@ -132,10 +132,10 @@ test('language: the explorer and the Structure view change language at once, wit
   const structure = page.getByRole('region', { name: /^Structure of / });
   await expect(structure).toBeVisible();
   await expect(structure.locator('.structure-heading')).toHaveText([
-    'class',
-    'points to',
-    'referenced by',
-    'observations',
+    'Class',
+    'Points to',
+    'Referenced by',
+    'Observations',
   ]);
   await expect(structure.locator('.structure-summary')).toContainText('1 folder · 2 files');
   await expect(structure.getByRole('button', { name: 'Show contents of docs' })).toBeVisible();
@@ -156,7 +156,7 @@ test('language: the explorer and the Structure view change language at once, wit
   ]);
   await expect(
     page.getByRole('region', { name: /^Estrutura de / }).locator('.structure-heading'),
-  ).toHaveText(['classe', 'aponta para', 'citado por', 'observações']);
+  ).toHaveText(['Classe', 'Aponta para', 'Citado por', 'Observações']);
   await expect(page.getByRole('button', { name: 'Mostrar conteúdo de docs' })).toBeVisible();
   // The same document: the change did not reload the page.
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
@@ -165,7 +165,7 @@ test('language: the explorer and the Structure view change language at once, wit
   await runMenuAction(page, 'Mais', 'English');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(classes.locator('option').first()).toHaveText('All · 3');
-  await expect(structure.locator('.structure-heading').first()).toHaveText('class');
+  await expect(structure.locator('.structure-heading').first()).toHaveText('Class');
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   expect(menuButton(page, 'More')).toBeTruthy();
   expect(errors).toEqual([]);

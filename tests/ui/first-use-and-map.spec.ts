@@ -3,12 +3,12 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, readable, sessionHeaders, writeTree } from './helpers';
+import { closeAllProjects, readable, sessionHeaders, setAs, writeTree } from './helpers';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
 
 // First use (no saved project) starts by choosing a folder; the map legend stays available with several
 // views and in narrow maps; no button promises a "complete map" the contextual canvas does not draw;
-// "Definir como A/B" is visible in the inspector without opening "Detalhes".
+// "Definir como A/B" is in the inspector's "…" next to Editar, without opening "Detalhes".
 function fixture() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-first-use-')), 'pacote');
   const tree: Record<string, string> = {
@@ -159,6 +159,9 @@ test('map: the legend opens in every view, also with several views and in a narr
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // The click on Mais of the previous turn closed the legend, as a click outside closes a menu.
+    if (!(await legend.locator(':scope > div').isVisible()))
+      await legend.locator('summary').click();
     expect(
       await readable(legend.locator(':scope > div > span').first()),
       `legend (${theme})`,
@@ -166,14 +169,19 @@ test('map: the legend opens in every view, also with several views and in a narr
     await page.screenshot({ path: test.info().outputPath(`legend-two-views-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  await legend.locator('summary').click();
+  // The click on Mais closed it; Esc closes it too, with the focus back on it.
   await expect(legend.locator(':scope > div')).toBeHidden();
+  await legend.locator('summary').click();
+  await expect(legend.locator(':scope > div')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(legend.locator(':scope > div')).toBeHidden();
+  await expect(legend.locator('summary')).toBeFocused();
 
-  // "Definir como A/B" without opening "Detalhes".
+  // "Definir como A/B", in the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.inspector h2')).toHaveText('runbook.md');
   await expect(page.locator('.file-details')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Definir como A', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Definir como B', exact: true }).click();
+  await expect(page.locator('.inspector .endpoint-more')).toBeVisible();
+  await setAs(page, 'B');
   await expect(page.getByLabel('Arquivo de destino B')).toHaveValue(
     'pacote/servicos/pagamentos/runbook.md',
   );

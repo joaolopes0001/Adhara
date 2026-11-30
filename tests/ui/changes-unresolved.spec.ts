@@ -125,8 +125,8 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
   await page.getByLabel('Limpar busca').click();
   await page.locator('.explorer .small-tabs button', { hasText: 'Objetos' }).click();
   await expect(page.locator('.object-list small')).toContainText([
-    'skill · .agents/skills/pecas/SKILL.md',
-    'skill · .claude/skills/pecas/SKILL.md',
+    'Skill · .agents/skills/pecas/SKILL.md',
+    'Skill · .claude/skills/pecas/SKILL.md',
   ]);
 
   // Filter suggestions: same separation (a real file is selected, so it starts the draft).

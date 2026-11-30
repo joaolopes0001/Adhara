@@ -12,8 +12,17 @@ import './diagnosis.css';
 import './projects.css';
 import './frame.css';
 import './tour.css';
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+// The window measures its text to decide what gives way (the map's header line, the location, the bottom
+// bar): it starts once the bundled Inter is loaded, so the first measures are those of the font on the
+// screen. The file is local; a font that never arrives does not hold the window for more than 2 s.
+const font = Promise.race([
+  document.fonts?.load("400 12px 'Inter Variable'"),
+  new Promise((done) => setTimeout(done, 2000)),
+]).catch(() => undefined);
+void font.then(() =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  ),
 );

@@ -106,6 +106,13 @@ export function MapHeader({
     const room = head.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const width = (element: Element | null | undefined) =>
       element ? element.getBoundingClientRect().width : 0;
+    // A part of the name with a margin (the partial reading note) takes its margin too.
+    const outer = (element: Element) => {
+      const own = getComputedStyle(element);
+      return (
+        width(element) + (parseFloat(own.marginLeft) || 0) + (parseFloat(own.marginRight) || 0)
+      );
+    };
     const slot = (key: string) => head.querySelector(`[data-key="${key}"]`);
     const label = head.querySelector<HTMLElement>('.map-head-label');
     const labelGap = label ? parseFloat(getComputedStyle(label).columnGap) || 0 : 0;
@@ -119,7 +126,7 @@ export function MapHeader({
               (index ? labelGap : 0) +
               (child.classList.contains('map-head-text')
                 ? Math.min((child as HTMLElement).scrollWidth, shrunk ? NAME_EM * em : Infinity)
-                : width(child)),
+                : outer(child)),
             0,
           )
         : 0;
@@ -161,6 +168,30 @@ export function MapHeader({
       observer.disconnect();
     };
   }, [fit]);
+  // The legend closes like the menus: Esc (the focus back on it) or a click anywhere else.
+  const legend = useRef<HTMLDetailsElement>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  useEffect(() => {
+    if (!legendOpen) return;
+    const details = legend.current;
+    const away = (event: PointerEvent) => {
+      if (details && !details.contains(event.target as Node)) details.open = false;
+    };
+    // In the capture phase: this Esc only closes the legend, not what the map behind it answers.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !details) return;
+      event.preventDefault();
+      event.stopPropagation();
+      details.open = false;
+      details.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [legendOpen]);
   const away = (key: Leaving) => hidden.includes(key);
   const slot = (key: Leaving) =>
     away(key) ? { 'data-key': key, 'data-hidden': '', 'aria-hidden': true } : { 'data-key': key };
@@ -200,7 +231,12 @@ export function MapHeader({
       </div>
       {drawn && (
         <>
-          <details className="canvas-legend" data-key="legend">
+          <details
+            className="canvas-legend"
+            data-key="legend"
+            ref={legend}
+            onToggle={(event) => setLegendOpen(event.currentTarget.open)}
+          >
             <summary aria-label={t('Map legend')} title={t('Map legend')}>
               <SwatchBook size={12} aria-hidden="true" />
               <span className="canvas-legend-label">{t('Legend')}</span>

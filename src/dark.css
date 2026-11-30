@@ -81,19 +81,24 @@ html[data-theme='dark']
   color: #e1f0ff;
 }
 html[data-theme='dark']
-  :is(.tree-item.selected, .search-results button.selected, .blueprint-body nav button.active) {
+  :is(
+    .tree-item.selected,
+    .search-results button.selected,
+    .object-list button.selected,
+    .blueprint-body nav button.active
+  ) {
   background: #173b65;
   color: #c4e2ff;
 }
-html[data-theme='dark'] .tree-item.selected {
-  box-shadow: inset 2px 0 #8ec5ff;
+html[data-theme='dark'] :is(.tree-item, .search-results button, .object-list button).selected {
+  box-shadow: inset 2px 0 var(--accent);
 }
 html[data-theme='dark'] .small-tabs button:not(.active) {
   border-bottom-color: transparent;
 }
 html[data-theme='dark'] :is(.small-tabs button.active) {
-  color: #abd4ff;
-  border-bottom-color: #8ec5ff;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 html[data-theme='dark']
   :is(
@@ -113,7 +118,7 @@ html[data-theme='dark']
   ) {
   color: #e6f1fb;
 }
-html[data-theme='dark'] :is(kbd, .root-title span) {
+html[data-theme='dark'] .root-title span {
   background: #142d4b;
   color: #bbd7f3;
   border-color: #33597e;
@@ -121,7 +126,7 @@ html[data-theme='dark'] :is(kbd, .root-title span) {
 html[data-theme='dark'] :is(.count, .type-label, .relation-chip) {
   color: var(--muted);
 }
-html[data-theme='dark'] :is(.logical-object, .trace-bar b, .trace-step > b, .endpoint-actions b) {
+html[data-theme='dark'] :is(.logical-object, .trace-bar b, .trace-step > b) {
   background: #352e44;
   color: #d0bde9;
   border-color: #574866;
@@ -239,16 +244,13 @@ html[data-theme] .dock-menu button {
 html[data-theme] .dock-menu button:is(:hover, :focus-visible) {
   background: var(--scope-soft);
 }
-/* Bottom bar: the active tool is bold and underlined, like the class filter; hover is a light plate and
+/* Bottom bar: the active tool is a tab, the accent with a 2 px bar under it; hover is a light plate and
    pressed a stronger one, so rest, hover, pressed and active all differ by more than a faint fill. */
 html[data-theme] .dock-tools > button.active,
 html[data-theme] .dock-tools > button.active:not(:disabled):hover {
   background: transparent;
   color: var(--accent);
-  font-weight: 650;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  box-shadow: inset 0 -2px var(--accent);
 }
 html[data-theme] .dock-tools > button.active:not(:disabled):hover {
   background: var(--scope-soft);

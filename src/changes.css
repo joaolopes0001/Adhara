@@ -39,6 +39,7 @@ html .unresolved-group > p {
 html .unresolved-group > .unresolved-item {
   display: flex;
   width: 100%;
+  height: var(--row-2);
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -46,8 +47,8 @@ html .unresolved-group > .unresolved-item {
   color: var(--muted);
   text-align: left;
   justify-content: flex-start;
-  gap: 6px;
-  padding: 8px 13px;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
   font-size: var(--fs-meta);
   overflow: hidden;
 }
@@ -56,18 +57,9 @@ html .unresolved-group > .unresolved-item.selected {
   background: var(--scope-soft);
   color: var(--text);
 }
-html .unresolved-group > .unresolved-item > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 html .unresolved-group > .unresolved-item small {
-  display: block;
   font-size: var(--fs-meta);
-  margin-top: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: var(--lh-row);
   color: var(--muted);
 }
 html .unresolved-tag {
@@ -173,19 +165,12 @@ html .changes-actions {
   flex-wrap: wrap;
   gap: 6px;
 }
-/* "Rescan now": the same reading as "Rescan projects", inside the tool that needs it. */
+/* "Rescan now": the same reading as "Rescan projects", inside the tool that needs it; the fill of every
+   primary button. */
 html .changes-content .changes-reread {
   font-size: var(--fs-meta);
   padding: 5px 9px;
   gap: 5px;
-  background: var(--accent);
-  color: var(--surface);
-  border: 1px solid var(--accent);
-}
-html .changes-content .changes-reread:hover:not(:disabled) {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--surface);
 }
 html .changes-content .changes-empty strong {
   display: block;
@@ -215,9 +200,7 @@ html .changes-about > p {
   padding: 0 16px 7px;
 }
 html .changes-about code {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   color: var(--text);
 }
 html .changes-content .change-row .change-code {
@@ -296,9 +279,7 @@ html .changes-content .change-row small {
   color: var(--muted);
 }
 html .changes-content .change-row code {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   color: var(--text);
 }
 html .changes-content .change-row > svg {
@@ -342,9 +323,7 @@ html .changes-more {
   color: var(--muted);
 }
 html .changes-more code {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   color: var(--text);
 }
 
@@ -370,20 +349,18 @@ html .status-bar .status-link:focus-visible {
   outline-offset: 1px;
 }
 
-/* Origin of the reference: "saved on disk" (loaded from the app state) or "of this session"; "not saved" when kept in memory only. */
+/* Origin of the reference: "saved on disk" (loaded from the app state) or "of this session"; "not saved" when
+   kept in memory only. Quiet text after a dot, not a capsule. */
 html .changes-times .changes-origin {
   display: inline-block;
-  margin-left: 7px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--text);
+  margin-left: 4px;
+  color: var(--muted);
   font-size: var(--fs-meta);
-  line-height: 15px;
   white-space: nowrap;
 }
+html .changes-times .changes-origin::before {
+  content: '· ';
+}
 html .changes-times .changes-origin.unsaved {
-  margin-left: 4px;
-  border-color: currentColor;
   color: var(--tone-warning);
 }

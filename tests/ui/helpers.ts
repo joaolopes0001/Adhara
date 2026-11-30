@@ -232,6 +232,14 @@ export async function showMap(page: Page) {
   await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
+/**
+ * "Definir como A" or "B", from the "…" next to Editar in the inspector: the line of the file's actions
+ * keeps one button, and the two live in that menu.
+ */
+export async function setAs(page: Page, which: 'A' | 'B') {
+  await page.locator('.inspector .endpoint-more').click();
+  await page.getByRole('menuitem', { name: `Definir como ${which}`, exact: true }).click();
+}
 /** Writes each file (path relative to `root`, then text), creating the folders on the way. */
 export function writeTree(root: string, files: Record<string, string>) {
   for (const [name, text] of Object.entries(files)) {

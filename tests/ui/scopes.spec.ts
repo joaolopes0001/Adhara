@@ -57,7 +57,7 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page
     .locator('.tree-item')
-    .filter({ hasText: /^researchinstruções$/ })
+    .filter({ hasText: /^researchInstruções$/ })
     .click();
   await expect(childPane).toBeVisible();
   await expect(page.locator('.scope-pane')).toHaveCount(2);

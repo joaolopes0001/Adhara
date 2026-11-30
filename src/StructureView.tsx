@@ -1,19 +1,13 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  ChevronDown,
-  ChevronRight,
-  CornerLeftUp,
-  FileSymlink,
-  FileText,
-  Folder,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
 import type { FileNode, Model } from './types';
 import { analyzedExtensions, isFile, kinds, outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
 import { ItemDecorationsContext } from './itemDecorations';
 import { plural, t, useI18n } from './i18n';
 import { listingCauses, omittedAtLeast } from './partialReading';
+import { ClassIcon } from './fileClasses';
 import { folderBoundary } from './folderMap';
 import './structure.css';
 
@@ -388,13 +382,8 @@ export default function StructureView({
               aria-current={highlight === node.id ? 'true' : undefined}
               onClick={() => onSelect(node.id)}
             >
-              {folder ? (
-                <Folder size={15} />
-              ) : node.kind === 'symlink' ? (
-                <FileSymlink size={15} />
-              ) : (
-                <FileText size={15} />
-              )}
+              {/* The icon of the file's class, as in the tree. */}
+              {folder ? <Folder size={15} /> : <ClassIcon node={node} size={15} />}
               <span>{node.name}</span>
             </button>
             {folder &&
@@ -568,28 +557,28 @@ export default function StructureView({
             {here && <Listing state={here} />}
           </span>
           <span className="structure-heading is-class" aria-hidden="true">
-            {t('class')}
+            {t('Class')}
           </span>
           <span
             className="structure-heading is-number"
             aria-hidden="true"
             title={t('Distinct files the item points to, not counting the file itself')}
           >
-            {t('points to')}
+            {t('Points to')}
           </span>
           <span
             className="structure-heading is-number"
             aria-hidden="true"
             title={t('Distinct files that reference the item, not counting the file itself')}
           >
-            {t('referenced by')}
+            {t('Referenced by')}
           </span>
           <span
             className="structure-heading is-number"
             aria-hidden="true"
             title={t('Problems and warnings of the Audit about the item')}
           >
-            {t('observations')}
+            {t('Observations')}
           </span>
         </div>
       </div>

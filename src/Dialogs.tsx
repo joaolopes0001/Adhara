@@ -97,7 +97,7 @@ export function Modal({
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button className="icon-button" aria-label={t('Close dialog')} onClick={onClose}>
-            <X size={19} />
+            <X size={16} />
           </button>
         </div>
         {children}
@@ -158,6 +158,9 @@ export function OpenDialog({
         className="path-form"
       >
         <input
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
           aria-label={t('Folder path')}
           value={path}
           onChange={(e) => {
@@ -183,7 +186,7 @@ export function OpenDialog({
       <div className="directory-list">
         {listing?.directories.map((dir) => (
           <button key={dir.path} onClick={() => void browse(dir.path)} disabled={busy}>
-            <Folder size={17} />
+            <Folder size={14} />
             <span>{dir.name}</span>
             <ChevronRight size={14} />
           </button>
@@ -445,6 +448,9 @@ export function CasesDialog({
     <Modal title={t('Open project')} onClose={onClose}>
       <div className="case-toolbar">
         <input
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
           aria-label={t('Search saved projects')}
           placeholder={t('Name or folder path…')}
           value={search}
@@ -465,7 +471,7 @@ export function CasesDialog({
                 disabled={busy}
                 onClick={() => setSelected(item.path)}
               >
-                <Folder size={17} />
+                <Folder size={14} />
                 <span>
                   <strong>{item.name}</strong>
                   <code>{item.path}</code>
@@ -671,11 +677,23 @@ export function CreateDialog({
           <div className="form-grid">
             <label>
               {t('Parent folder')}
-              <input value={parent} onChange={(e) => setParent(e.target.value)} />
+              <input
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={parent}
+                onChange={(e) => setParent(e.target.value)}
+              />
             </label>
             <label>
               {t('New folder name')}
-              <input value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </label>
           </div>
           <div className="section-heading">
@@ -701,6 +719,9 @@ export function CreateDialog({
               <div className="primitive primitive-file" key={p.id}>
                 <FileText size={16} />
                 <input
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
                   aria-label={t('File {number} name', { number: i + 1 })}
                   value={p.name}
                   onChange={(e) => changePrimitive(i, 'name', e.target.value)}

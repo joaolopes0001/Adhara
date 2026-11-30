@@ -108,7 +108,6 @@ import {
   holdReadOnlyPlace,
   restoreReadOnlyPlace,
   useEditing,
-  useNewborn,
 } from './FileEditor';
 import type { Delta, FileNode, Issue, Model, Relation, Trace } from './types';
 import {
@@ -181,6 +180,12 @@ function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
 const PREVIEW_LINES = 400;
 const NO_ISSUES: Issue[] = [];
 const PREVIEW_CONTEXT = 200;
+/** A file name that may wrap only after `-`, `_`, `.` or `/`, never inside a word. */
+function breakableName(name: string) {
+  return name
+    .split(/(?<=[-_./])/)
+    .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
+}
 /** The text of a line with the ranges marked, as text nodes and `mark` elements made here, never parsed. */
 function markedText(text: string, ranges: [number, number][]) {
   const parts: ReactNode[] = [];
@@ -972,8 +977,6 @@ export default function App() {
       : undefined;
   const sourcePath = activeEdge ? activeEdge.origin : isDirectory ? '' : selected;
   const editingFile = !!node && !isDirectory && editing.isOpen(sourcePath);
-  // Switching the action row (Edit ↔ Save, Close editor): A and B ignore the rest of a double click.
-  const repeatedClick = useNewborn(editingFile);
   // The buttons that appeared under the pointer do not look hovered until the pointer moves.
   const [freshRow, setFreshRow] = useState(false);
   const rowSwitched = useRef(false);
@@ -1435,6 +1438,9 @@ export default function App() {
         <label>
           <b>{isStart ? 'A' : 'B'}</b>
           <input
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
             id={`trace-${which}`}
             aria-label={isStart ? t('Source file A') : t('Target file B')}
             aria-invalid={problem ? true : undefined}
@@ -1826,7 +1832,11 @@ export default function App() {
               {(path || self || declared) && (
                 <small className="relation-path">
                   {[
-                    path && <span key="path">{path}</span>,
+                    path && (
+                      <span key="path" className="path-tail">
+                        <bdi>{path}</bdi>
+                      </span>
+                    ),
                     self && (
                       <span key="self" className="self-mark">
                         {t('self-reference')}
@@ -2738,13 +2748,17 @@ export default function App() {
                     title={t('Hide inspector')}
                     onClick={() => showPanel('inspector', false)}
                   >
-                    <X size={15} />
+                    <X size={14} />
                   </button>
                   {isDirectory ? (
                     <div className="directory-overview">
                       <FolderOpen size={24} />
-                      <h2>{node.name}</h2>
-                      <p title={node.path}>{node.path}</p>
+                      <h2 title={node.name}>
+                        <span className="inspector-title">{breakableName(node.name)}</span>
+                      </h2>
+                      <p className="path-tail" title={node.path}>
+                        <bdi>{node.path}</bdi>
+                      </p>
                       <p>{i18nPlural(directoryChildren.length, '{count} item', '{count} items')}</p>
                       {node.listing === 'unread' && (
                         <p className="directory-listing">
@@ -2822,9 +2836,9 @@ export default function App() {
                     <>
                       <div className="inspector-identity">
                         <div className="inspector-name">
-                          <h2>
-                            <FileText size={19} />
-                            {node.name}
+                          <h2 title={node.name}>
+                            <FileText size={16} />
+                            <span className="inspector-title">{breakableName(node.name)}</span>
                           </h2>
                           <span className={`type-label ${node.kind}`}>{kinds[node.kind]}</span>
                           {node.lines ? (
@@ -2881,34 +2895,6 @@ export default function App() {
                           <p className="preview-note">{t('preview limited to 1 MiB')}</p>
                         )}
                         <div className="endpoint-actions" data-fresh={freshRow || undefined}>
-                          {!editingFile && (
-                            <>
-                              <button
-                                title={t('Use this file as source A of the Trace')}
-                                onClick={(event) => {
-                                  if (repeatedClick(event)) return;
-                                  fillField('start', selected);
-                                  setStartProblem(undefined);
-                                  setTrace(null);
-                                  openTool('trace');
-                                }}
-                              >
-                                {rich('Set as <b>A</b>', { b: (chunks) => <b>{chunks}</b> })}
-                              </button>
-                              <button
-                                title={t('Use this file as target B of the Trace')}
-                                onClick={(event) => {
-                                  if (repeatedClick(event)) return;
-                                  fillField('end', selected);
-                                  setEndProblem(undefined);
-                                  setTrace(null);
-                                  openTool('trace');
-                                }}
-                              >
-                                {rich('Set as <b>B</b>', { b: (chunks) => <b>{chunks}</b> })}
-                              </button>
-                            </>
-                          )}
                           <EditButton
                             editing={editing}
                             node={node}
@@ -2922,6 +2908,40 @@ export default function App() {
                               }
                             }}
                           />
+                          {/* Used now and then, so in a menu: the line of the file's actions stays one button. */}
+                          {!editingFile && (
+                            <MenuButton
+                              id="inspector-trace-menu"
+                              className="endpoint-more"
+                              label={t('More actions for {name}', { name: node.name })}
+                              title={t('Set as A or B of the Trace')}
+                              icon={MoreHorizontal}
+                              hideLabel
+                              align="left"
+                              actions={[
+                                {
+                                  label: t('Set as <b>A</b>'),
+                                  title: t('Use this file as source A of the Trace'),
+                                  onSelect: () => {
+                                    fillField('start', selected);
+                                    setStartProblem(undefined);
+                                    setTrace(null);
+                                    openTool('trace');
+                                  },
+                                },
+                                {
+                                  label: t('Set as <b>B</b>'),
+                                  title: t('Use this file as target B of the Trace'),
+                                  onSelect: () => {
+                                    fillField('end', selected);
+                                    setEndProblem(undefined);
+                                    setTrace(null);
+                                    openTool('trace');
+                                  },
+                                },
+                              ]}
+                            />
+                          )}
                         </div>
                       </div>
                       <div className="small-tabs inspector-tabs" aria-label={t('File details')}>

@@ -121,7 +121,7 @@ const TreeRow = memo(function TreeRow({
               'Folder with its own instructions (AGENTS.md or CLAUDE.md): opens a view next to the parent view',
             )}
           >
-            {t('instructions')}
+            {t('Instructions')}
           </small>
         )}
         {note && <NotebookPen size={12} />}
@@ -483,6 +483,9 @@ export default function Explorer({
       <div className="search-box">
         <Search size={14} />
         <input
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
           id="workspace-search"
           aria-label={t('Search files')}
           placeholder={t('Search files…')}
@@ -591,9 +594,11 @@ export default function Explorer({
                   title={n.path}
                 >
                   <FileText size={14} />
-                  <span>
-                    {n.name}
-                    <small>{n.relative}</small>
+                  <span className="list-item-text">
+                    <span className="list-item-name">{n.name}</span>
+                    <small className="path-tail">
+                      <bdi>{n.relative}</bdi>
+                    </small>
                   </span>
                 </button>
               ))}
@@ -615,9 +620,11 @@ export default function Explorer({
                     title={n.path}
                   >
                     <FileQuestion size={14} />
-                    <span>
-                      {n.name}
-                      <small>{n.relative}</small>
+                    <span className="list-item-text">
+                      <span className="list-item-name">{n.name}</span>
+                      <small className="path-tail">
+                        <bdi>{n.relative}</bdi>
+                      </small>
                     </span>
                     <em className={`unresolved-tag ${n.status}`}>
                       {unresolvedLabels[n.status] || statuses[n.status] || n.status}
@@ -638,12 +645,25 @@ export default function Explorer({
         ) : tab === 'objects' ? (
           <div className="object-list">
             {model.objects.map((o) => (
-              <button key={o.id} onClick={() => select(o.node)}>
-                <Layers size={16} />
-                <span>
-                  {o.name}
-                  <small title={o.node}>
-                    {o.type} · {nodes.get(o.node)?.relative ?? o.node}
+              // Name and path on one line each, at a fixed height: the name ends in an ellipsis, the path is
+              // cut at the start; both whole in the tooltip.
+              <button
+                key={o.id}
+                className={selected === o.node ? 'selected' : ''}
+                aria-current={selected === o.node ? 'true' : undefined}
+                title={`${o.name}\n${o.node}`}
+                onClick={() => select(o.node)}
+              >
+                <Layers size={14} />
+                <span className="list-item-text">
+                  <span className="list-item-name">{o.name}</span>
+                  <small>
+                    <span className="object-kind">
+                      {o.type === 'skill' ? t('Skill') : o.type} ·{' '}
+                    </span>
+                    <span className="path-tail">
+                      <bdi>{nodes.get(o.node)?.relative ?? o.node}</bdi>
+                    </span>
                   </small>
                 </span>
               </button>
@@ -755,11 +775,13 @@ export default function Explorer({
                       <MoreHorizontal size={14} />
                     </summary>
                     <div>
-                      {(
-                        [
-                          [-1, ArrowUp],
-                          [1, ArrowDown],
-                        ] as const
+                      {/* With one project there is nothing to order: no move is offered. */}
+                      {(roots.length > 1
+                        ? ([
+                            [-1, ArrowUp],
+                            [1, ArrowDown],
+                          ] as const)
+                        : []
                       ).map(([delta, Icon]) => (
                         <button
                           key={delta}

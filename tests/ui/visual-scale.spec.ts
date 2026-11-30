@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { ALERT_ICONS, openOnly, readable, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Type scale and alert contrast: four sizes with nothing visible below 11px in the default window (10px
-// is the floor of the compact window rules), no horizontal scroll at 749×396, and the alert texts and
-// icons readable in the light theme.
+// Type scale and alert contrast: four sizes with nothing visible below 11px, in the default window and in
+// the compact one, two weights, the bundled Inter on screen, no horizontal scroll at 749×396, and the alert
+// texts and icons readable in the light theme.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-visual-scale-'));
   const tree: Record<string, string> = {
@@ -90,7 +90,7 @@ test('type scale: nothing visible below 11px in the default window, in both them
   await close();
 });
 
-test('compact window 749×396: nothing visible below 10px and no horizontal scroll', async ({
+test('compact window 749×396: nothing visible below 11px, in both themes, and no horizontal scroll', async ({
   page,
 }) => {
   const root = fixture();
@@ -98,11 +98,56 @@ test('compact window 749×396: nothing visible below 10px and no horizontal scro
   await openWorkspace(page, root);
   await page.setViewportSize({ width: 749, height: 396 });
   await page.waitForTimeout(300);
-  expect(await smallText(page, 10)).toEqual([]);
+  expect(await smallText(page, 11), 'dark theme').toEqual([]);
+  await runMoreAction(page, 'Ativar tema claro');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await smallText(page, 11), 'light theme').toEqual([]);
+  await runMoreAction(page, 'Ativar tema escuro');
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'no horizontal scroll',
   ).toBe(true);
+  await close();
+});
+
+test('the interface is drawn in the bundled Inter, with two weights, and file text in the monospace', async ({
+  page,
+}) => {
+  const root = fixture();
+  const close = await openOnly(page, [root]);
+  await openWorkspace(page, root);
+  await page.locator('.inspector').getByRole('button', { name: 'Arquivo', exact: true }).click();
+  // The font file is part of the app: loaded from the app itself, never from the network.
+  expect(await page.evaluate(() => document.fonts.check("12px 'Inter Variable'"))).toBe(true);
+  const fonts = await page.evaluate(() =>
+    [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family),
+  );
+  expect(fonts).toContain('Inter Variable');
+  const census = await page.evaluate(() => {
+    const families = new Set<string>();
+    const weights = new Set<string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const parent = text.parentElement;
+      if (!text.nodeValue?.trim() || !parent || ['SCRIPT', 'STYLE'].includes(parent.tagName))
+        continue;
+      const box = parent.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
+      const style = getComputedStyle(parent);
+      families.add(style.fontFamily.split(',')[0].replace(/['"]/g, '').trim());
+      weights.add(style.fontWeight);
+    }
+    return { families: [...families].sort(), weights: [...weights].sort() };
+  });
+  expect(census.weights).toEqual(['400', '600']);
+  expect(census.families).toEqual(['Inter Variable', 'ui-monospace']);
+  // What is written in a file is in the monospace: the text of the File tab.
+  expect(
+    await page
+      .locator('.inspector .source-code code')
+      .first()
+      .evaluate((node) => getComputedStyle(node).fontFamily),
+  ).toMatch(/^ui-monospace/);
   await close();
 });
 

@@ -269,8 +269,11 @@ html .app-shell .inspector {
 }
 html .inspector > .inspector-close {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   z-index: 2;
 }
 html .inspector-identity,

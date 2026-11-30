@@ -534,58 +534,63 @@ export default function MapWorkspace({
   }
   function controls(pane: Pane) {
     const index = visible.findIndex((item) => item.id === pane.id);
+    const blocked = (direction: 'left' | 'right' | 'up' | 'down') =>
+      visible.length < 2 ||
+      (visible.length !== 2 && paneNeighbor(index, visible.length, columns, direction) < 0);
+    // A menu whose every item would be disabled is not offered.
+    const movable = (['left', 'right', 'up', 'down'] as const).some(
+      (direction) => !blocked(direction),
+    );
     return (
       <div className="pane-actions">
-        <details
-          className="pane-arrange"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.currentTarget.removeAttribute('open');
-              event.currentTarget.querySelector('summary')?.focus();
-            }
-          }}
-        >
-          <summary
-            aria-label={t('Arrange view {name}', { name: pane.title })}
-            title={t('Move view')}
+        {movable && (
+          <details
+            className="pane-arrange"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.currentTarget.removeAttribute('open');
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
           >
-            <MoreHorizontal size={15} />
-          </summary>
-          <div>
-            {(
-              [
-                ['left', t('Move {name} left', { name: pane.title }), t('Move left'), ArrowLeft],
+            <summary
+              aria-label={t('Arrange view {name}', { name: pane.title })}
+              title={t('Move view')}
+            >
+              <MoreHorizontal size={15} />
+            </summary>
+            <div>
+              {(
                 [
-                  'right',
-                  t('Move {name} right', { name: pane.title }),
-                  t('Move right'),
-                  ArrowRight,
-                ],
-                ['up', t('Move {name} up', { name: pane.title }), t('Move up'), ArrowUp],
-                ['down', t('Move {name} down', { name: pane.title }), t('Move down'), ArrowDown],
-              ] as const
-            ).map(([direction, name, label, Icon]) => (
-              <button
-                key={direction}
-                disabled={
-                  visible.length < 2 ||
-                  (visible.length !== 2 &&
-                    paneNeighbor(index, visible.length, columns, direction) < 0)
-                }
-                onClick={(event) => {
-                  move(pane, direction);
-                  const details = event.currentTarget.closest('details');
-                  details?.removeAttribute('open');
-                  details?.querySelector('summary')?.focus();
-                }}
-                aria-label={name}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            ))}
-          </div>
-        </details>
+                  ['left', t('Move {name} left', { name: pane.title }), t('Move left'), ArrowLeft],
+                  [
+                    'right',
+                    t('Move {name} right', { name: pane.title }),
+                    t('Move right'),
+                    ArrowRight,
+                  ],
+                  ['up', t('Move {name} up', { name: pane.title }), t('Move up'), ArrowUp],
+                  ['down', t('Move {name} down', { name: pane.title }), t('Move down'), ArrowDown],
+                ] as const
+              ).map(([direction, name, label, Icon]) => (
+                <button
+                  key={direction}
+                  disabled={blocked(direction)}
+                  onClick={(event) => {
+                    move(pane, direction);
+                    const details = event.currentTarget.closest('details');
+                    details?.removeAttribute('open');
+                    details?.querySelector('summary')?.focus();
+                  }}
+                  aria-label={name}
+                >
+                  <Icon size={14} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
         <span className="pane-window">
           <button
             className="icon-button"

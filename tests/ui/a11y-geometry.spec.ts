@@ -96,7 +96,6 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
     '.inspector .source-code > div > span',
     '.file-tile.focused .tile-kind',
     '.file-tile.focused .tile-foot > span',
-    '.endpoint-actions button > b',
   ];
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
@@ -180,7 +179,7 @@ test('click targets of at least 24×24px and text buttons underlined in both the
   await close();
 });
 
-test('bottom bar: the active tool is bold and underlined; pressed differs from hover', async ({
+test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the same weight; pressed differs from hover', async ({
   page,
 }) => {
   const root = fixture();
@@ -194,7 +193,8 @@ test('bottom bar: the active tool is bold and underlined; pressed differs from h
       const css = getComputedStyle(node);
       return {
         weight: Number(css.fontWeight),
-        line: css.textDecorationLine,
+        bar: css.boxShadow,
+        color: css.color,
         background: css.backgroundColor,
       };
     });
@@ -203,10 +203,14 @@ test('bottom bar: the active tool is bold and underlined; pressed differs from h
     const active = await style(dock.locator('button.active').first());
     const idle = dock.getByRole('button', { name: 'Caminho', exact: true });
     const rest = await style(idle);
-    expect(active.weight, `${name}: active weight`).toBeGreaterThanOrEqual(600);
-    expect(active.line, `${name}: active underline`).toContain('underline');
-    expect(rest.weight).toBeLessThan(600);
-    expect(rest.line).not.toContain('underline');
+    // The form of an active tab of the explorer and of the inspector: the accent and a 2 px bar under it.
+    const tab = await page
+      .locator('.inspector .small-tabs button.active')
+      .evaluate((node) => getComputedStyle(node).color);
+    expect(active.weight, `${name}: the weight does not change`).toBe(rest.weight);
+    expect(active.bar, `${name}: active bar`).toMatch(/ 0px -2px 0px 0px inset$/);
+    expect(active.color, `${name}: active colour`).toBe(tab);
+    expect(rest.bar).toBe('none');
     const box = (await idle.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const hover = await style(idle);

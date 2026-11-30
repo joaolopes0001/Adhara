@@ -258,8 +258,8 @@ export function OutsideCard(data: OutsideData) {
               {label} · {formatNumber(group.relations.length)}
             </span>
             {group.targets.slice(0, OUTSIDE_TARGETS_SHOWN).map((target) => (
-              <span key={target.id} className="tile-path" title={target.id}>
-                {target.label}
+              <span key={target.id} className="tile-path path-tail" title={target.id}>
+                <bdi>{target.label}</bdi>
               </span>
             ))}
             {group.targets.length > OUTSIDE_TARGETS_SHOWN && (
@@ -323,8 +323,8 @@ export function InboundCard(data: InboundData) {
               {label} · {formatNumber(group.relations.length)}
             </span>
             {group.sources.slice(0, OUTSIDE_TARGETS_SHOWN).map((source) => (
-              <span key={source.id} className="tile-path" title={source.id}>
-                {source.label}
+              <span key={source.id} className="tile-path path-tail" title={source.id}>
+                <bdi>{source.label}</bdi>
               </span>
             ))}
             {group.sources.length > OUTSIDE_TARGETS_SHOWN && (

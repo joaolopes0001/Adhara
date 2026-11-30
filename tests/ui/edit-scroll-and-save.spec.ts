@@ -346,7 +346,7 @@ test('a button that appears under the pointer when the editor closes does not lo
         ).backgroundColor,
       index,
     );
-  // B, under the pointer, as A (not hovered).
+  // The "…" of Definir como A/B, under the pointer, as Editar (not hovered).
   expect(await background(1)).toBe(await background(0));
   await page.mouse.move(box.x + 20, box.y + 12);
   await expect.poll(() => background(1)).not.toBe(await background(0));

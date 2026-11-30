@@ -179,24 +179,32 @@ export function FilterDialog({
               )}
             </p>
           )}
-          <div className="filter-files" aria-label={t('Filter files')}>
-            {draft.files.map((path) => (
-              <div key={path}>
-                <code title={path}>{path}</code>
-                <button
-                  aria-label={t('Remove {path} from the filter', { path })}
-                  onClick={() =>
-                    setDraft({ ...draft, files: draft.files.filter((id) => id !== path) })
-                  }
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
+          {/* Only with files in it: an empty list is not drawn as an empty box. */}
+          {draft.files.length > 0 && (
+            <div className="filter-files" aria-label={t('Filter files')}>
+              {draft.files.map((path) => (
+                <div key={path}>
+                  <code className="path-tail" title={path}>
+                    <bdi>{path}</bdi>
+                  </code>
+                  <button
+                    aria-label={t('Remove {path} from the filter', { path })}
+                    onClick={() =>
+                      setDraft({ ...draft, files: draft.files.filter((id) => id !== path) })
+                    }
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <label>
             {t('Add files')}
             <input
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
               aria-label={t('Search file for filter')}
               placeholder={t('Name or path, e.g. CLAUDE.md')}
               value={query}
@@ -213,10 +221,12 @@ export function FilterDialog({
                   setQuery('');
                 }}
               >
-                <Plus size={13} />
-                <span>
-                  {node.name}
-                  <small>{node.path}</small>
+                <Plus size={14} />
+                <span className="list-item-text">
+                  <span className="list-item-name">{node.name}</span>
+                  <small className="path-tail">
+                    <bdi>{node.path}</bdi>
+                  </small>
                 </span>
               </button>
             ))}
@@ -244,10 +254,12 @@ export function FilterDialog({
                     setQuery('');
                   }}
                 >
-                  <FileQuestion size={13} />
-                  <span>
-                    {node.name}
-                    <small>{node.path}</small>
+                  <FileQuestion size={14} />
+                  <span className="list-item-text">
+                    <span className="list-item-name">{node.name}</span>
+                    <small className="path-tail">
+                      <bdi>{node.path}</bdi>
+                    </small>
                   </span>
                   <em className={`unresolved-tag ${node.status}`}>
                     {unresolvedLabels[node.status] || statuses[node.status] || node.status}

@@ -121,19 +121,20 @@ test('structure first: opening a project selects no file and lists the folder un
   const columns = structure.locator('.structure-columns');
   // Everything here read or of a type the reader does not read: no "não lidos" in the summary.
   await expect(columns.locator('.structure-summary')).toHaveText('4 pastas · 5 arquivos');
+  // Headings in sentence case, like every label.
   await expect(columns.locator('.structure-heading')).toHaveText([
-    'classe',
-    'aponta para',
-    'citado por',
-    'observações',
+    'Classe',
+    'Aponta para',
+    'Citado por',
+    'Observações',
   ]);
-  await expect(columns.locator('.structure-heading', { hasText: 'aponta para' })).toHaveAttribute(
+  await expect(columns.locator('.structure-heading', { hasText: 'Aponta para' })).toHaveAttribute(
     'title',
     /arquivos distintos/,
   );
   // The words of the references are not repeated on each row: only the header shows them.
   const visibleWords = await structure.evaluate((element) => {
-    const words = { 'aponta para': 0, 'citado por': 0 };
+    const words = { 'Aponta para': 0, 'Citado por': 0 };
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       const parent = text.parentElement;
@@ -143,7 +144,7 @@ test('structure first: opening a project selects no file and lists the folder un
     }
     return words;
   });
-  expect(visibleWords).toEqual({ 'aponta para': 1, 'citado por': 1 });
+  expect(visibleWords).toEqual({ 'Aponta para': 1, 'Citado por': 1 });
   await expect(structure.locator('.structure-legend')).toHaveCount(0);
 
   // Class column: special files are named, a plain file is not ("Arquivo" is not written).
@@ -183,7 +184,7 @@ test('structure first: opening a project selects no file and lists the folder un
   // Number columns line up: every "aponta para" cell ends where its header ends.
   const right = async (item: Locator) =>
     (await item.boundingBox())!.x + (await item.boundingBox())!.width;
-  const heading = await right(columns.locator('.structure-heading', { hasText: 'aponta para' }));
+  const heading = await right(columns.locator('.structure-heading', { hasText: 'Aponta para' }));
   for (const name of ['CLAUDE.md', 'AGENTS.md', 'package.json', 'build.sh'])
     expect(
       Math.abs((await right(row(structure, name).locator('.structure-count').first())) - heading),
@@ -633,7 +634,7 @@ test('structure first: an empty folder says "vazia"; a folder cut by the invento
     .toBeLessThanOrEqual(0);
   await expect(row(structure, 'parcial').locator('.structure-listing')).toBeVisible();
   await expect(
-    structure.locator('.structure-heading', { hasText: 'observações' }),
+    structure.locator('.structure-heading', { hasText: 'Observações' }),
   ).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('structure-cut-folders-compact.png') });
   await page.setViewportSize({ width: 1280, height: 720 });

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { sessionHeaders, showMap } from './helpers';
+import { sessionHeaders, setAs, showMap } from './helpers';
 
 async function openFixture(page: Page) {
   const root = mkdtempSync(join(tmpdir(), 'aae-collapse-'));
@@ -229,11 +229,10 @@ test('the bottom bar is one line that keeps view tabs, restoration and the tools
   await selectFile(page, join(root, 'AGENTS.md'));
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('AGENTS.md');
   await selectFile(page, join(root, 'AGENTS.md'));
-  // Visible without opening "Detalhes".
-  const setA = page.getByRole('button', { name: 'Definir como A', exact: true });
+  // In the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.file-details')).toHaveCount(0);
-  await expect(setA).toBeVisible();
-  await setA.click();
+  await expect(page.locator('.inspector .endpoint-more')).toBeVisible();
+  await setAs(page, 'A');
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue(`${basename(root)}/AGENTS.md`);
   await expect(page.locator('.bottom-panel')).toBeVisible();
   await expect(footer.getByRole('button', { name: 'Caminho', exact: true })).toHaveAttribute(

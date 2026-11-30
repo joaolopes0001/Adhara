@@ -5,38 +5,49 @@
    (.source-code), dialogs (.modal) and rows of the saved projects list (.saved-case). No box of its own;
    the only motion is the slide of the area when a small window has no room for the text (FileEditor.tsx). */
 
-/* "Set as A", "Set as B", "Edit"; editing, "Save" and "Close editor" in the boxes of A
-   and B and the third box empty: three equal boxes, and the height the letter badges of A and B give the
-   row also without them, so that switching moves nothing. Unavailable keeps the tooltip with the reason
-   (aria-disabled). */
+/* The line of the file's actions: "Edit" and the "…" of "Set as A" and "Set as B"; editing, "Save" in the
+   place of Edit, then "Close editor" and "Show changes". Text buttons with the shape of the bar buttons
+   (no outline, a plate on hover), one height, so that switching moves nothing below. Unavailable keeps
+   the tooltip with the reason (aria-disabled). */
 html .inspector-identity .endpoint-actions {
-  display: grid;
-  /* Equal boxes up to 160 px each, from the left: a wide inspector does not stretch them into bars. */
-  grid-template-columns: repeat(3, minmax(0, 160px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
 }
-html .inspector-identity .endpoint-actions > button {
-  min-height: calc(1.2 * var(--fs-meta) + 20px);
+html[data-theme] .inspector-identity .endpoint-actions > button {
+  flex: none;
+  height: 28px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border-radius: 6px;
+  font-size: var(--fs-ui);
 }
-@media (max-width: 1023px) {
-  html .inspector-identity .endpoint-actions > button {
-    min-height: calc(1.2 * var(--fs-meta) + 18px);
-  }
+html[data-theme] .inspector-identity .endpoint-actions > button:not(.primary) {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
 }
-/* A button that appeared under the pointer when the row switched (Set as B after Close editor, Show
-   changes after Edit) keeps its plain look until the pointer moves. */
-html[data-theme='light']
+html[data-theme] .inspector-identity .endpoint-actions > button:not(.primary):hover {
+  background: var(--scope-soft);
+}
+html[data-theme] .inspector-identity .endpoint-actions > .endpoint-more {
+  width: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+html[data-theme] .inspector-identity .endpoint-actions > .endpoint-more.active {
+  background: var(--scope-soft);
+  color: var(--text);
+}
+/* A button that appeared under the pointer when the row switched (Edit after Close editor, Show changes
+   after Edit) keeps its plain look until the pointer moves. */
+html[data-theme]
   .inspector-identity
   .endpoint-actions[data-fresh]
   > button:not(.primary):not([aria-pressed='true']):hover {
-  background: #fff;
-  border-color: #dfe5ec;
-}
-html[data-theme='dark']
-  .inspector-identity
-  .endpoint-actions[data-fresh]
-  > button:not(.primary):not([aria-pressed='true']):hover {
-  background: rgb(19, 35, 59);
-  border-color: #344b67;
+  background: transparent;
 }
 html[data-theme] .inspector-identity .endpoint-actions button[aria-disabled='true'] {
   opacity: 0.55;
@@ -121,22 +132,14 @@ html .editor-gutter {
   top: 8px;
   left: 0;
   /* Its own letter, so that the width (in digits) is that of the numbers. */
-  font:
-    var(--fs-meta) / 1.8 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
+  font: var(--fs-meta) / 1.8 var(--font-mono);
   width: var(--gutter);
   pointer-events: none;
   user-select: none;
 }
 html .editor-gutter > span,
 html .marks-number {
-  font:
-    var(--fs-meta) / 1.8 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
+  font: var(--fs-meta) / 1.8 var(--font-mono);
   color: var(--muted);
   text-align: right;
 }
@@ -161,11 +164,7 @@ html[data-theme] .editor-text {
   border-radius: 0;
   overflow: hidden;
   resize: none;
-  font:
-    var(--fs-meta) / 1.8 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
+  font: var(--fs-meta) / 1.8 var(--font-mono);
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -352,7 +351,7 @@ html .diff-list .source-code > div > span {
 html .diff-sign {
   flex: none;
   width: 2ch;
-  font-weight: 700;
+  font-weight: 600;
 }
 html .diff-sign.added {
   color: var(--mark-added);
@@ -491,9 +490,7 @@ html .pending-text {
   width: 100%;
   min-height: 8em;
   margin-top: 6px;
-  font:
-    var(--fs-meta) / 1.6 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.6 var(--font-mono);
 }
 html .diff-list .source-code > div {
   min-width: 0;
@@ -515,7 +512,6 @@ html[data-theme='dark'] {
   --mark-removed: #d97a5f;
 }
 html[data-theme] .inspector-identity .endpoint-actions .edit-marks[aria-pressed='true'] {
-  border-color: var(--accent);
   background: var(--scope-soft);
   color: var(--text);
 }
@@ -533,11 +529,7 @@ html .editor-marks {
   position: relative;
   flex: 1 0 auto;
   min-height: calc(8 * 19.8px + 16px);
-  font:
-    var(--fs-meta) / 1.8 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
+  font: var(--fs-meta) / 1.8 var(--font-mono);
   color: var(--text);
 }
 html .marks-row {
@@ -569,7 +561,7 @@ html .marks-sign {
   left: 0;
   width: 12px;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
   user-select: none;
 }
 html .marks-row .visually-hidden {

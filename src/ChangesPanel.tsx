@@ -581,7 +581,7 @@ export default function ChangesPanel({
           </span>
         </span>
         <span className="changes-actions">
-          <button className="changes-reread" disabled={busy} onClick={onReread}>
+          <button className="primary changes-reread" disabled={busy} onClick={onReread}>
             <RefreshCw className={busy ? 'spin' : ''} size={12} />
             {t('Rescan now')}
           </button>

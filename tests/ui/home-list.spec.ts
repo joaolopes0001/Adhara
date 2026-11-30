@@ -131,7 +131,7 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     'longo',
   ]);
   await expect(homeList(page).locator('.structure-grid')).toHaveText(
-    /4 projetos abertos\s*pasta\s*arquivos\s*instruções\s*observações/,
+    /4 projetos abertos\s*Pasta\s*Arquivos\s*Instruções\s*Observações/,
   );
   // Files, instruction files and observations of each project (the folder of a missing target is no file).
   const numbers = async (path: string) =>
@@ -885,7 +885,7 @@ test('the new text is English in the code, with the Portuguese of the pack', asy
   await expect(page.locator('.breadcrumbs')).toHaveText('Home');
   await expect(
     page.getByRole('region', { name: 'Projects' }).locator('.structure-grid'),
-  ).toHaveText(/1 open project\s*folder\s*files\s*instructions\s*observations/);
+  ).toHaveText(/1 open project\s*Folder\s*Files\s*Instructions\s*Observations/);
   await expect(page.locator('.home-group')).toHaveText('Saved and closed · 1');
   await page.getByRole('button', { name: 'Forget project loja…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Forget loja?', exact: true });

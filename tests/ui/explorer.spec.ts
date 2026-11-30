@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { basename, delimiter, dirname, join, relative, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
-import { enterProject, sessionHeaders, showMap } from './helpers';
+import { enterProject, sessionHeaders, setAs, showMap } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -80,9 +80,9 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page.screenshot({ path: test.info().outputPath('workspace.png') });
-  // "Definir como A/B" is visible without opening "Detalhes".
+  // "Definir como A/B", in the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.file-details')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Definir como A' }).click();
+  await setAs(page, 'A');
   await page.getByLabel('Arquivo de destino B').fill(join(project, 'tools/search.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('1 passo');

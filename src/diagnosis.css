@@ -280,9 +280,7 @@ html .diagnosis p {
   margin: 0;
 }
 html .diagnosis code {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   color: var(--text);
 }
 html .diagnosis-meaning,
@@ -477,16 +475,12 @@ html .file-observation-line {
   justify-self: end;
   padding-right: 8px;
   color: var(--muted);
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 html[data-theme] :is(.file-observations, .audit-observations) button.file-observation-line {
   padding-right: 8px;
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
 }
 html[data-theme] :is(.file-observations, .audit-observations) button.file-observation-open {
   display: flex;
@@ -514,9 +508,7 @@ html .file-observation-text {
   overflow-wrap: anywhere;
 }
 html .file-observation-target {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
 }
 html .file-observation-text,
 html .file-observation-type {
@@ -682,7 +674,7 @@ html .audit-expected > summary {
   padding: 9px 16px;
   cursor: pointer;
   font-size: var(--fs-meta);
-  font-weight: 550;
+  font-weight: 600;
 }
 html .audit-expected > summary svg {
   color: var(--muted);
@@ -735,9 +727,7 @@ html .audit-orphan small {
   overflow-wrap: anywhere;
 }
 html .audit-orphan code {
-  font:
-    var(--fs-meta) / 1.5 ui-monospace,
-    monospace;
+  font: var(--fs-meta) / 1.5 var(--font-mono);
   color: var(--text);
 }
 
@@ -857,10 +847,7 @@ html .audit-level-count {
   font-variant-numeric: tabular-nums;
 }
 html[data-theme] .audit-levels button.audit-level.active {
-  font-weight: 650;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
+  box-shadow: inset 0 -2px currentColor;
 }
 html[data-theme] .audit-levels button.audit-level:not(.active):hover {
   background: transparent;
@@ -998,6 +985,11 @@ html[data-theme]
   ):hover {
   text-decoration: underline;
   text-decoration-thickness: 2px;
+}
+/* An observation with no line holds the place of the line number with a dash: text, not a link. */
+html[data-theme] .file-observation-row > span.file-observation-line {
+  color: var(--muted);
+  text-decoration: none;
 }
 
 /* Click targets of at least 24×24px, grown by padding, never by a larger letter: the line number of an

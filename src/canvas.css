@@ -307,9 +307,7 @@ html[data-theme] .contextual-canvas .file-tile .tile-inspect:hover {
 }
 .contextual-canvas .canvas-evidence-picker p {
   margin: 5px 0;
-  font:
-    var(--fs-meta) ui-monospace,
-    monospace;
+  font: var(--fs-meta) var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

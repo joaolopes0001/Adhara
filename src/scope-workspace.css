@@ -60,9 +60,7 @@
 }
 .scope-header code {
   display: block;
-  font:
-    var(--fs-meta) ui-monospace,
-    monospace;
+  font: var(--fs-meta) var(--font-mono);
   color: var(--scope-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -103,9 +101,8 @@
   color: var(--scope-text);
   overflow: hidden;
   text-overflow: ellipsis;
-  font:
-    var(--fs-meta) ui-monospace,
-    monospace;
+  /* Folder names in the trail of a view, not a path: the interface type. */
+  font-size: var(--fs-meta);
   text-align: left;
 }
 .scope-children {
@@ -229,7 +226,6 @@
   }
   .scope-parent {
     padding: 3px 9px;
-    font-size: 10px;
   }
   .scope-parent small {
     display: none;
@@ -237,16 +233,12 @@
   .scope-location {
     padding: 2px 9px;
   }
-  .scope-header code {
-    font-size: 10px;
-  }
   .scope-children {
     max-height: 28px;
     padding: 2px 8px;
   }
   .scope-crossing-toggle {
     padding: 5px 8px;
-    font-size: 10px;
   }
   .scope-pane > .canvas-wrap {
     min-height: 60px;

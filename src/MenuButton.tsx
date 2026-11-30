@@ -130,7 +130,7 @@ export function MenuButton({
           }
         }}
       >
-        <Icon size={15} aria-hidden="true" />
+        <Icon size={16} aria-hidden="true" />
         <span className={hideLabel ? 'visually-hidden' : undefined}>{label}</span>
         {arrow && <ChevronDown className="bar-menu-arrow" size={13} aria-hidden="true" />}
       </button>

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, writeTree } from './helpers';
+import { sessionHeaders, setAs, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
 // Caminho A → B: besides the absolute path, a path relative to an opened directory (with or without its
@@ -204,7 +204,7 @@ test('trace fields show the end of a long path: the project-relative path, the a
   await claude.click();
   await expect(claude).toHaveAttribute('aria-current', 'true');
   await claude.click();
-  await page.getByRole('button', { name: 'Definir como A', exact: true }).click();
+  await setAs(page, 'A');
   await expect.poll(() => showsEnd(a)).toBe(true);
   await expect(a).toHaveValue('loja/CLAUDE.md');
   await expect(a).toHaveAttribute('title', tooltip(join(loja, 'CLAUDE.md')));
@@ -276,7 +276,7 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await claude.click();
   await expect(claude).toHaveAttribute('aria-current', 'true');
   await claude.click();
-  await page.getByRole('button', { name: 'Definir como A', exact: true }).click();
+  await setAs(page, 'A');
   await expect(a).toHaveValue('loja/CLAUDE.md');
 
   // Its project closes and another one holds the same relative path: the field never moves to it.
@@ -291,7 +291,7 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await reread();
   await showTree();
   await tree.getByTitle(join(v1, 'CLAUDE.md'), { exact: true }).click();
-  await page.getByRole('button', { name: 'Definir como A', exact: true }).click();
+  await setAs(page, 'A');
   await expect(a).toHaveValue(join(v1, 'CLAUDE.md'));
   await expect.poll(showsEnd).toBe(true);
 

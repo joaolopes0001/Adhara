@@ -26,10 +26,12 @@
   color: var(--muted);
   font-size: var(--fs-meta);
 }
+/* Each number column is as wide as its longest heading in either language, so a heading is never cut;
+   the name column gives way, and in a narrow view the class column shares the room with it. */
 .structure-grid,
 .structure-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) 5.25rem 5.25rem 5.25rem;
+  grid-template-columns: minmax(0, 1fr) minmax(2.75rem, 11rem) 5rem 6rem 5.5rem;
   align-items: center;
   column-gap: 8px;
 }
@@ -46,10 +48,11 @@
   gap: 2px 10px;
   min-width: 0;
 }
+/* Whole: in the narrowest views a heading takes a second line, between words. */
 .structure-heading {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.1;
+  overflow-wrap: normal;
 }
 .structure-heading.is-number {
   text-align: right;
@@ -172,16 +175,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A class is the word in the text colour (muted for a plain file); its colour is the icon's, as in the
+   tree, so the accent stays the colour of what can be clicked. */
 .structure-kind {
   color: var(--muted);
 }
-.structure-kind.entry {
-  color: var(--accent);
-}
-.structure-kind:is(.memory, .skill) {
-  color: var(--purple);
-}
-.structure-kind.manifest {
+.structure-kind:is(.entry, .memory, .skill, .manifest) {
   color: var(--text);
 }
 .structure-state {
@@ -193,7 +192,7 @@
   color: var(--muted);
 }
 .structure-own-entry {
-  color: var(--accent);
+  color: var(--text);
 }
 /* A folder the inventory limit cut (level 2): the text in the warning tone; never "vazia". */
 .structure-listing {
@@ -251,18 +250,26 @@
 @container (max-width: 640px) {
   .structure-grid,
   .structure-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) 4.5rem 4.5rem 4.75rem;
+    grid-template-columns: minmax(0, 1fr) minmax(2.75rem, 0.45fr) 5rem 6rem 5.5rem;
     column-gap: 6px;
   }
 }
 @container (max-width: 460px) {
   .structure-grid,
   .structure-row {
-    grid-template-columns: minmax(0, 1fr) 4.25rem 4.25rem 4.5rem;
+    grid-template-columns: minmax(0, 1fr) 5rem 6rem 5.5rem;
   }
   .structure-heading.is-class,
   .structure-class {
     display: none;
+  }
+}
+/* Narrowest views: a heading takes two lines, between words, and its column is as wide as its longest
+   word. */
+@container (max-width: 400px) {
+  .structure-grid,
+  .structure-row {
+    grid-template-columns: minmax(0, 1fr) 3.5rem 4.75rem 5.5rem;
   }
 }
 @media (max-height: 550px) {
