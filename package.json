@@ -1,6 +1,6 @@
 {
   "name": "adhara",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Local Linux app to map, audit and edit agent context files (AGENTS.md, CLAUDE.md, memory, skills) through the explicit references between them.",
   "private": true,
   "license": "MIT",

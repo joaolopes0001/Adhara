@@ -2,7 +2,9 @@
 
 Visible changes to Adhara, one entry per version, with the date. What has not been released yet goes under an **Unreleased** section at the top, which becomes the entry of the next version.
 
-## Unreleased
+## 2.0.1
+
+2026-11-30
 
 - **Inspector:** **Edit** is now the plain button of the dialogs, the form of **Cancel**, with its box where the file name starts, so the one action of the row stands out; the “…”, **Close editor** and **Show changes** stay without a frame, and **Save** stays the primary.
 - **Hover:** the buttons of both bars (the explorer button, Back, Forward, Home, **Rescan**, **Projects**, **More**, the tools, the scan summary and “Editing on”) and the frameless ones of the inspector (**Close editor**, **Show changes** and the “…”) show a 1 px frame on hover instead of a filled background, and nothing moves. An open menu, the pressed explorer button and a pressed **Show changes** keep their background.
