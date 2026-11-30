@@ -1,7 +1,5 @@
-// The forms of the buttons of the inspector's action row and of the bars: one action with a frame at a time
-// (Edit in the plain form of the dialogs, Save the primary), the others without a frame. The frameless ones of
-// the inspector and of both bars are one family: on hover a 1 px frame in the colour of the lines instead of a
-// plate, and nothing moves; pressed and open keep the plate.
+// One framed action at a time in the inspector's action row; the frameless buttons share a 1 px hover frame,
+// and nothing moves.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { begin, compositionProject, pickFile, still } from './edit-helpers';
@@ -215,7 +213,6 @@ test('bars: the bottom bar has no icon-only button; under the pointer, an unavai
 }) => {
   const root = compositionProject({ 'config.json': '{"a": 1}\n' });
   const { close } = await begin(page, { width: 1536, height: 960 }, { root });
-  // Every button of the bottom bar has a name on the screen.
   const footerButtons = page.locator('.app-footer button');
   expect(await footerButtons.count()).toBeGreaterThan(0);
   for (const text of await footerButtons.allInnerTexts()) expect(text.trim()).not.toBe('');

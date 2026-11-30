@@ -141,11 +141,8 @@ html[data-theme] .app-header .bar-menu {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-/* The buttons of both bars and the frameless ones of the inspector's actions (editor.css) are one family: on
-   hover, a 1 px frame in the colour of the lines instead of a plate, on a border that is already there, so
-   nothing moves; an open menu and the pressed explorer button keep their plate. The location (its "…"
-   included) and Structure | Map keep their own. The icon buttons and Rescan have no border: their frame is
-   drawn inside; unavailable, as the menus, they show nothing. */
+/* One family with the inspector's frameless buttons (editor.css): on hover, a 1 px frame on a border that is
+   already there, so nothing moves. The icon buttons and Rescan have no border, so theirs is drawn inside. */
 html[data-theme] .app-header .bar-menu:not(:disabled, .active, .breadcrumb-more):hover {
   border-color: var(--line);
   background: transparent;

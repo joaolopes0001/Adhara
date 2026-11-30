@@ -562,14 +562,12 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(other);
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.audit-observations')).toContainText('falta.md');
-  // And the marker of a project with only a warning opens Warnings.
   await marker(capped).click();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(capped);
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   // The rest of the Audit as it is: the project filter keeps the cap in each project.
   await page.getByLabel('Projeto da auditoria').selectOption(other);
   await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
-  // In English, the same header and tooltip.
   await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
   await page.reload();
   await expect(header).toHaveText('2 open projects · relation limit reached');
@@ -875,10 +873,8 @@ const CLASS_LINE = {
 };
 
 /**
- * The class line above the tree, at the explorer's default width (246 px, at most 28% of the window; 32%
- * below 1024 px), with the usual numbers: 2,927 files, 10 of them with a missing target, so a four-digit
- * total and class ("Other") and a two-digit count. In each state the selector and "With observations"
- * share one line, whole and inside the explorer, and the tree does not move; longer numbers may wrap.
+ * The class line at the explorer's default width with the usual numbers (a four-digit total, a two-digit
+ * count): the selector and "With observations" share one line in each state; longer numbers may wrap.
  */
 async function classLine(
   page: Page,
