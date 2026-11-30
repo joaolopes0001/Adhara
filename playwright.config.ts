@@ -66,9 +66,9 @@ export default defineConfig({
   globalTeardown: './tests/ui/global-teardown.ts',
   use: {
     baseURL,
-    // TRANSITIONAL: the specs written before English became the default assert Portuguese text, so
-    // every page of the suite starts in Portuguese. Remove this once their assertions are in English;
-    // tests/ui/language.spec.ts already runs without it. It only reaches this origin: a spec with a
+    // TRANSITIONAL: specs that assert Portuguese text need every page of the suite to start in
+    // Portuguese. Remove this once their assertions are in English; tests/ui/language.spec.ts
+    // already runs without it. It only reaches this origin: a spec with a
     // server of its own sets the language itself (expected-observations.spec.ts).
     storageState: {
       cookies: [],

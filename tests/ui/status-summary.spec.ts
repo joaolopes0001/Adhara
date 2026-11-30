@@ -23,8 +23,8 @@ import {
 
 // The right side of the bottom bar is one trigger with the coverage ("26 de 26 arquivos lidos", in the
 // warning colour when the scan is partial), which opens the scan summary: when and in which mode, then each
-// number once with its base. The causes of a partial scan and the targets not found open the Audit where
-// the links of the bar did. The tools count in one format ("Auditoria · 5"), and the explorer and the
+// number once with its base. The causes of a partial scan and the targets not found open the Audit.
+// The tools count in one format ("Auditoria · 5"), and the explorer and the
 // Structure count with the bases of the summary.
 
 /** The synthetic audit lab (tests/create_audit_lab.py): a partial scan, symlinks, three projects. */
@@ -133,7 +133,7 @@ test('status summary: the lab (a partial scan) has the coverage in the warning c
   const files = model.stats.files;
   const coverage = `${model.stats.parsed} de ${files} arquivos lidos`;
 
-  // The bar: one trigger at the right, in the warning colour; nothing of the old status.
+  // The bar: one trigger at the right, in the warning colour.
   const trigger = statusTrigger(page);
   await expect(trigger).toHaveText(coverage);
   await expect(trigger).toHaveAttribute('data-tour', 'status');
@@ -225,7 +225,7 @@ test('status summary: the lab (a partial scan) has the coverage in the warning c
   await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
   await expect(summary).toHaveCount(0);
 
-  // Each link opens the Audit where the links of the bar did.
+  // Each link opens the Audit on its cause.
   await openStatus(page);
   await statusRow(page, 'text').getByRole('button').click();
   await expect(summary).toHaveCount(0);
