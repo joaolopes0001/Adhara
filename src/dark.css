@@ -9,6 +9,9 @@ html[data-theme='dark'] {
   --dark-panel: #0a172d;
   --dark-raised: #13233b;
   --dark-text: #f6fafd;
+  --button-border: #344b67;
+  --button-plate: var(--dark-raised);
+  --button-text: var(--dark-text);
   background: var(--dark-bg);
   color: var(--dark-text);
 }
@@ -26,10 +29,11 @@ html[data-theme='dark']
 html[data-theme='dark'] :is(.trace-bar, .status-bar, .source-path, .blueprint-body nav) {
   background: #071328;
 }
+/* Fields take the plate of the plain button (brand.css). */
 html[data-theme='dark'] :is(button, input, select, textarea, .search-box, .copy-path, .primitive) {
-  background: var(--dark-raised);
-  color: var(--dark-text);
-  border-color: #344b67;
+  background: var(--button-plate);
+  color: var(--button-text);
+  border-color: var(--button-border);
 }
 html[data-theme='dark'] :is(input, select, textarea) {
   accent-color: #8ec5ff;
@@ -231,9 +235,10 @@ html[data-theme] .dock-tools > button {
   background: transparent;
   color: var(--muted);
 }
+/* Hover: the 1 px frame of the frameless buttons of the bars (frame.css), instead of a plate. */
 html[data-theme] .dock-tools > button:not(:disabled):hover {
-  border-color: transparent;
-  background: var(--scope-soft);
+  border-color: var(--line);
+  background: transparent;
   color: var(--text);
 }
 html[data-theme] .dock-menu button {
@@ -244,16 +249,14 @@ html[data-theme] .dock-menu button {
 html[data-theme] .dock-menu button:is(:hover, :focus-visible) {
   background: var(--scope-soft);
 }
-/* Bottom bar: the active tool is a tab, the accent with a 2 px bar under it; hover is a light plate and
-   pressed a stronger one, so rest, hover, pressed and active all differ by more than a faint fill. */
+/* Bottom bar: the active tool is a tab, the accent with a 2 px bar under it; hover is the frame, also on the
+   active tool, and pressed a plate, so rest, hover, pressed and active all differ by more than a faint
+   fill. */
 html[data-theme] .dock-tools > button.active,
 html[data-theme] .dock-tools > button.active:not(:disabled):hover {
   background: transparent;
   color: var(--accent);
   box-shadow: inset 0 -2px var(--accent);
-}
-html[data-theme] .dock-tools > button.active:not(:disabled):hover {
-  background: var(--scope-soft);
 }
 html[data-theme] .dock-tools > button:not(:disabled):active,
 html[data-theme] .dock-tools > button.active:not(:disabled):hover:active {

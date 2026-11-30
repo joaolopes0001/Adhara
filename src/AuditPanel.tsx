@@ -280,6 +280,8 @@ export default function AuditPanel({
   onSelect,
   onExpected,
   chosenIn,
+  reveal,
+  onRevealed,
 }: {
   model: Model;
   view: AuditView;
@@ -293,6 +295,10 @@ export default function AuditPanel({
   onExpected: (root: string, key: string, expected: boolean, reason?: string) => Promise<void>;
   /** The reading `view` was chosen in: a different one at mount gets the opening rule (see below). */
   chosenIn?: Model;
+  /** The id of an item to show: its file opens, among the files shown, and the list goes to its line. */
+  reveal?: string;
+  /** The request was taken: it is cleared, so that it is not taken again when the Audit comes back. */
+  onRevealed?: () => void;
 }) {
   // The words are resolved while rendering; the tool renders again when the language changes.
   const { language } = useI18n();
@@ -302,7 +308,8 @@ export default function AuditPanel({
   // A project filter applies with two or more projects open, and only while it names one of them.
   const several = model.roots.length > 1;
   const only = several ? model.roots.find((root) => root.path === project) : undefined;
-  // An item without a source (the relation cap) is of the whole scan: it is in every project, as in Home.
+  // An item without a source (the relation cap) is of the whole scan: the project filter keeps it in every
+  // project.
   const inProject = (path: string | null | undefined) =>
     !only || !path || projectOf(model.roots, path)?.path === only.path;
   const issuesHere = useMemo(
@@ -409,6 +416,34 @@ export default function AuditPanel({
       ? paging
       : { key: viewKey, open: new Set(groups[0] ? [groups[0].key] : []), files: FILES, rows: {} };
   const update = (change: Partial<Paging>) => setPaging({ ...current, ...change });
+  // A request to show an item, taken once and handed back: its file group opened and within the files shown,
+  // then its line brought into view with the focus on it.
+  const [revealRow, setRevealRow] = useState('');
+  useEffect(() => {
+    if (!reveal) return;
+    onRevealed?.();
+    const index = groups.findIndex((group) => group.items.some((item) => item.id === reveal));
+    if (index < 0) return;
+    const group = groups[index];
+    const position = group.items.findIndex((item) => item.id === reveal);
+    update({
+      open: new Set([...current.open, group.key]),
+      files: Math.max(current.files, index + 1),
+      rows: {
+        ...current.rows,
+        [group.key]: Math.max(current.rows[group.key] ?? ROWS, position + 1),
+      },
+    });
+    setRevealRow(`[data-audit-id="${CSS.escape(reveal)}"]`);
+  });
+  useEffect(() => {
+    if (!revealRow) return;
+    const row = content.current?.querySelector<HTMLElement>(revealRow);
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest' });
+    row.querySelector<HTMLElement>('.file-observation-open')?.focus({ preventScroll: true });
+    setRevealRow('');
+  });
   const toggleFile = (key: string) => {
     const open = new Set(current.open);
     if (open.has(key)) open.delete(key);

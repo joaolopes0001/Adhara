@@ -292,7 +292,7 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
   expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(4);
   await expect(select.locator('option')).toHaveText([
-    'Tudo · 61',
+    'Todos · 61',
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
@@ -317,7 +317,9 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   await expect(observed).toHaveAttribute('aria-pressed', 'true');
   await expect(structureRows).toHaveCount(59);
   await expect(tree).not.toContainText('AGENTS.md');
-  await filter.getByRole('button', { name: 'Limpar filtro de classe' }).click();
+  // The button undoes itself, and "Todos" the class: there is no × of their own.
+  await expect(filter.getByRole('button')).toHaveCount(1);
+  await observed.click();
   await expect(structureRows).toHaveCount(61);
   await expect(select).toHaveValue('');
   await expect(tree).toContainText('doc-02.md');
@@ -633,7 +635,7 @@ test('frame: "Com observações · N" stays whole with its number, pressed or no
   expect(await whole()).toBe(true);
   await expect(observed).toBeInViewport({ ratio: 1 });
   await observed.click();
-  await expect(filter.getByRole('button', { name: 'Limpar filtro de classe' })).toBeVisible();
+  await expect(observed).toHaveAttribute('aria-pressed', 'true');
   await expect(observed).toHaveText('Com observações · 59');
   expect(await whole()).toBe(true);
   await expect(observed).toBeInViewport({ ratio: 1 });

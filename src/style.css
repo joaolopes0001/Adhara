@@ -90,9 +90,9 @@ button {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid #d9dfe5;
-  background: #fff;
-  color: #3d4a59;
+  border: 1px solid var(--button-border);
+  background: var(--button-plate);
+  color: var(--button-text);
   border-radius: 6px;
   padding: 8px 11px;
   line-height: 1.2;
@@ -1863,7 +1863,7 @@ html .dock-tools > button {
   padding: 5px 9px;
 }
 html .dock-tools > button:hover {
-  background: var(--scope-soft);
+  border-color: var(--line);
   color: var(--text);
 }
 html .dock-tools > button.active {
@@ -2557,9 +2557,6 @@ html .explorer .class-filter button[aria-pressed='true'] {
 }
 html .explorer .class-filter button:not(:disabled):hover {
   background: var(--scope-soft);
-}
-html .explorer .class-filter .class-clear {
-  padding: 1px 2px;
 }
 html .entry-directory-badge {
   color: var(--muted);

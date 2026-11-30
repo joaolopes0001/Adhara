@@ -10,6 +10,7 @@ import {
   ALERT_ICONS,
   colorOf,
   enterProject,
+  newProfile,
   openOnly,
   openStatus,
   readable,
@@ -61,8 +62,11 @@ function linked() {
   return root;
 }
 
-/** Past the cap of 100,000 relations: an observation of the whole scan, without a file. */
-function overCap() {
+/**
+ * Past the cap of 100,000 relations: an observation of the whole scan, without a file. With `large`, also a
+ * text over the size limit, a warning with a file, whose group comes before the cap's in the Audit.
+ */
+function overCap(large = false) {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-status-cap-')), 'teto');
   const many = '[t](t.md)\n'.repeat(60000);
   writeTree(root, {
@@ -70,6 +74,7 @@ function overCap() {
     'docs/t.md': '# t\n',
     'docs/a.md': many,
     'docs/b.md': many,
+    ...(large ? { 'docs/grande.md': `# G\n${'x'.repeat(1_100_000)}\n` } : {}),
   });
   return root;
 }
@@ -296,9 +301,9 @@ test('status summary: the counts of the explorer and of the tools have the bases
   const model = await workspace(page);
   await enterProject(page, 'aurora');
   const explorer = page.locator('.explorer');
-  // "Tudo" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
+  // "Todos" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
   await expect(explorer.getByLabel('Classe dos arquivos').locator('option').first()).toHaveText(
-    `Tudo · ${model.stats.files}`,
+    `Todos · ${model.stats.files}`,
   );
   await expect(statusTrigger(page)).toHaveText(
     new RegExp(` de ${model.stats.files} arquivos lidos$`),
@@ -394,7 +399,7 @@ test('status summary: a symbolic link is listed, but no count of files takes it,
   await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
   const classes = explorer.getByLabel('Classe dos arquivos');
   await expect(classes.locator('option')).toHaveText([
-    'Tudo · 2',
+    'Todos · 2',
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
@@ -475,40 +480,137 @@ test('status summary: the focus leaving it closes it, also past the last link, a
   await close();
 });
 
-test('status summary: an observation without a file (the cap of relations) counts in Home for each project, as the Audit lists it there', async ({
+test('Home: an observation without a file (the cap of relations) stays out of the rows, is said once after the count of open projects and opens the Audit of all projects at its line; a marker then opens its own level', async ({
   page,
 }) => {
-  const clean = join(mkdtempSync(join(tmpdir(), 'aae-status-clean-')), 'limpo');
-  writeTree(clean, { 'AGENTS.md': '# Entrada\n[Nota](nota.md)\n', 'nota.md': '# Nota\n' });
-  const close = await openOnly(page, [overCap(), clean]);
+  const capped = overCap(true);
+  // A missing target: a problem in the files of the other project, where the Audit would open by itself.
+  const other = whole();
+  const close = await openOnly(page, [capped, other]);
   await page.goto('/');
   const model = await workspace(page);
   const cap = model.issues.filter((item: { code: string; node: string | null }) => !item.node);
   expect(cap.map((item: { code: string }) => item.code)).toEqual(['limit']);
   const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
-  await expect(audit.locator('.tool-count')).toHaveText(' · 1');
-  // Home: the observation is of the whole scan, so each project's row has it.
-  const marker = (name: string) =>
-    page.locator(`.home-row[data-project="${name}"] .observation-marker`);
-  for (const root of model.roots) {
-    await expect(marker(root.path)).toHaveText('1');
-    await expect(marker(root.path)).toHaveAttribute(
-      'aria-label',
-      /^1 aviso nos arquivos deste projeto: limite de leitura\b/,
-    );
-  }
-  // The marker opens the Audit on that project, which lists it under the project's name.
-  await marker(clean).click();
-  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(clean);
-  await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
-  await expect(page.locator('.audit-project strong')).toHaveText(['limpo']);
-  await expect(page.locator('.audit-file-group .observation-group-head')).toHaveText(
-    /^Sem arquivo de origem\s*· 1$/,
+  await expect(audit.locator('.tool-count')).toHaveText(' · 3');
+  // The rows count only what is in the files of each project: the cap is in none of them.
+  const marker = (path: string) =>
+    page.locator(`.home-row[data-project="${path}"] .observation-marker`);
+  await expect(page.locator(`.home-row[data-project="${other}"]`)).toBeVisible();
+  await expect(marker(capped)).toHaveText('1');
+  await expect(marker(capped)).toHaveAttribute(
+    'aria-label',
+    /^1 aviso nos arquivos deste projeto: limite de leitura\b/,
   );
-  // All projects: once, under a header that says it is of all of them.
-  await page.getByLabel('Projeto da auditoria').selectOption('');
+  await expect(marker(other)).toHaveText('1');
+  await expect(marker(other)).toHaveAttribute(
+    'aria-label',
+    /^1 problema nos arquivos deste projeto/,
+  );
+  // The header says it once: a text button in the warning colour, with the numbers of the scan summary.
+  const header = page.locator('.home-list .structure-summary');
+  await expect(header).toHaveText('2 projetos abertos · limite de relações atingido');
+  const link = header.getByRole('button', {
+    name: 'Limite de relações atingido. Abrir a Auditoria com todos os projetos',
+    exact: true,
+  });
+  const { omitted, max } = model.stats.relations;
+  expect(omitted).toBeGreaterThan(0);
+  const number = (value: number) => new Intl.NumberFormat('pt-BR').format(value);
+  await expect(link).toHaveAttribute(
+    'title',
+    `${number(omitted)} relações deixadas de fora · limite de ${number(max)} relações`,
+  );
+  expect(await colorOf(link)).toBe(await toneColor(page, 'warning'));
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  // Its 24 px target leaves the header with the height of a row.
+  expect((await link.boundingBox())!.height).toBe(24);
+  expect((await page.locator('.home-list .structure-columns').boundingBox())!.height).toBe(
+    (await page.locator(`.home-row[data-project="${other}"]`).boundingBox())!.height,
+  );
+  // Without a chosen level the Audit opens on Problems; the click opens it on Warnings, at the cap's line:
+  // its group, under "Todos os projetos" and after the file of the large text, open, in view, with the focus.
+  await link.click();
+  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue('');
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*2$/);
+  await expect(auditTab(page, 'Problemas')).toHaveText(/^Problemas\s*1$/);
+  await expect(page.locator('.audit-project strong')).toHaveText(['teto', 'Todos os projetos']);
+  const heads = page.locator('.audit-file-group .observation-group-head');
+  await expect(heads).toHaveText([/^docs\/grande\.md\s*· 1$/, /^Sem arquivo de origem\s*· 1$/]);
+  await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  const row = page.locator(`[data-audit-id="${cap[0].id}"]`);
+  await expect(row).toBeInViewport();
+  await expect(row.locator('.file-observation-open')).toBeFocused();
+  // Taken once: with the group closed by the user, going to another tool and back, or closing and reopening
+  // the Audit by its button, leaves the Audit as the user left it and the focus on the button.
+  await heads.nth(1).click();
+  await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('.dock-tools').getByRole('button', { name: 'Caminho', exact: true }).click();
+  await expect(page.locator('.audit-observations')).toHaveCount(0);
+  await audit.click();
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(audit).toBeFocused();
+  await audit.click();
+  await expect(page.locator('.audit-observations')).toHaveCount(0);
+  await audit.click();
+  await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(audit).toBeFocused();
+  // The marker of a project opens its own level, not the one the cap left: the problem it counts is listed.
+  await marker(other).click();
+  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(other);
+  await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.audit-observations')).toContainText('falta.md');
+  // And the marker of a project with only a warning opens Warnings.
+  await marker(capped).click();
+  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(capped);
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  // The rest of the Audit as it is: the project filter keeps the cap in each project.
+  await page.getByLabel('Projeto da auditoria').selectOption(other);
   await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
-  await expect(page.locator('.audit-project strong')).toHaveText(['Todos os projetos']);
+  // In English, the same header and tooltip.
+  await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
+  await page.reload();
+  await expect(header).toHaveText('2 open projects · relation limit reached');
+  await expect(
+    header.getByRole('button', {
+      name: 'Relation limit reached. Open the Audit with all projects',
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    'title',
+    `${omitted.toLocaleString('en-US')} relations left out · limit of ${max.toLocaleString('en-US')} relations`,
+  );
+  await close();
+});
+
+test('Home: with one project, the cap is reached by the keyboard (Tab and Enter) and opens its group in the Audit, with the focus on its line', async ({
+  page,
+}) => {
+  const capped = overCap(true);
+  const close = await openOnly(page, [capped]);
+  await page.goto('/');
+  const model = await workspace(page);
+  const cap = model.issues.find((item: { node: string | null }) => !item.node);
+  const header = page.locator('.home-list .structure-summary');
+  await expect(header).toHaveText('1 projeto aberto · limite de relações atingido');
+  const link = header.getByRole('button', {
+    name: 'Limite de relações atingido. Abrir a Auditoria com todos os projetos',
+    exact: true,
+  });
+  await page.getByRole('button', { name: 'Nova arquitetura', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
+  const heads = page.locator('.audit-file-group .observation-group-head');
+  // The file of the large text comes first and opens by itself; the cap's group opens for the request.
+  await expect(heads).toHaveText([/^docs\/grande\.md\s*· 1$/, /^Sem arquivo de origem\s*· 1$/]);
+  await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  const row = page.locator(`[data-audit-id="${cap.id}"]`);
+  await expect(row).toBeInViewport();
+  await expect(row.locator('.file-observation-open')).toBeFocused();
   await close();
 });
 
@@ -752,6 +854,90 @@ test('bottom bar: with a long project name, editing on, the cursor and the Conve
   }
 });
 
+/** The words of the class line in each language, and its widest texts in the fixture of `classLine`. */
+const CLASS_LINE = {
+  pt: {
+    group: 'Filtrar arquivos por classe',
+    select: 'Classe dos arquivos',
+    observed: /^Com observações/,
+    all: 'Todos · 2.927',
+    other: 'Outros · 2.926',
+    count: 'Com observações · 10',
+  },
+  en: {
+    group: 'Filter files by class',
+    select: 'File class',
+    observed: /^With observations/,
+    all: 'All · 2,927',
+    other: 'Other · 2,926',
+    count: 'With observations · 10',
+  },
+};
+
+/**
+ * The class line above the tree, at the explorer's default width (246 px, at most 28% of the window; 32%
+ * below 1024 px), with the usual numbers: 2,927 files, 10 of them with a missing target, so a four-digit
+ * total and class ("Other") and a two-digit count. In each state the selector and "With observations"
+ * share one line, whole and inside the explorer, and the tree does not move; longer numbers may wrap.
+ */
+async function classLine(
+  page: Page,
+  size: { width: number; height: number },
+  words: (typeof CLASS_LINE)['pt'],
+) {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-status-wide-')), 'grande');
+  const files: Record<string, string> = { 'AGENTS.md': '# Entrada\n' };
+  for (let index = 0; index < 10; index++)
+    files[`notas/n${index}.md`] = `# N\n[Falta](falta-${index}.md)\n`;
+  for (let index = 0; index < 2916; index++) files[`dados/d${index}.md`] = '# D\n';
+  writeTree(root, files);
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'grande');
+  const explorer = page.locator('.explorer');
+  if (!(await explorer.isVisible())) await page.keyboard.press('Control+b');
+  const line = explorer.getByRole('group', { name: words.group });
+  const select = line.getByRole('combobox', { name: words.select });
+  const observed = line.getByRole('button', { name: words.observed });
+  await expect(observed).toHaveText(words.count);
+  await expect.poll(async () => (await explorer.boundingBox())!.x).toBe(0);
+  const box = (await explorer.boundingBox())!;
+  expect(box.width).toBeCloseTo(Math.min(246, size.width * (size.width < 1024 ? 0.32 : 0.28)), 0);
+  const tree = explorer.locator('.explorer-scroll');
+  const treeTop = (await tree.boundingBox())!.y;
+  const check = async (state: string, shown: string) => {
+    await expect(select.locator('option:checked')).toHaveText(shown);
+    const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
+    expect(
+      Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)),
+      `${state}: one line`,
+    ).toBeLessThanOrEqual(1);
+    expect(b.x + b.width, `${state}: inside the explorer`).toBeLessThanOrEqual(box.x + box.width);
+    expect(
+      await observed.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      `${state}: the button whole`,
+    ).toBe(true);
+    expect((await tree.boundingBox())!.y, `${state}: the tree stays`).toBe(treeTop);
+    // Nothing else in the line: "All" and the button undo each part.
+    await expect(line.getByRole('button')).toHaveCount(1);
+  };
+  await check('no filter', words.all);
+  await observed.click();
+  await expect(observed).toHaveAttribute('aria-pressed', 'true');
+  await check('with observations', words.all);
+  await select.selectOption('other');
+  await check('a class and with observations', words.other);
+  await explorer.screenshot({
+    path: test.info().outputPath(`explorer-line-${size.width}-both.png`),
+  });
+  await observed.click();
+  await expect(observed).toHaveAttribute('aria-pressed', 'false');
+  await check('a class', words.other);
+  await select.selectOption('');
+  await check('no filter again', words.all);
+  await close();
+}
+
 for (const size of [
   { width: 1512, height: 671, scale: 1.25 },
   { width: 749, height: 396, scale: 1 },
@@ -761,44 +947,27 @@ for (const size of [
       viewport: { width: size.width, height: size.height },
       deviceScaleFactor: size.scale,
     });
-    test(`explorer at ${size.width}×${size.height}: the class selector and "Com observações" share one line at the default width, with a four-digit total`, async ({
+    test(`explorer at ${size.width}×${size.height}: the class selector and "Com observações" share one line in each state with the usual numbers (a four-digit total and class, a two-digit count)`, async ({
       page,
     }) => {
-      // 2,927 files, 10 of them with a missing target: "Tudo · 2.927" and "Com observações · 10".
-      const root = join(mkdtempSync(join(tmpdir(), 'aae-status-wide-')), 'grande');
-      const files: Record<string, string> = { 'AGENTS.md': '# Entrada\n' };
-      for (let index = 0; index < 10; index++)
-        files[`notas/n${index}.md`] = `# N\n[Falta](falta-${index}.md)\n`;
-      for (let index = 0; index < 2916; index++) files[`dados/d${index}.md`] = '# D\n';
-      writeTree(root, files);
-      const close = await openOnly(page, [root]);
-      await page.goto('/');
-      await enterProject(page, 'grande');
-      const explorer = page.locator('.explorer');
-      if (!(await explorer.isVisible())) await page.keyboard.press('Control+b');
-      const line = explorer.getByRole('group', { name: 'Filtrar arquivos por classe' });
-      const select = line.getByRole('combobox', { name: 'Classe dos arquivos' });
-      const observed = line.getByRole('button', { name: /^Com observações/ });
-      await expect(observed).toHaveText('Com observações · 10');
-      // The explorer at its default width (246 px, at most 28% of the window; 32% below 1024 px), once
-      // it has slid in.
-      await expect.poll(async () => (await explorer.boundingBox())!.x).toBe(0);
-      const box = (await explorer.boundingBox())!;
-      expect(box.width).toBeCloseTo(
-        Math.min(246, size.width * (size.width < 1024 ? 0.32 : 0.28)),
-        0,
-      );
-      const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
-      expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
-      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
-      expect(await observed.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-        true,
-      );
-      await expect(select.locator('option').first()).toHaveText('Tudo · 2.927');
-      await explorer.screenshot({
-        path: test.info().outputPath(`explorer-line-${size.width}.png`),
-      });
-      await close();
+      await classLine(page, size, CLASS_LINE.pt);
+    });
+  });
+
+for (const size of [
+  { width: 1512, height: 671, scale: 1.25 },
+  { width: 749, height: 396, scale: 1 },
+])
+  test.describe(`explorer in English at ${size.width}×${size.height}`, () => {
+    test.use({
+      storageState: newProfile,
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: size.scale,
+    });
+    test(`explorer at ${size.width}×${size.height}: the class selector and "With observations" share one line in each state with the usual numbers (a four-digit total and class, a two-digit count)`, async ({
+      page,
+    }) => {
+      await classLine(page, size, CLASS_LINE.en);
     });
   });
 

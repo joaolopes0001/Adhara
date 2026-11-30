@@ -6,15 +6,16 @@
    the only motion is the slide of the area when a small window has no room for the text (FileEditor.tsx). */
 
 /* The line of the file's actions: "Edit" and the "…" of "Set as A" and "Set as B"; editing, "Save" in the
-   place of Edit, then "Close editor" and "Show changes". Text buttons with the shape of the bar buttons
-   (no outline, a plate on hover), one height, so that switching moves nothing below. Unavailable keeps
-   the tooltip with the reason (aria-disabled). */
+   place of Edit, then "Close editor" and "Show changes". One action with a frame at a time: Edit is the
+   plain button of the dialogs (Cancel), Save the primary, its box where the name starts; the others have
+   no frame, as the buttons of the bars (frame.css). One height, so that switching moves nothing below.
+   Unavailable keeps the tooltip with the reason (aria-disabled). */
 html .inspector-identity .endpoint-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
+  margin: var(--space-2) 0 0;
 }
 html[data-theme] .inspector-identity .endpoint-actions > button {
   flex: none;
@@ -24,13 +25,24 @@ html[data-theme] .inspector-identity .endpoint-actions > button {
   border-radius: 6px;
   font-size: var(--fs-ui);
 }
-html[data-theme] .inspector-identity .endpoint-actions > button:not(.primary) {
+html[data-theme] .inspector-identity .endpoint-actions > button:not(.primary, .edit-button) {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
 }
-html[data-theme] .inspector-identity .endpoint-actions > button:not(.primary):hover {
-  background: var(--scope-soft);
+/* Hover draws a 1 px frame in the colour of the lines, on the border that is already there, instead of a
+   plate; pressed (Show changes) and open (the "…") keep the plate, and unavailable shows nothing. */
+html[data-theme]
+  .inspector-identity
+  .endpoint-actions
+  > button:not(
+    .primary,
+    .edit-button,
+    [aria-pressed='true'],
+    .active,
+    [aria-disabled='true']
+  ):hover {
+  border-color: var(--line);
 }
 html[data-theme] .inspector-identity .endpoint-actions > .endpoint-more {
   width: 28px;
@@ -42,12 +54,18 @@ html[data-theme] .inspector-identity .endpoint-actions > .endpoint-more.active {
   color: var(--text);
 }
 /* A button that appeared under the pointer when the row switched (Edit after Close editor, Show changes
-   after Edit) keeps its plain look until the pointer moves. */
+   after Edit) keeps its resting look until the pointer moves; an unavailable Edit keeps it on hover. */
 html[data-theme]
   .inspector-identity
   .endpoint-actions[data-fresh]
-  > button:not(.primary):not([aria-pressed='true']):hover {
-  background: transparent;
+  > button:not(.primary, .edit-button, [aria-pressed='true'], .active):hover {
+  border-color: transparent;
+}
+html[data-theme] .inspector-identity .endpoint-actions[data-fresh] > .edit-button:hover,
+html[data-theme] .inspector-identity .endpoint-actions > .edit-button[aria-disabled='true']:hover {
+  border-color: var(--button-border);
+  background: var(--button-plate);
+  color: var(--button-text);
 }
 html[data-theme] .inspector-identity .endpoint-actions button[aria-disabled='true'] {
   opacity: 0.55;

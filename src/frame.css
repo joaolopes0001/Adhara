@@ -141,8 +141,23 @@ html[data-theme] .app-header .bar-menu {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-html[data-theme] .app-header .bar-menu:not(:disabled):hover {
+/* The buttons of both bars and the frameless ones of the inspector's actions (editor.css) are one family: on
+   hover, a 1 px frame in the colour of the lines instead of a plate, on a border that is already there, so
+   nothing moves; an open menu and the pressed explorer button keep their plate. The location (its "…"
+   included) and Structure | Map keep their own. The icon buttons and Rescan have no border: their frame is
+   drawn inside; unavailable, as the menus, they show nothing. */
+html[data-theme] .app-header .bar-menu:not(:disabled, .active, .breadcrumb-more):hover {
+  border-color: var(--line);
+  background: transparent;
+}
+html[data-theme] .app-header .bar-menu.breadcrumb-more:not(:disabled, .active):hover {
   background: var(--scope-soft);
+}
+html[data-theme] .app-header .icon-button:not(.active):hover {
+  background: transparent;
+}
+html[data-theme] .app-header .icon-button:not(:disabled, .active):hover {
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 html[data-theme] .app-header .bar-menu.active {
   background: var(--scope-soft);
@@ -234,14 +249,16 @@ html .app-shell .explorer {
 html .app-shell .explorer > .search-box {
   margin-top: 10px;
 }
-/* Spaced so the selector and the toggle stay on one line at the explorer's default width with a four-digit
-   total, also in Portuguese; on the right, the toggle's own padding is the margin. */
+/* Spaced so the selector and the button share one line at the explorer's default width with the usual
+   numbers (a four-digit total, a two-digit count), also in Portuguese and in the compact window; longer ones
+   move the button, whole, to a second line. The button's own padding is the rest of the space between them
+   and of the margin on the right. */
 html .explorer .class-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 4px;
-  padding: 6px 4px 6px 10px;
+  gap: 8px 2px;
+  padding: 6px 2px 6px 8px;
 }
 html[data-theme] .explorer .class-filter select {
   flex: none;
@@ -255,13 +272,6 @@ html[data-theme] .explorer .class-filter select {
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-meta);
-}
-/* The toggle whole, with its number, pressed or not; with the × it goes to the next line as one piece. */
-html .explorer .class-filter .class-toggle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
 }
 html .explorer .class-filter .class-observed {
   flex: none;

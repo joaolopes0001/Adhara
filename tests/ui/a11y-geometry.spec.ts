@@ -179,7 +179,7 @@ test('click targets of at least 24×24px and text buttons underlined in both the
   await close();
 });
 
-test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the same weight; pressed differs from hover', async ({
+test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the same weight; hover is a frame and pressed a plate', async ({
   page,
 }) => {
   const root = fixture();
@@ -196,6 +196,7 @@ test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the s
         bar: css.boxShadow,
         color: css.color,
         background: css.backgroundColor,
+        frame: css.borderTopColor,
       };
     });
   for (const name of ['dark', 'light'] as const) {
@@ -219,7 +220,9 @@ test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the s
     // Release outside, so nothing is clicked.
     await page.mouse.move(5, 5);
     await page.mouse.up();
-    expect(hover.background, `${name}: hover has a plate`).not.toBe(rest.background);
+    // Hover: the 1 px frame of the frameless buttons of the bars, no plate.
+    expect(hover.frame, `${name}: hover has a frame`).not.toBe(rest.frame);
+    expect(hover.background, `${name}: hover has no plate`).toBe(rest.background);
     expect(pressed.background, `${name}: pressed differs from hover`).not.toBe(hover.background);
   }
   await close();

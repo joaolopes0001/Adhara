@@ -606,9 +606,7 @@ export default function StructureView({
       {!top.length && (
         <p className="structure-empty">
           {include && children.get(directory)?.length
-            ? t(
-                'No item of this class filter in this folder. Clear the filter above the tree to see all.',
-              )
+            ? t('No item of this class filter in this folder.')
             : here
               ? t('Folder {label}. {details}', { label: here.label, details: here.title })
               : t('Empty folder.')}

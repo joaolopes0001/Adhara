@@ -338,18 +338,21 @@ test('a button that appears under the pointer when the editor closes does not lo
   await page.mouse.down();
   await page.mouse.up();
   await expect(page.locator('.editor-text')).toHaveCount(0);
-  const background = (index: number) =>
-    page.evaluate(
-      (at) =>
-        getComputedStyle(
-          document.querySelectorAll('.inspector-identity .endpoint-actions > button')[at],
-        ).backgroundColor,
-      index,
-    );
-  // The "…" of Definir como A/B, under the pointer, as Editar (not hovered).
-  expect(await background(1)).toBe(await background(0));
+  const more = page.locator('.inspector-identity .endpoint-actions > .endpoint-more');
+  const look = () =>
+    more.evaluate((node) => {
+      const css = getComputedStyle(node);
+      return { frame: css.borderTopColor, plate: css.backgroundColor };
+    });
+  const none = 'rgba(0, 0, 0, 0)';
+  // The "…" of Definir como A/B, under the pointer, without the frame of a hover.
+  await expect(more).toBeVisible();
+  expect(await more.evaluate((node) => node.matches(':hover'))).toBe(true);
+  expect(await look()).toEqual({ frame: none, plate: none });
+  // Once the pointer moves, the hover: a frame, never a plate.
   await page.mouse.move(box.x + 20, box.y + 12);
-  await expect.poll(() => background(1)).not.toBe(await background(0));
+  await expect.poll(async () => (await look()).frame).not.toBe(none);
+  expect((await look()).plate).toBe(none);
   await close();
 });
 

@@ -3,7 +3,9 @@ import { Folder, FolderOpen, Plus } from 'lucide-react';
 import type { Issue, Model } from './types';
 import { isFile } from './types';
 import { useI18n } from './i18n';
-import { projectOf, showsMarker } from './observations';
+import { projectOf, showsMarker, strongestTone } from './observations';
+import type { Tone } from './observations';
+import { partialFacts } from './partialReading';
 import { ObservationMarker } from './Diagnosis';
 import { Count } from './StructureView';
 import { ForgetButton } from './Dialogs';
@@ -26,6 +28,7 @@ export default function HomeList({
   onOpen,
   onForget,
   onAudit,
+  onAuditIssue,
   onAdd,
   onCreate,
 }: {
@@ -38,7 +41,10 @@ export default function HomeList({
   onShow: (path: string) => void;
   onOpen: (path: string) => void;
   onForget: (path: string) => void;
-  onAudit: (path: string) => void;
+  /** The Audit of one project, on the level of the strongest observation its marker counts. */
+  onAudit: (path: string, level: Tone) => void;
+  /** The Audit of all projects, on the line of one observation. */
+  onAuditIssue: (issue: Issue) => void;
   onAdd: () => void;
   onCreate: () => void;
 }) {
@@ -57,14 +63,17 @@ export default function HomeList({
       if (node.kind === 'entry' && node.status === 'resolved')
         item.instructions.push(node.relative);
     }
+    // Only what is in the files of each project: an observation without a file (the relation cap) is of the
+    // whole scan, and the header says it once.
     for (const issue of observations) {
-      // Without a file or folder (the relation cap), it is of the whole scan: of every open project.
-      if (!issue.node) for (const item of byRoot.values()) item.issues.push(issue);
       const root = projectOf(model.roots, issue.node);
       if (root) byRoot.get(root.path)?.issues.push(issue);
     }
     return byRoot;
   }, [model, observations]);
+  const cap = observations.find((issue) => !issue.node && issue.code === 'limit');
+  // In the words and numbers of the scan summary.
+  const capFact = cap && partialFacts(model).find((fact) => fact.cause === 'relations');
   const opened = new Set(model.roots.map((root) => root.path));
   const closed = model.savedCases.filter((item) => !opened.has(item.path));
   const row = (path: string, name: string, open: boolean, available: boolean) => {
@@ -123,7 +132,11 @@ export default function HomeList({
               />
               <span className="structure-marker">
                 {showsMarker(fact.issues) && (
-                  <ObservationMarker items={fact.issues} onOpen={() => onAudit(path)} audit />
+                  <ObservationMarker
+                    items={fact.issues}
+                    onOpen={() => onAudit(path, strongestTone(fact.issues))}
+                    audit
+                  />
                 )}
               </span>
             </>
@@ -160,7 +173,22 @@ export default function HomeList({
         <div className="structure-columns">
           <div className="structure-grid">
             <span className="structure-summary">
-              {plural(model.roots.length, '{count} open project', '{count} open projects')}
+              <span>
+                {plural(model.roots.length, '{count} open project', '{count} open projects')}
+                {cap && (
+                  <>
+                    {' · '}
+                    <button
+                      className="home-cap"
+                      title={capFact ? `${capFact.text} · ${capFact.base}` : undefined}
+                      aria-label={t('Relation limit reached. Open the Audit with all projects')}
+                      onClick={() => onAuditIssue(cap)}
+                    >
+                      {t('relation limit reached')}
+                    </button>
+                  </>
+                )}
+              </span>
             </span>
             <span className="structure-heading is-class" aria-hidden="true">
               {t('Folder')}

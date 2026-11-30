@@ -71,8 +71,9 @@ html .app-footer .status-editing-slot {
   display: inline-flex;
 }
 
-/* The trigger and "Editing on" have the shape of the top bar's menus: text, no frame, a soft background
-   on hover and while open. The pencil of "Editing on" is a state, in the colour of the text. */
+/* The trigger and "Editing on" have the shape of the top bar's menus: text, no frame, the frame of that
+   family on hover (frame.css) and a soft background while open. The pencil of "Editing on" is a state, in
+   the colour of the text. */
 html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
   display: inline-flex;
   align-items: center;
@@ -85,7 +86,10 @@ html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu):hover,
+html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu):not(.active):hover {
+  border-color: var(--line);
+  background: transparent;
+}
 html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu).active {
   background: var(--scope-soft);
   color: var(--text);

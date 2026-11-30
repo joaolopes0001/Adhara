@@ -659,6 +659,9 @@ export default function App() {
   // screen, the panel applies the opening rule again as it mounts.
   const auditViewModel = useRef<Model | undefined>(undefined);
   const [auditProject, setAuditProject] = useState(allProjects);
+  // An observation the Audit shows when it draws (its group open, its line in view), once: the Audit
+  // clears it.
+  const [auditReveal, setAuditReveal] = useState('');
   // Class filter above the tree: it filters the tree and the Structure, never the map or the model.
   const [classFilter, setClassFilter] = useState<ClassFilter>(noClassFilter);
   // Observations of the inspector: the whole list hidden under its summary (until shown again or opened
@@ -2607,8 +2610,15 @@ export default function App() {
                     void openCase(path).catch(() => setSoloProject(''));
                   }}
                   onForget={setForgetting}
-                  onAudit={(path) => {
+                  onAudit={(path, level) => {
+                    chooseAuditView({ level, type: '' });
                     setAuditProject(path);
+                    openTool('audit');
+                  }}
+                  onAuditIssue={(issue) => {
+                    chooseAuditView({ level: issueInfo(issue).tone, type: '' });
+                    setAuditProject(allProjects);
+                    setAuditReveal(issue.id);
                     openTool('audit');
                   }}
                   onAdd={() => setDialog('add')}
@@ -2780,6 +2790,8 @@ export default function App() {
                         chosenIn={auditViewModel.current}
                         project={auditProject}
                         setProject={setAuditProject}
+                        reveal={auditReveal}
+                        onRevealed={() => setAuditReveal('')}
                         onSelect={(id) => {
                           select(id);
                           show('inspector', true);

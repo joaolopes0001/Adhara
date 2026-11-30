@@ -17,6 +17,10 @@
   --scope-muted: var(--muted);
   --scope-accent: var(--accent);
   --scope-soft: #e7f0fa;
+  /* The plain button (Cancel of the dialogs, Edit of the inspector): border, plate and text. */
+  --button-border: #d9dfe5;
+  --button-plate: #fff;
+  --button-text: #3d4a59;
   color: var(--text);
   background: var(--brand-paper);
 }

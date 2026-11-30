@@ -276,6 +276,25 @@ html .home > .welcome-actions {
   display: flex;
   justify-content: flex-end;
 }
+/* The relation cap after the count of open projects: a text button in the warning colour; its 24 px target
+   does not make the header taller. */
+html[data-theme] .home-list .structure-summary .home-cap,
+html[data-theme] .home-list .structure-summary .home-cap:hover {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin: -5px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tone-warning);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html[data-theme] .home-list .structure-summary .home-cap:hover {
+  text-decoration-thickness: 2px;
+}
 /* The × of a row: the icon buttons of the view headers (map-workspace.css, .pane-actions). */
 :is(.home-list, .saved-case) .forget-button {
   padding: 5px;

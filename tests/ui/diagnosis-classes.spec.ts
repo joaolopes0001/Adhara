@@ -512,7 +512,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
   const chips = explorer.getByRole('group', { name: 'Filtrar arquivos por classe' });
   const classes = chips.getByRole('combobox', { name: 'Classe dos arquivos' });
   await expect(classes.locator('option')).toHaveText([
-    'Tudo · 10',
+    'Todos · 10',
     'Instruções · 2',
     'Memória · 2',
     'Skills · 1',
@@ -586,7 +586,8 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     await explorer.screenshot({ path: test.info().outputPath(`class-filter-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  await explorer.getByRole('button', { name: 'Limpar filtro de classe' }).click();
+  // The button undoes itself: with no class chosen, the filter is off.
+  await chips.getByRole('button', { name: /^Com observações/ }).click();
   await expect(classes).toHaveValue('');
   await expect(chips.getByRole('button', { name: /^Com observações/ })).toHaveAttribute(
     'aria-pressed',

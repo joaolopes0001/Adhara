@@ -40,14 +40,7 @@ import {
   unresolvedLabels,
 } from './types';
 import { ItemDecorationsContext } from './itemDecorations';
-import {
-  ClassIcon,
-  classKeys,
-  classLabel,
-  classOf,
-  filterActive,
-  noClassFilter,
-} from './fileClasses';
+import { ClassIcon, classKeys, classLabel, classOf } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
 import { nodeIndex, showsMarker } from './observations';
 import { t as translate, useI18n } from './i18n';
@@ -560,27 +553,15 @@ export default function Explorer({
               </option>
             ))}
           </select>
-          <span className="class-toggle">
-            <button
-              className="class-observed"
-              aria-pressed={classFilter.observed}
-              disabled={!observed && !classFilter.observed}
-              title={t('Only files with problems or warnings in the Audit')}
-              onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
-            >
-              {t('With observations')} · <span>{formatNumber(observed)}</span>
-            </button>
-            {filterActive(classFilter) && (
-              <button
-                className="class-clear"
-                aria-label={t('Clear class filter')}
-                title={t('Clear class filter')}
-                onClick={() => setClassFilter(noClassFilter)}
-              >
-                <X size={11} />
-              </button>
-            )}
-          </span>
+          <button
+            className="class-observed"
+            aria-pressed={classFilter.observed}
+            disabled={!observed && !classFilter.observed}
+            title={t('Only files with problems or warnings in the Audit')}
+            onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
+          >
+            {t('With observations')} · <span>{formatNumber(observed)}</span>
+          </button>
         </div>
       )}
       <div className="explorer-scroll" ref={scrollRef}>

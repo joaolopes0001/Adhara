@@ -209,9 +209,6 @@ html .class-filter button[aria-pressed='true'] span {
 html .class-filter button:disabled {
   opacity: 0.5;
 }
-html .class-filter .class-clear {
-  padding: 2px 4px;
-}
 
 html .audit-project {
   display: flex;

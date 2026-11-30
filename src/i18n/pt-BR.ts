@@ -836,11 +836,10 @@ export const ptBR: Pack = {
   'File class': 'Classe dos arquivos',
   'Filters the tree and the Structure by file class':
     'Filtra a árvore e a Estrutura pela classe do arquivo',
-  '[files] All': 'Tudo',
+  '[files] All': 'Todos',
   'Only files with problems or warnings in the Audit':
     'Só arquivos com problemas ou avisos na Auditoria',
   'With observations': 'Com observações',
-  'Clear class filter': 'Limpar filtro de classe',
   'first {limit}': 'primeiros {limit}',
   'No file matches the search.': 'Nenhum arquivo corresponde à busca.',
   'No logical objects.': 'Nenhum objeto lógico.',
@@ -870,6 +869,9 @@ export const ptBR: Pack = {
     '{count} projeto aberto | {count} projetos abertos',
   'Folder': 'Pasta',
   'Saved and closed · {count}': 'Salvos e fechados · {count}',
+  'relation limit reached': 'limite de relações atingido',
+  'Relation limit reached. Open the Audit with all projects':
+    'Limite de relações atingido. Abrir a Auditoria com todos os projetos',
   'Show project {name}': 'Mostrar o projeto {name}',
   'Open project {name}': 'Abrir projeto {name}',
   'Show its structure': 'Mostrar a estrutura dele',
@@ -970,8 +972,7 @@ export const ptBR: Pack = {
   'Problems and warnings of the Audit in the files of the project':
     'Problemas e avisos da Auditoria nos arquivos do projeto',
   'Folder above: {name}': 'Pasta acima: {name}',
-  'No item of this class filter in this folder. Clear the filter above the tree to see all.':
-    'Nenhum item deste filtro de classe nesta pasta. Limpe o filtro acima da árvore para ver todos.',
+  'No item of this class filter in this folder.': 'Nenhum item deste filtro de classe nesta pasta.',
   'Folder {label}. {details}': 'Pasta {label}. {details}',
   'Empty folder.': 'Pasta vazia.',
 
@@ -1352,7 +1353,7 @@ export const ptBR: Pack = {
     'Compara a leitura atual com a referência de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura é a referência; ela avança com <b>Atualizar referência</b>, continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
   'Filters': 'Filtros',
   'Above the tree, the class (All, Instructions, Memory, Skills, Manifests, Other) and With observations filter the tree and the Structure, without changing the map.':
-    'Acima da árvore, a classe (Tudo, Instruções, Memória, Skills, Manifestos, Outros) e Com observações filtram a árvore e a Estrutura, sem mudar o mapa.',
+    'Acima da árvore, a classe (Todos, Instruções, Memória, Skills, Manifestos, Outros) e Com observações filtram a árvore e a Estrutura, sem mudar o mapa.',
   '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in a view of their own.':
     '<b>Filtros</b>, na barra de baixo, escolhe arquivos pelo caminho e mostra as relações deles ou os caminhos entre eles, em destaque no mapa ou numa vista própria.',
   'Create an architecture': 'Criar uma arquitetura',

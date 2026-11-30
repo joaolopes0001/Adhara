@@ -147,7 +147,7 @@ test('language: the explorer and the Structure view change language at once, wit
   await expect(
     explorer.getByRole('combobox', { name: 'Classe dos arquivos' }).locator('option'),
   ).toHaveText([
-    'Tudo · 3',
+    'Todos · 3',
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
