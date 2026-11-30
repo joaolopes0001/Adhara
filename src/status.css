@@ -1,12 +1,15 @@
 /* The right side of the bottom bar (App.tsx), the scan summary (StatusSummary.tsx) and the counts that share
    its bases: the tools of the bar and the Structure's header. */
 
-/* What writes (the editor's line and column, "Editing on"), then the trigger of the summary, at the right end. */
+/* What writes (the editor's line and column, "Editing on"), then the trigger of the summary, at the right end,
+   in the room the tools leave. Past it (only the trigger left, and still too wide) it runs off the window's
+   edge, never back over the tools. */
 html[data-theme] .app-footer .status-bar {
+  position: relative;
   flex: 1 1 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: safe flex-end;
   gap: 8px;
   min-width: 0;
   height: auto;
@@ -20,6 +23,35 @@ html[data-theme] .app-footer .status-bar {
 }
 html .app-footer .status-bar > * {
   flex: none;
+}
+/* Out of the line (App.tsx, fitStatus): still measured, out of view and of the keyboard. */
+html .app-footer .status-bar > [data-hidden] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Only the project's name gives way, with an ellipsis; the words around it stay whole. */
+html .app-footer .status-bar > .status-editing-slot {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+html[data-theme] .app-footer .status-editing.bar-menu {
+  min-width: 0;
+}
+html .app-footer .status-editing > svg {
+  flex: none;
+}
+html .app-footer .status-editing > span {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+html .app-footer .status-editing-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html .app-footer .status-cursor {
   font-variant-numeric: tabular-nums;

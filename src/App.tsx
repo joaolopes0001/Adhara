@@ -177,6 +177,11 @@ function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
   if (tool === 'audit') return [t('Audit of references'), t('Audit of references')];
   return [t('Changes between scans'), t('Changes since the baseline')];
 }
+/** What leaves the right side of the bottom bar, in this order, when the tools leave it too little room. */
+const STATUS_LEAVING = ['cursor', 'editing', 'unsaved'] as const;
+type StatusLeaving = (typeof STATUS_LEAVING)[number];
+/** The project's name in "Editing on" shrinks to this before anything leaves, as in the top bar. */
+const STATUS_NAME_EM = 5;
 /** Lines of the file preview mounted at first and added by each "Show"; lines kept around a far line. */
 const PREVIEW_LINES = 400;
 const NO_ISSUES: Issue[] = [];
@@ -1936,10 +1941,10 @@ export default function App() {
     }
   }
   /**
-   * Before the scan summary, what writes stays in view (RF-28): the editor's line and column, then "Editing on:
-   * project · N unsaved", or only "N unsaved" while no open project has editing on. A narrow window has the
-   * short forms ("12:5", "Editing on · 1 unsaved"), whole in the tooltip and in the menu, so the line holds
-   * the tools, these and the summary's trigger without cutting any.
+   * Before the scan summary, what writes (RF-28): the editor's line and column, then "Editing on: project ·
+   * N unsaved", or only "N unsaved" while no open project has editing on. A narrow window has the short
+   * forms ("12:5", "Editing on · 1 unsaved"), whole in the tooltip and in the menu. What does not fit in
+   * the room the tools leave gives way as `fitStatus` decides.
    */
   function footerEditing(): ReactNode[] {
     const { on, pending } = editingStatus(editing, model);
@@ -1948,7 +1953,7 @@ export default function App() {
       <span
         key="cursor"
         className="status-cursor"
-        data-key="cursor"
+        {...statusSlot('cursor')}
         title={compact ? at : undefined}
       >
         {compact
@@ -1967,17 +1972,18 @@ export default function App() {
           <button
             key="unsaved"
             className="status-link status-unsaved"
-            data-key="unsaved"
+            {...statusSlot('unsaved')}
             onClick={editing.showList}
           >
             {unsaved}
           </button>
         ) : null,
       ];
+    const named = !compact && on.length === 1;
     const label = [
       compact
         ? t('Editing on')
-        : on.length === 1
+        : named
           ? t('Editing on: {project}', { project: on[0].name })
           : // Several: the count, so the bar never grows with the names (each one is in the menu).
             i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
@@ -1985,6 +1991,16 @@ export default function App() {
     ]
       .filter(Boolean)
       .join(' · ');
+    // The same words, with the project's name apart: it is what shrinks, with an ellipsis.
+    const shown = named ? (
+      <>
+        {rich('Editing on: {project}', {
+          project: <span className="status-editing-name">{on[0].name}</span>,
+        })}
+        {unsaved && ` · ${unsaved}`}
+      </>
+    ) : undefined;
+    const explained = t('Editing is on: the editor saves to the files of these projects');
     const actions = [
       ...on.map((root) => ({
         label: t('Turn off editing in {project}', { project: root.name }),
@@ -2003,11 +2019,12 @@ export default function App() {
     ];
     return [
       cursor,
-      <span key="editing" className="status-editing-slot" data-key="editing">
+      <span key="editing" className="status-editing-slot" {...statusSlot('editing')}>
         <MenuButton
           id="editing-menu"
           label={label}
-          title={t('Editing is on: the editor saves to the files of these projects')}
+          content={shown}
+          title={nameCut && named ? `${label}\n${explained}` : explained}
           icon={PencilLine}
           above
           className="status-editing"
@@ -2016,6 +2033,68 @@ export default function App() {
       </span>,
     ];
   }
+  const statusRef = useRef<HTMLDivElement>(null);
+  const [statusOut, setStatusOut] = useState<StatusLeaving[]>([]);
+  const [nameCut, setNameCut] = useState(false);
+  const statusSlot = (key: StatusLeaving) =>
+    statusOut.includes(key)
+      ? { 'data-key': key, 'data-hidden': '', 'aria-hidden': true }
+      : { 'data-key': key };
+  /**
+   * The right side of the bottom bar never reaches the tools: it has only the room they leave. The project's
+   * name in "Editing on" shrinks first, down to STATUS_NAME_EM; then the line and column leave, then
+   * "Editing on" (or "N unsaved"), whole; the summary's trigger stays. Measured from the widths as if all
+   * were on the line, as the map's header line does, so it does not flicker.
+   */
+  const fitStatus = useCallback(() => {
+    const bar = statusRef.current;
+    if (!bar) return;
+    const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+    const name = bar.querySelector<HTMLElement>('.status-editing-name');
+    const em = name ? parseFloat(getComputedStyle(name).fontSize) || 12 : 12;
+    const parts = [...bar.children]
+      // The summary's popover is fixed to the window, outside the line.
+      .filter((child) => getComputedStyle(child).position !== 'fixed')
+      .map((child) => {
+        const width = child.getBoundingClientRect().width;
+        if (!name || !child.contains(name)) return { key: child.getAttribute('data-key'), width };
+        const whole = name.scrollWidth;
+        const rest = width - name.getBoundingClientRect().width;
+        return {
+          key: child.getAttribute('data-key'),
+          width: rest + Math.min(whole, STATUS_NAME_EM * em),
+        };
+      });
+    const out: StatusLeaving[] = [];
+    const used = () =>
+      parts
+        .filter((part) => !out.includes(part.key as StatusLeaving))
+        .reduce((sum, part, index) => sum + (index ? gap : 0) + part.width, 0);
+    for (const key of STATUS_LEAVING) {
+      if (used() <= bar.clientWidth) break;
+      if (parts.some((part) => part.key === key)) out.push(key);
+    }
+    setStatusOut((previous) => (previous.join() === out.join() ? previous : out));
+    const cut = !!name && !out.includes('editing') && name.scrollWidth > name.clientWidth;
+    setNameCut(cut);
+  }, []);
+  useLayoutEffect(fitStatus);
+  useEffect(() => {
+    const bar = statusRef.current;
+    if (!bar) return;
+    // The bar's width follows the window and the tools; its parts change width with fonts and language.
+    const sized = new ResizeObserver(() => flushSync(fitStatus));
+    sized.observe(bar);
+    let live = true;
+    const fonts = () => live && fitStatus();
+    document.fonts?.ready.then(fonts);
+    document.fonts?.addEventListener('loadingdone', fonts);
+    return () => {
+      live = false;
+      sized.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fonts);
+    };
+  }, [fitStatus]);
   const crumbParts = useMemo(
     () =>
       node
@@ -3409,7 +3488,7 @@ export default function App() {
               )}
             </nav>
           )}
-          <div className="status-bar">
+          <div className="status-bar" ref={statusRef}>
             {footerEditing()}
             {model?.roots.length ? (
               <StatusSummary

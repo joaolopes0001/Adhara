@@ -5,6 +5,7 @@ import { mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditTab } from './audit-list';
+import { pickFile, still } from './edit-helpers';
 import {
   ALERT_ICONS,
   colorOf,
@@ -541,6 +542,214 @@ test('status summary: during a scan the trigger says so; with editing on, the su
   await page.keyboard.press('Escape');
   await page.request.post('/api/edit/disable', { headers, data: { root } });
   await close();
+});
+
+/**
+ * The right side of the bottom bar, laid out: each part with its box and whether it is out of the line, the
+ * boxes of the tools and of the bar, the gap, and the project's name in "Editing on".
+ */
+const footerLayout = (page: Page) =>
+  page.evaluate(() => {
+    const box = (element: Element) => {
+      const { left, right, width } = element.getBoundingClientRect();
+      return { left, right, width };
+    };
+    const footer = document.querySelector('.app-footer')!;
+    const bar = footer.querySelector('.status-bar')!;
+    const name = bar.querySelector<HTMLElement>('.status-editing-name');
+    const out = (element: Element) => !!element.closest('[data-hidden]');
+    return {
+      // The end of the footer's line: below 1024 px the window lays the app out at 700 px at least.
+      end: footer.getBoundingClientRect().right - parseFloat(getComputedStyle(footer).paddingRight),
+      room: bar.clientWidth,
+      gap: parseFloat(getComputedStyle(bar).columnGap),
+      tools: box(footer.querySelector('.dock-tools')!),
+      parts: [...bar.children]
+        .filter((child) => getComputedStyle(child).position !== 'fixed' || out(child))
+        .map((child) => ({
+          key: child.getAttribute('data-key') ?? child.id,
+          out: out(child),
+          text: (child as HTMLElement).innerText.replaceAll('\n', ''),
+          ...box(child),
+        })),
+      // Every element on the line whose text runs past its own box.
+      cut: [...bar.querySelectorAll<HTMLElement>('*')]
+        .filter((element) => !out(element) && element.scrollWidth > element.clientWidth + 0.5)
+        .map((element) => element.className),
+      name: name && {
+        whole: name.scrollWidth,
+        shown: name.clientWidth,
+        em: parseFloat(getComputedStyle(name).fontSize),
+        ellipsis: getComputedStyle(name).textOverflow,
+        title: name.closest('button')!.title,
+      },
+    };
+  });
+
+/**
+ * Checks the bottom bar once it is still: nothing of its right side reaches the tools or leaves the line,
+ * the trigger stays, the line and column leave before "Editing on", only the project's name is cut (with an
+ * ellipsis, whole in the tooltip, and not below 5em while the cursor is on the line), and nothing left
+ * that would fit. Returns what left, and whether the name is cut.
+ */
+async function checkFooter(page: Page, label: string, project: string, shot = true) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await footerLayout(page));
+      const same = now === last;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+  const fit = await footerLayout(page);
+  const shown = fit.parts.filter((part) => !part.out);
+  for (const part of shown) {
+    expect(part.left, `${label}: ${part.key} over the tools`).toBeGreaterThanOrEqual(
+      fit.tools.right,
+    );
+    expect(part.right, `${label}: ${part.key} off the line`).toBeLessThanOrEqual(fit.end + 0.5);
+  }
+  for (const [a, b] of shown.slice(1).map((part, index) => [shown[index], part]))
+    expect(a.right, `${label}: ${a.key} over ${b.key}`).toBeLessThanOrEqual(b.left);
+  const out = fit.parts.filter((part) => part.out).map((part) => part.key);
+  expect(
+    shown.map((part) => part.key),
+    label,
+  ).toContain('status-summary-button');
+  if (out.includes('editing'))
+    expect(
+      shown.map((part) => part.key),
+      label,
+    ).not.toContain('cursor');
+  expect(
+    fit.cut.filter((className) => className !== 'status-editing-name'),
+    label,
+  ).toEqual([]);
+  const editing = shown.find((part) => part.key === 'editing');
+  const cut = !!editing && !!fit.name && fit.name.whole > fit.name.shown;
+  if (editing && fit.name) {
+    expect(editing.text, label).toMatch(
+      /^(Edição ligada|Editing on): .* · (1 não gravado|1 unsaved)$/,
+    );
+    if (cut) {
+      expect(fit.name.ellipsis, label).toBe('ellipsis');
+      expect(fit.name.title, label).toContain(project);
+      if (!out.includes('cursor'))
+        expect(fit.name.shown, label).toBeGreaterThanOrEqual(5 * fit.name.em - 1);
+    } else expect(fit.name.title, label).not.toContain(project);
+  }
+  // The part that would come back first does not fit in what is free (the name given down to 5em).
+  const back = ['editing', 'cursor'].find((key) => out.includes(key));
+  if (back) {
+    const free =
+      fit.room -
+      shown.reduce((sum, part) => sum + part.width, 0) -
+      (shown.length - 1) * fit.gap +
+      (cut && fit.name ? fit.name.shown - 5 * fit.name.em : 0);
+    const width = fit.parts.find((part) => part.key === back)!.width;
+    expect(width + fit.gap, `${label}: ${back} left with room for it`).toBeGreaterThan(free);
+  }
+  if (shot) await page.screenshot({ path: test.info().outputPath(`bottom-bar ${label}.png`) });
+  return { out, cut };
+}
+
+test('bottom bar: with a long project name, editing on, the cursor and the Conventions box, the right side never reaches the tools, from 600 to 1512 px and in both languages', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  // Changing the language reloads the page with a draft.
+  page.on('dialog', (dialog) => void dialog.accept());
+  const name = 'customer-support-agent-knowledge-base-and-runbooks-2026';
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-status-long-')), name);
+  writeTree(root, {
+    'AGENTS.md':
+      '# Entrada\n[Nota](nota.md)\nUma linha comprida, para que a coluna do cursor tenha dois dígitos.\n',
+    'nota.md': '# Nota\n',
+  });
+  const close = await openOnly(page, [root]);
+  const headers = await sessionHeaders(page);
+  await page.request.post('/api/edit/enable', { headers, data: { root } });
+  const sizes = [
+    { width: 1512, height: 671 },
+    { width: 1200, height: 671 },
+    { width: 1050, height: 671 },
+    { width: 1024, height: 600 },
+    { width: 749, height: 396 },
+    { width: 600, height: 400 },
+  ];
+  const seen = new Set<string>();
+  const mode = async (map: boolean) => {
+    await page
+      .locator('#top-view-mode')
+      .getByRole('button', { name: map ? /^(Mapa de|Map of) / : /^(Estrutura de|Structure of) / })
+      .click();
+    await expect(page.locator('.app-footer .convention-toggle')).toHaveCount(map ? 1 : 0);
+  };
+  try {
+    for (const language of ['pt', 'en']) {
+      await page.goto('/');
+      await page.evaluate((language) => localStorage.setItem('aae-lang', language), language);
+      for (const size of sizes) {
+        // Opened at each size, as a person would: a narrow window keeps one side panel at a time.
+        await page.setViewportSize(size);
+        await page.reload();
+        await pickFile(page, join(root, 'AGENTS.md'));
+        // Edit ignores a click that ends a double click begun on the search result.
+        await still(page);
+        await page.waitForTimeout(500);
+        await page.locator('.inspector .edit-button').click();
+        await page.locator('.inspector .editor-text').click();
+        await page.keyboard.press('Control+Home');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('End');
+        await page.keyboard.type('!');
+        const cursor = page.locator('.status-bar [data-key="cursor"]');
+        await expect(cursor).toHaveAttribute('data-key', 'cursor');
+        // The Map shows the Conventions box among the tools; the Structure, without it.
+        for (const map of [true, false]) {
+          await mode(map);
+          const { out, cut } = await checkFooter(
+            page,
+            `${language} ${map ? 'map' : 'structure'} ${size.width}`,
+            name,
+          );
+          seen.add([...out, cut ? 'name cut' : ''].filter(Boolean).join(', ') || 'whole');
+        }
+        if (size.width !== 1512) continue;
+        // Tools that leave less and less room (a longer translation, more counts), with the Map: the
+        // name shrinks, then the line and column leave, then "Editing on"; the trigger stays.
+        await mode(true);
+        const wider = await page.addStyleTag({ content: '/* tools */' });
+        const steps: string[] = [];
+        for (let extra = 0; !steps.at(-1)?.startsWith('cursor, editing'); extra += 30) {
+          expect(extra, `${language}: "Editing on" never left`).toBeLessThan(1000);
+          await wider.evaluate(
+            (style, extra) =>
+              (style.textContent = `html .app-footer .dock-tools { padding-right: ${extra}px }`),
+            extra,
+          );
+          const { out, cut } = await checkFooter(page, `${language} +${extra}`, name, false);
+          const state =
+            [...out.sort(), cut ? 'name cut' : ''].filter(Boolean).join(', ') || 'whole';
+          if (state !== steps.at(-1)) steps.push(state);
+        }
+        expect(steps, language).toEqual([
+          'whole',
+          'name cut',
+          'cursor, name cut',
+          'cursor, editing',
+        ]);
+        await wider.evaluate((style) => style.remove());
+      }
+    }
+    // The sizes alone give every case but "Editing on" out: whole, the name cut, the cursor out.
+    expect([...seen].sort()).toEqual(['cursor', 'cursor, name cut', 'name cut', 'whole']);
+  } finally {
+    await page.request.post('/api/edit/disable', { headers, data: { root } });
+    await close();
+  }
 });
 
 for (const size of [

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -24,6 +24,7 @@ export type MenuAction = {
 export function MenuButton({
   id,
   label,
+  content,
   title,
   icon: Icon,
   arrow = false,
@@ -37,6 +38,8 @@ export function MenuButton({
 }: {
   id: string;
   label: string;
+  /** What the button shows when it is the label's words with a part styled apart; `label` names the menu. */
+  content?: ReactNode;
   title: string;
   icon: LucideIcon;
   arrow?: boolean;
@@ -131,7 +134,7 @@ export function MenuButton({
         }}
       >
         <Icon size={16} aria-hidden="true" />
-        <span className={hideLabel ? 'visually-hidden' : undefined}>{label}</span>
+        <span className={hideLabel ? 'visually-hidden' : undefined}>{content ?? label}</span>
         {arrow && <ChevronDown className="bar-menu-arrow" size={13} aria-hidden="true" />}
       </button>
       {open && (
