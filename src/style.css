@@ -419,11 +419,16 @@ button.icon-button.active {
 }
 .search-results small,
 .object-list small {
-  display: flex;
+  display: block;
   min-width: 0;
   font-size: var(--fs-meta);
   line-height: var(--lh-row);
   color: var(--muted);
+}
+/* The kind, then the path: in a search result the path is the line itself, and a flex line would drop
+   the ellipsis and push a short path to the right. */
+.object-list small {
+  display: flex;
 }
 .object-list .object-kind {
   flex: none;

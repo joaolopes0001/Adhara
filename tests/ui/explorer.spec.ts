@@ -371,3 +371,58 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
     ),
   );
 });
+
+test('search: a path cut at the start ends in an ellipsis and keeps its end, a short one starts at the left, as in Skills and objects', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-search-paths-')), 'caminhos');
+  const long = '.claude/skills/knowledge-base-search/reference/SKILL.md';
+  for (const [path, text] of [
+    ['AGENTS.md', `# Entrada\n[Longa](${long})\n[Curta](s/SKILL.md)\n`],
+    [long, '---\nname: busca\ndescription: Busca.\n---\n# Busca\n'],
+    ['s/SKILL.md', '---\nname: curta\ndescription: Curta.\n---\n# Curta\n'],
+  ]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const headers = await sessionHeaders(page);
+  for (const old of (await (await page.request.get('/api/workspace', { headers })).json()).roots)
+    await page.request.post('/api/close', { headers, data: { path: old.path } });
+  await page.request.post('/api/open', { headers, data: { path: root } });
+  await page.goto('/');
+  await enterProject(page, 'caminhos');
+  /** The path line of each row: how it is cut and where its text sits in it. */
+  const paths = (selector: string) =>
+    page.locator(selector).evaluateAll((lines) =>
+      lines.map((line) => {
+        const style = getComputedStyle(line);
+        const box = line.getBoundingClientRect();
+        const text = line.querySelector('bdi')!.getBoundingClientRect();
+        return {
+          path: line.textContent,
+          form: [style.display, style.overflow, style.textOverflow, style.direction].join(' '),
+          cut: line.scrollWidth > line.clientWidth,
+          // The start of the text at the left edge, or its end at the right edge.
+          start: Math.abs(text.left - box.left) <= 1,
+          end: Math.abs(text.right - box.right) <= 1,
+        };
+      }),
+    );
+  await page.keyboard.press('Control+k');
+  await page.getByLabel('Buscar arquivos').fill('SKILL');
+  await expect(page.locator('.search-results button')).toHaveCount(2);
+  const found = await paths('.search-results .path-tail');
+  await page.locator('.explorer').screenshot({ path: test.info().outputPath('search-paths.png') });
+  expect(found).toEqual([
+    { path: long, form: 'block hidden ellipsis rtl', cut: true, start: false, end: true },
+    { path: 's/SKILL.md', form: 'block hidden ellipsis rtl', cut: false, start: true, end: false },
+  ]);
+  await page.getByLabel('Limpar busca').click();
+  await page.locator('.explorer .small-tabs button', { hasText: 'Skills e objetos' }).click();
+  const objects = await paths('.object-list .path-tail');
+  expect(objects.map(({ form, cut, end }) => ({ form, cut, end }))).toContainEqual({
+    form: found[0].form,
+    cut: true,
+    end: true,
+  });
+});
