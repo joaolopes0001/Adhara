@@ -457,12 +457,12 @@ class OutsideRoot(unittest.TestCase):
 
     def test_without_a_repository_above_there_is_no_probe(self):
         # A repository kept in a personal folder: the folder above holds the user's own files.
-        home = make(self.base / 'home', {'.claude/settings.json': '{}\n', 'docs/guia.md': '# g\n', 'README.md': '# r\n',
-                                         'proj/.git/': '', 'proj/CLAUDE.md': '`.claude/settings.json` `docs/guia.md` `README.md`\n'})
+        home = make(self.base / 'home', {'.claude/settings.json': '{}\n', 'docs/guia.md': '# g\n', 'notas.md': '# r\n',
+                                         'proj/.git/': '', 'proj/CLAUDE.md': '`.claude/settings.json` `docs/guia.md` `notas.md`\n'})
         model = scanner.scan([str(home / 'proj')])
         self.assertEqual(model['stats']['probe']['ancestors'], [{'root': str(home / 'proj'), 'levels': 0, 'stop': 'none', 'repository': None, 'probes': 0}])
         self.assertEqual(sorted((i['code'], i['target']) for i in model['issues'] if i.get('target')),
-                         [('broken', '.claude/settings.json'), ('broken', 'docs/guia.md'), ('unresolved-name', 'README.md')])
+                         [('broken', '.claude/settings.json'), ('broken', 'docs/guia.md'), ('unresolved-name', 'notas.md')])
 
     def test_the_probe_stops_at_the_ancestor_with_git_and_within_three_levels(self):
         make(self.base, {'alvo.md': '# acima do repositório\n', 'g1/.git/': '', 'g1/x/perto.md': '# no repositório\n',
@@ -891,9 +891,14 @@ class GatesAndComparison(ReaderCase):
 
     def test_an_old_report_against_a_new_one_reclassifies_instead_of_new_and_resolved(self):
         package = self.tree()
-        _, new = self.invoke('audit', '--root', package)
         before, after = self.base / 'antes.json', self.base / 'depois.json'
         before.write_text(json.dumps(self.OLD), encoding='utf-8')
+        # The old report was read without harness conventions: the new one with them is another context.
+        _, new = self.invoke('audit', '--root', package)
+        after.write_text(json.dumps(new), encoding='utf-8')
+        code, comparison = self.invoke('compare-audit', '--before', before, '--after', after, '--fail-on', 'any')
+        self.assertEqual((code, [(f['code'], f.get('differs')) for f in comparison['findings']]), (1, [('audit-context-differs', ['conventionsHash'])]))
+        _, new = self.invoke('audit', '--root', package, '--no-conventions')
         after.write_text(json.dumps(new), encoding='utf-8')
         code, comparison = self.invoke('compare-audit', '--before', before, '--after', after, '--fail-on', 'any')
         self.assertEqual((code, comparison['status'], comparison['new'], comparison['resolved']), (0, 'pass', [], []))
@@ -1072,7 +1077,8 @@ class FinalReview(ReaderCase):
 
     def test_evidence_of_a_long_line_is_a_window_that_holds_the_written_reference(self):
         filler = 'texto ' * 120  # 720 characters between references
-        refs = ['[l](docs/falta-a.md)', '[[nota-que-falta]]', '`scripts/falta.sh`', 'Ver ./fora/falta.md', '@guia-falta.md', '[m](docs/b.md)']
+        # An `@` import and a prose path end at a space: `@guia-falta.mdtexto` is no import of guia-falta.md.
+        refs = ['[l](docs/falta-a.md)', '[[nota-que-falta]]', '`scripts/falta.sh`', 'Ver ./fora/falta.md ', '@guia-falta.md ', '[m](docs/b.md)']
         long_line = filler + filler.join(refs) + filler
         model = self.scan({'AGENTS.md': f'# e\n{long_line}\nCurta: [c](docs/c-falta.md)\n', 'docs/b.md': '# b\n'})
         findings = [i for i in model['issues'] if i.get('evidence') is not None]

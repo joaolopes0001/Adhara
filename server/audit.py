@@ -16,12 +16,13 @@ import re
 from pathlib import PurePosixPath
 
 try:
-    from . import doc_snapshot, suite_contract
+    from . import doc_snapshot, harness, suite_contract
     from .scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, scan
     from .scope import KINDS, _pattern, matches
     from .texts import is_text, of, say
 except ImportError:
     import doc_snapshot
+    import harness
     import suite_contract
     from scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, scan
     from scope import KINDS, _pattern, matches
@@ -57,6 +58,8 @@ CODES = {
     'manifest-mismatch': ('warning', 'With linkedRelationships: true, a relation without a link from the source file (absent: link, on the line of the relation) '
                                      'or a link between two objects without a relation (absent: relation, on the line of the link); from, to, manifest.'),
     'no-entry': ('warning', 'Root without AGENTS.md or CLAUDE.md.'),
+    'other-project-resolved': ('warning', 'Resolved by the only file with that name or path suffix, in another project: the nearest folder with AGENTS.md or CLAUDE.md '
+                                          'above it is neither that of the source nor above or below it (target, resolvedTo, resolvedBy, project).'),
     'scope-unused-pattern': ('warning', 'Scope pattern without effect (pattern, scopeKind).'),
     'requirement-unbound': ('warning', 'Requirements without contentHash (count): a shift is not detected; use freeze.'),
     'policy-excluded': ('warning', 'The suite snapshot excluded sensitive paths by policy.'),
@@ -64,21 +67,28 @@ CODES = {
     'basename-resolved': ('info', 'Resolved by the only file with that name (target, resolvedTo, resolvedBy).'),
     'suffix-resolved': ('info', 'Resolved by the only file with that path suffix (target, resolvedTo, resolvedBy).'),
     'root-dot-resolved': ('info', './ mention resolved from the opened root (target, resolvedTo).'),
+    'root-up-resolved': ('info', '../ mention, missing from the folder of the file, resolved from an opened root that holds it (target, resolvedTo).'),
+    'extension-resolved': ('info', 'Link without an extension resolved by the Markdown file of that name in the same place (target, resolvedTo).'),
     'declared-external': ('info', 'Missing, absorbed by the scope (target, scopeKind, pattern): counted, not verified.'),
     'unresolved-name': ('info', 'Missing target written as a bare name (target; form in extraction): artifact, example, placeholder or a real break written only as a name.'),
     'unverified': ('info', 'Absence that cannot be affirmed (target, reason, legacyId).'),
     'manifest-unchecked': ('info', 'With linkedRelationships: relation not checked against the links, on its line (target, reason: source-not-read, unresolved-end, unresolved-ends, '
                                    'not-a-file, manifest-end, unresolved-link, ambiguous-link, unread-folder-link, unextracted-link; from, to when resolved, manifest).'),
     'symlink': ('info', 'Symbolic link listed without following the target.'),
+    'hook-not-executable': ('warning', 'Hook script called directly (not through an interpreter) without the execute bit (target, event).'),
+    'hook-local-only': ('info', 'Hook only in .claude/settings.local.json, which is not shared (target: the command, event).'),
+    'hook-external': ('info', 'Hook script outside the project folder: not read, and not shipped with the project (target, event).'),
 }
 # Written forms of a bare name: an ambiguity written so is info; with a folder it stays a warning.
 NAME_ONLY = {'name', 'word'}
 # compare-audit: a new finding of these codes fails `--fail-on any` whatever its severity
 # (an ambiguity born after a change means someone created a homonym).
 GATED_WHEN_NEW = {'ambiguous'}
-# Resolution modes by name or suffix and their info code; the exact mode goes in resolvedBy.
+# Resolution modes not by the written path (by name or suffix, from the root, with an added extension) and
+# their info code; the exact mode goes in resolvedBy.
 BY_NAME = {'basename': 'basename-resolved', 'skill-basename': 'basename-resolved',
-           'suffix': 'suffix-resolved', 'skill-suffix': 'suffix-resolved', 'root-dot': 'root-dot-resolved'}
+           'suffix': 'suffix-resolved', 'skill-suffix': 'suffix-resolved', 'root-dot': 'root-dot-resolved',
+           'root-up': 'root-up-resolved', 'extension': 'extension-resolved'}
 # --fail-on CODE also matches these codes, subtypes of it: a destination found only above the
 # opened root (`outside-root`) is a broken reference for the opened root, and a gate on broken keeps it.
 GATE_ALIASES = {'broken': ('broken', 'outside-root')}
@@ -86,12 +96,13 @@ GATE_ALIASES = {'broken': ('broken', 'outside-root')}
 CONTEXT_CODE = 'audit-context-differs'
 LIMITATIONS = [
     'Findings describe explicit references of the material analyzed; they do not observe execution or loading by an agent.',
-    'A wikilink without a folder resolves first by the name: a file declares in its frontmatter (frontmatter-name; only a top-level name: with its value on the same line is read, up to 200 lines/16 KiB; it is not a YAML parser). Unanchored references resolve in cascade (file, skill folder, root, unique name/suffix, first under the source skill); each edge declares resolvedBy and the resolutions by name/suffix appear as info.',
-    'Extracted: Markdown and wiki links, @import, manifest, anchored path and, in backticks, a name with an extension (or a path followed by §section); backticks with a folder without anchor or extension (cases/_template/) do not count. A missing target with the form of a path is broken; a bare name (backticks, prose, link without extension) is unresolved-name (info), a real break written only as a name included.',
-    'Not a reference (metrics.ignored): variable ($), template marker (YYYY, NN, XX), elision in the middle, code wikilink, prose path cut by a glob, manifest key outside a manifest, in .txt everything but a Markdown link and @import, and, in a fenced block, what does not resolve (in a shell block or one without a language, a path with a folder still counts).',
+    'A wikilink without a folder resolves first by the name: a file declares in its frontmatter (frontmatter-name; only a top-level name: with its value on the same line is read, up to 200 lines/16 KiB; it is not a YAML parser). Unanchored references resolve in cascade (file, skill folder, root, unique name/suffix, first under the source skill); a convention name mentioned without a folder (SKILL.md, README.md…) skips the unique name step. A ./ or ../ mention also tries the opened roots, and a link without an extension the Markdown file of that name in the same place. Each edge declares resolvedBy, and the resolutions not by the written path appear as info, or as a warning when the only candidate by name lies in another project (other-project-resolved).',
+    'Extracted: Markdown and wiki links (a link text over two lines of one paragraph, list item or quote included), @import, manifest, anchored path and, in backticks, a name with an extension (or a path followed by §section); backticks with a folder without anchor or extension (cases/_template/) do not count. A missing target with the form of a path is broken; a bare name (backticks, prose, link without extension) is unresolved-name (info), a real break written only as a name included.',
+    'Not a reference (metrics.ignored): variable ($), template marker (YYYY, NN, XX), elision in the middle, code wikilink, prose path cut by a glob, manifest key outside a manifest, in .txt everything but a Markdown link and @import, a convention name mentioned without a folder that does not resolve from the file, the skill or the roots, and, in a fenced block, what does not resolve (in a shell block or one without a language, a path with a folder still counts).',
     'Breadth-first inventory: past the limit, a names-only index checks existence; a target found there is unscanned (metrics.resolution.unscanned), never broken. With the index exhausted too, an absence becomes unverified (info). metrics.inventory says what was left out, by top-level folder.',
-    'A missing target without an anchor is looked for (existence only) up to 3 ancestors above the opened root, stopping at the first with .git: found there, it becomes outside-root (warning), not broken.',
-    'unreachable is a candidate for review (info): no path by explicit reference from the entries considered; the file can still be found by search. Declare entries and implicit loads of the runtime with --scope.',
+    'A missing target without an anchor, or a ../ mention read from the opened root, is looked for (existence only) up to 3 ancestors above the opened root, stopping at the first with .git: found there, it becomes outside-root (warning), not broken.',
+    'unreachable is a candidate for review (info): no path by explicit reference from the entries considered; the file can still be found by search. The files a harness loads by its own conventions (conventions) are starting points too; declare the other entries and implicit loads of the runtime with --scope.',
+    'Harness conventions (conventions, tables claude-code, claude-plugin and agents-md) come from the documentation of each harness, by existence of the files; they do not observe what a harness version loads.',
     'A declared scope is a statement of the author: absorptions are counted (declared-external, scope.patterns) and dead patterns reported, but not verified.',
     'Structural signals (cycles, repetitions, concentration of references) are metrics in metrics.structure, not findings nor proof that operation got worse.',
     'Mass is cost in bytes delivered (and the risk of a cut by the ceiling of the runtime loader); it is not a token count.',
@@ -103,6 +114,7 @@ COMPARISON_LIMITATIONS = [
     'Findings match by id (code, root, relative path, target/requirement/pattern and ordinal), without line or message: editing another part of the file does not recreate findings.',
     'Renaming a file resolves the findings of the old name and creates those of the new one; the comparison does not recognize renames.',
     'scopeHash covers the effective scope (--scope or the one embedded in each root): changing the declaration yields audit-context-differs, and what it absorbs or exempts appears as resolved.',
+    'conventionsHash covers the harness tables of the reader (null with --no-conventions): another version of the tables, or conventions turned off on one side, yields audit-context-differs.',
     'Imported reports are statements of the producer; the comparison does not authenticate their origin.',
 ]
 
@@ -204,7 +216,8 @@ def _from_issue(issue, frame):
 
 
 def _edge_findings(model, frame):
-    """Info findings for explicit resolutions by name/suffix and for declared absorptions.
+    """Findings for explicit resolutions not by the written path (info; a warning when the name step found
+    the target in another project) and for declared absorptions.
 
     Manifest relationship edges (kind declared) repeat a value already extracted by
     the JSON pass, so only extracted edges produce findings.
@@ -220,15 +233,27 @@ def _edge_findings(model, frame):
             code = BY_NAME[mode]
             if mode == 'root-dot':
                 message = say('./ mention that does not exist from the folder of the file, resolved from the opened root; write the path without ./ if it is relative to the root, or fix it from the file.')
+            elif mode == 'root-up':
+                message = say('../ mention that does not exist from the folder of the file, resolved from an opened root that holds it, as from a working directory; write the path from the file so as not to depend on where the agent runs.')
+            elif mode == 'extension':
+                message = say('Link without an extension resolved by the Markdown file of that name in the same place; write the extension so as not to depend on the reader adding it.')
             elif mode.startswith('skill-'):
                 message = say('Reference resolved by the only candidate under the folder of the source skill (homonyms outside it do not count); write the path from the file so as not to depend on the search by name.')
             elif code == 'basename-resolved':
                 message = say('Reference resolved by the only candidate in the inventory; write the full path so as not to depend on the search by name.')
             else:
                 message = say('Reference resolved by the only file with that path suffix; write the path from the file or from the root so as not to depend on the search.')
+            if edge.get('otherProject'):
+                # The only candidate lies in a cousin project: a warning in place of the info of the name step.
+                code = 'other-project-resolved'
+                message = say('Reference resolved by the only candidate, which lies in another project ({project}): the nearest folder with AGENTS.md or CLAUDE.md '
+                              'above it is neither that of the file nor above or below it. Check that it is the intended target, or write the path from the file.',
+                              project=frame.relative(edge['otherProject'], root))
             item = _finding(code, message, root, path, edge['line'], target=edge['raw'])
             frame.put(item, 'resolvedTo', edge['target'], root)
             item['resolvedBy'] = mode
+            if edge.get('otherProject'):
+                frame.put(item, 'project', edge['otherProject'], root)
             findings.append(item)
         elif edge.get('declared'):
             findings.append(_finding('declared-external', say('Missing reference absorbed by the declared scope: counted as external to the package, not verified.'),
@@ -446,7 +471,8 @@ def _mass(model, suite, frame):
     nodes = {node['id']: node for node in model['nodes']}
     reach = model['stats'].get('reachability') or {}
     starts = reach.get('starts', [])
-    declared = {start['node'] for start in starts if start['source'] == 'declared-entry'}
+    # A convention start that a declared `entries` pattern also matches names the kind in `declared`.
+    declared = {start['node'] for start in starts if 'declared-entry' in {start['source'], start.get('declared')}}
     entries = [frame.ref(node_id, bytes=nodes[node_id].get('bytes'), source='convention' if nodes[node_id]['kind'] == 'entry' else 'declared-entry')
                for node_id in sorted(n for n, node in nodes.items() if node['status'] == 'resolved' and (node['kind'] == 'entry' or n in declared))]
     # Always loaded: the suite (or convention) entry of each root plus the scope's `entries`.
@@ -467,6 +493,16 @@ def _mass(model, suite, frame):
     always = {'bytes': sum(item['bytes'] or 0 for item in files), 'basis': basis, 'files': files}
     if any(item['bytes'] is None for item in files):
         always['complete'] = False
+    # Per harness: what each detected harness loads always by its own conventions (server/harness.py).
+    by_harness = {}
+    for name, item in harness.always_loaded(model).items():
+        listed = [frame.ref(entry['node'], bytes=nodes[entry['node']].get('bytes'), source=entry['source'],
+                            **({'rule': entry['rule']} if 'rule' in entry else {'via': frame.relative(entry['via'], frame.locate(entry['node'])[0])}))
+                  for entry in item['files']]
+        by_harness[name] = {'table': item['table'], 'bytes': sum(entry['bytes'] or 0 for entry in listed), 'files': listed,
+                            **({} if item['complete'] else {'complete': False})}
+    if by_harness:
+        always['byHarness'] = by_harness
     levels = {}
     for node in nodes.values():
         if 'hops' in node and node['kind'] != 'directory':
@@ -486,7 +522,7 @@ def _metrics(model, suite, frame, partial):
         structure['maxFanout'] = frame.ref(structure['maxFanout']['node'], count=structure['maxFanout']['count'])
     reachability = copy.deepcopy(stats.get('reachability'))
     if reachability:
-        reachability['starts'] = [frame.ref(start['node'], source=start['source']) for start in reachability['starts']]
+        reachability['starts'] = [frame.ref(start['node'], **{key: value for key, value in start.items() if key != 'node'}) for start in reachability['starts']]
     metrics = {'files': stats['files'], 'unresolvedTargets': stats.get('unresolvedTargets'), 'parsed': stats['parsed'], 'edges': stats['edges'], 'entries': stats['entries'], 'partial': partial,
                'resolution': copy.deepcopy(stats.get('resolution')), 'structure': structure, 'reachability': reachability,
                'mass': _mass(model, suite, frame)}
@@ -540,6 +576,33 @@ def _scope(model, frame):
             item['root'] = frame.roots.index(pattern['root'])
         patterns.append(item)
     return {'source': scope['source'], 'patterns': patterns}
+
+
+def _conventions(model, frame):
+    """The harness tables of the reading and what each rule matched, relative to the opened roots."""
+    conventions = model['stats'].get('conventions') or {}
+    if not conventions.get('enabled'):
+        return {'enabled': False}
+
+    def place(base):
+        index, relative = frame.locate(base)
+        return index, {**({'root': index} if frame.multi and index is not None else {}), 'base': relative}
+    rules = []
+    # A part of a model (one root of several, in the reading of changes) keeps the stats of the whole: only
+    # the bases inside its roots are its own.
+    mine = [item for item in conventions.get('detected', []) if frame.locate(item['base'])[0] is not None]
+    for item in conventions.get('rules', []):
+        index, where = place(item['base'])
+        if index is None:
+            continue
+        rule = {'harness': item['harness'], 'table': item['table'], **where, 'rule': item['rule'], 'loads': item['loads'],
+                'patterns': list(item['patterns']), 'files': len(item['files']), 'paths': sorted(frame.relative(n, index) for n in item['files'])}
+        if item.get('unread'):
+            rule['unread'] = sorted(frame.relative(n, index) for n in item['unread'])
+        rules.append(rule)
+    return {'enabled': True, 'tables': list(conventions.get('tables', [])),
+            'detected': [{'harness': item['harness'], 'table': harness.table(item['harness']), **place(item['base'])[1]} for item in mine],
+            'rules': rules}
 
 
 def _scope_hash(model, frame):
@@ -598,8 +661,16 @@ def _capped_views(report, top):
     mass = metrics['mass']
     _cap(mass, 'entries', top, _largest)
     _cap(mass['alwaysLoaded'], 'files', top, _largest)
+    for value in mass['alwaysLoaded'].get('byHarness', {}).values():
+        _cap(value, 'files', top, _largest)
     _cap(mass, 'reachableByHops', top)
     _cap(report['scope'], 'patterns', top)
+    if report['conventions'].get('enabled'):
+        # A folder of many plugins detects one base each: the bases and their rules grow with the tree too.
+        _cap(report['conventions'], 'detected', top)
+        _cap(report['conventions'], 'rules', top)
+        for rule in report['conventions']['rules']:
+            _cap(rule, 'paths', top)
 
 
 def _codes(values, flag, allow_any=False, extra=()):
@@ -686,10 +757,12 @@ def audit(model, suite=None, *, summary=False, codes=None, sources=None, top=DEF
         report['filter'] = {'codes': options['codes'], 'sources': options['sources'], 'matched': len(listed)}
     if options['summary']:
         report['findingsOmitted'] = len(listed)
-    report.update(metrics=_metrics(model, suite, frame, partial), scope=_scope(model, frame),
+    conventions = _conventions(model, frame)
+    report.update(metrics=_metrics(model, suite, frame, partial), scope=_scope(model, frame), conventions=conventions,
                   suiteHash=suite_contract._hash(suite) if suite else None,
                   contractHash=suite_contract.contract_hash(suite) if suite else None,
                   scopeHash=_scope_hash(model, frame),
+                  conventionsHash=harness.signature() if conventions['enabled'] else None,
                   limitations=LIMITATIONS + ([SUITE_LIMITATION] if suite else []),
                   policy=copy.deepcopy(model['policy']))
     if options['summary']:
@@ -713,10 +786,11 @@ def _snapshot(model, suite):
         return None, 'Could not read the first root for the snapshot.'
 
 
-def run(roots, suite=None, scope=None, **view):
-    """CLI entry: validate flags first, scan with the declared scope, then audit."""
+def run(roots, suite=None, scope=None, conventions=True, **view):
+    """CLI entry: validate flags first, scan with the declared scope (and the harness conventions, unless
+    turned off), then audit."""
     options = view_options(**view)
-    model = scan(roots, scope=scope)
+    model = scan(roots, scope=scope, conventions=conventions)
     return audit(model, suite, summary=options['summary'], codes=options['codes'],
                  sources=options['sources'], top=options['top'], fail_on=options['fail_on'])
 
@@ -749,7 +823,7 @@ def _imported(report, side):
         ids.add(item['id'])
     if not isinstance(report.get('roots'), list) or not 1 <= len(report['roots']) <= MAX_ROOTS:
         raise InvalidInput(f'{side}: roots missing or invalid.')
-    for key in ('suiteHash', 'contractHash', 'scopeHash'):
+    for key in ('suiteHash', 'contractHash', 'scopeHash', 'conventionsHash'):
         if report.get(key) is not None and not _hex(report[key], 64):
             raise InvalidInput(f'{side}: invalid {key}.')
     metrics = report.get('metrics', {})
@@ -831,7 +905,7 @@ def compare_audits(before, after, fail_on=None):
             by_code.setdefault(item['code'], {'new': 0, 'resolved': 0, 'persisting': 0})[label] += 1
     by_code = dict(sorted(by_code.items(), key=lambda pair: (-(pair[1]['new'] + pair[1]['resolved']), pair[0])))
     findings = []
-    differs = [key for key in ('suiteHash', 'contractHash', 'scopeHash') if before.get(key) != after.get(key)]
+    differs = [key for key in ('suiteHash', 'contractHash', 'scopeHash', 'conventionsHash') if before.get(key) != after.get(key)]
     # A suite relocated under the same frozen contract (freeze --relocate) is the same oracle.
     if before.get('contractHash') is not None and before.get('contractHash') == after.get('contractHash'):
         differs = [key for key in differs if key != 'suiteHash']
@@ -845,6 +919,10 @@ def compare_audits(before, after, fail_on=None):
             context['message'] = say('{note} Different effective scope (source before: {before}; after: {after}): '
                                      'part of the delta, resolved findings above all, may be an artifact of the scope declaration, not of the revision.',
                                      note=context['message'], before=sources['before'] or say('none'), after=sources['after'] or say('none'))
+        if 'conventionsHash' in differs:
+            context['message'] = say('{note} Different harness conventions (another version of the tables, or conventions turned off on one side): '
+                                     'starting points, unreachable files and the mass per harness may change because of the reader, not of the revision.',
+                                     note=context['message'])
         findings.append(context)
     incomplete = [side for side, report in (('before', before), ('after', after))
                   if report['status'] == 'inconclusive' or report.get('metrics', {}).get('partial') is True]

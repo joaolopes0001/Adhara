@@ -127,6 +127,7 @@ test('language: the explorer and the Structure view change language at once, wit
     'Instructions · 1',
     'Memory · 0',
     'Skills · 0',
+    'Agents · 0',
     'Manifests · 0',
     'Other · 2',
   ]);
@@ -154,6 +155,7 @@ test('language: the explorer and the Structure view change language at once, wit
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
+    'Agentes · 0',
     'Manifestos · 0',
     'Outros · 2',
   ]);

@@ -366,7 +366,11 @@ class FindingsBeforeEnglishTests(unittest.TestCase):
         from tests.server_pack import portuguese
         pairs = findings_before_english.pairs()
         self.assertEqual(len(pairs), 110)
-        self.assertEqual([pair['before']['id'] for pair in pairs if pair['now'] is None], [])
+        # Gone only the candidates of a skill under `.claude/skills/` (and its support file): the Claude Code
+        # convention starts the reading there now. The reading of a limited budget had found them unreached.
+        self.assertEqual({(pair['before']['code'], pair['before']['path']) for pair in pairs if pair['now'] is None},
+                         {('unreachable', '.claude/skills/uma/SKILL.md'), ('unreachable', '.claude/skills/uma/fundo/apoio.md')})
+        pairs = [pair for pair in pairs if pair['now'] is not None]
         self.assertGreaterEqual({pair['before']['code'] for pair in pairs}, {
             'limit', 'unreadable', 'manifest', 'manifest-unchecked', 'analysis-partial', 'unverified', 'ambiguous', 'scope-unused-pattern'})
         # Saved in Portuguese, without a phrase; said now in English, with its phrase when it has parameters, and the

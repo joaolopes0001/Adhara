@@ -461,7 +461,6 @@ class ExpectedTests(unittest.TestCase):
             ('unresolved-name', 'saida.md'): ('root-file', 'saida.md', ['runtimeWorkspace', 'localFiles']),
             ('broken', 'docs/falta.md'): ('existing-folder', 'docs/falta.md', ['runtimeWorkspace', 'localFiles']),
             ('broken', 'rascunhos/'): ('directory', 'rascunhos/', ['runtimeWorkspace', 'localFiles']),
-            ('unreachable', '.claude/agents/revisor.md'): ('agents', '.claude/agents/*.md', ['entries']),
             ('unreachable', 'skills/s1/SKILL.md'): ('skills', 'skills/*/SKILL.md', ['implicitLoads']),
             # Any other file: v1 cannot say "not for the agent"; marking it as expected is the way.
             ('unreachable', 'notas/c.md'): ('generic', None, []),
@@ -506,7 +505,10 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(hint('README.md'), ('generic', None, []))
         self.assertEqual(hint('docs/agents/guia.md'), ('generic', None, []))
         self.assertEqual(hint('mod/SKILL.md'), ('generic', None, []))
-        self.assertEqual(hint('sub/.claude/agents/rev.md'), ('agents', 'sub/.claude/agents/*.md', ['entries']))
+        # A sub-agent loads on a trigger (only its description is always in context): implicitLoads, never entries.
+        # The `.claude/agents/` of the opened root needs none: the Claude Code convention starts the reading there.
+        self.assertEqual(hint('sub/.claude/agents/rev.md'), ('agents', 'sub/.claude/agents/*.md', ['implicitLoads']))
+        self.assertFalse([item for item in snapshot['issues'] if item['node'] == str(Path(self.root, '.claude/agents/revisor.md'))])
         self.assertEqual(hint('x/.agents/skills/s2/SKILL.md'), ('skills', 'x/.agents/skills/*/SKILL.md', ['implicitLoads']))
 
     def test_wildcard_in_a_literal_part_gets_no_pattern(self):

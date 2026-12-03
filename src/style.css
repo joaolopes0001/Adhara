@@ -532,14 +532,16 @@ button.icon-button.active {
   background: #5b6f86;
 }
 .file-tile.memory .kind-dot,
-.file-tile.skill .kind-dot {
+.file-tile.skill .kind-dot,
+.file-tile.agent .kind-dot {
   background: #9980b5;
 }
 .file-tile.entry {
   border-top: 3px solid #5b6f86;
 }
 .file-tile.memory,
-.file-tile.skill {
+.file-tile.skill,
+.file-tile.agent {
   border-top: 3px solid #b3a0c9;
 }
 .file-tile.manifest {
@@ -2511,7 +2513,8 @@ html .relation-scope-note {
   line-height: 1.6;
   color: var(--muted);
 }
-html .inspector-identity > p.declared-name {
+html .inspector-identity > p.declared-name,
+html .inspector-identity > p.convention-start {
   margin: 0 0 8px;
   font-size: var(--fs-meta);
   color: var(--muted);

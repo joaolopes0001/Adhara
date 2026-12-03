@@ -169,7 +169,7 @@ test('audit header explains the CLI total with the resolution notes of the same 
   await expect(note).toBeHidden();
   await counting.locator('summary').click();
   await expect(note).toHaveText(
-    `O aae audit conta ${total}: estas ${model.issues.length} observações, 1 resolução por nome ou sufixo único e 1 referência absorvida pelo escopo declarado.`,
+    `O aae audit conta ${total}: estas ${model.issues.length} observações, 1 resolução fora do caminho escrito e 1 referência absorvida pelo escopo declarado.`,
   );
   for (const [theme, next] of [
     ['dark', 'claro'],

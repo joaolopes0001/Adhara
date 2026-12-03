@@ -35,6 +35,7 @@ import {
   isCountedFile,
   isFile,
   isUnresolved,
+  objectType,
   outsideInventory,
   statuses,
   unresolvedLabels,
@@ -230,8 +231,11 @@ export default function Explorer({
     } else latest.current.select(node.id);
   }, []);
   const [tab, setTab] = useState('files');
-  // Declared objects are rare: with skills only, the tab says so.
+  // Declared objects are rare: with skills only, or skills and sub-agents, the tab says so.
   const onlySkills = model.objects.every((object) => object.type === 'skill');
+  const noDeclared = model.objects.every(
+    (object) => object.type === 'skill' || object.type === 'agent',
+  );
   // Order of the opened projects. While a new order is being saved the list already shows it; a server
   // error brings the previous order back, with the message next to the list.
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
@@ -521,13 +525,21 @@ export default function Explorer({
           title={
             onlySkills
               ? t('Folders with SKILL.md')
-              : t('Skills (folders with SKILL.md) and objects declared in agent-architecture.json')
+              : noDeclared
+                ? t('Skills (folders with SKILL.md) and sub-agents (.claude/agents)')
+                : t(
+                    'Skills (folders with SKILL.md), sub-agents (.claude/agents) and objects declared in agent-architecture.json',
+                  )
           }
           onClick={() => setTab('objects')}
         >
           <span>
-            {onlySkills ? t('Skills') : t('Skills and objects')} ·{' '}
-            {formatNumber(model.objects.length)}
+            {onlySkills
+              ? t('Skills')
+              : noDeclared
+                ? t('Skills and agents')
+                : t('Skills and objects')}{' '}
+            · {formatNumber(model.objects.length)}
           </span>
         </button>
       </div>
@@ -652,9 +664,7 @@ export default function Explorer({
                 <span className="list-item-text">
                   <span className="list-item-name">{o.name}</span>
                   <small>
-                    <span className="object-kind">
-                      {o.type === 'skill' ? t('Skill') : o.type} ·{' '}
-                    </span>
+                    <span className="object-kind">{objectType(o.type)} · </span>
                     <span className="path-tail">
                       <bdi>{nodes.get(o.node)?.relative ?? o.node}</bdi>
                     </span>

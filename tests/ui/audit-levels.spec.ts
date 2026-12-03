@@ -226,7 +226,7 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
   await expect(page.locator('.audit-content > .audit-note')).toHaveCount(0);
   await counting.locator('summary').click();
   await expect(counting.locator('.audit-cli-note')).toContainText(
-    'O aae audit conta 2: esta observação e 1 resolução por nome ou sufixo único.',
+    'O aae audit conta 2: esta observação e 1 resolução fora do caminho escrito.',
   );
   await expect(counting.locator('.unresolved-note')).toContainText(
     'Resumo da leitura: 1 destino distinto',

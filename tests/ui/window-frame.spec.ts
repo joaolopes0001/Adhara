@@ -296,6 +296,7 @@ test('frame: one selector of class and "Com observações" filter the tree and t
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
+    'Agentes · 0',
     'Manifestos · 0',
     'Outros · 60',
   ]);

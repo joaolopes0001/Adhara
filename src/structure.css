@@ -180,7 +180,7 @@
 .structure-kind {
   color: var(--muted);
 }
-.structure-kind:is(.entry, .memory, .skill, .manifest) {
+.structure-kind:is(.entry, .memory, .skill, .agent, .manifest) {
   color: var(--text);
 }
 .structure-state {

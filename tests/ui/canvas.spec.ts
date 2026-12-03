@@ -59,6 +59,8 @@ const model = (nodes: FileNode[], edges: Relation[]): Model => ({
       skill: 0,
       root: 0,
       'root-dot': 0,
+      'root-up': 0,
+      extension: 0,
       basename: 0,
       suffix: 0,
       'skill-basename': 0,

@@ -31,6 +31,7 @@ const codeTones: Record<string, Tone> = {
   'manifest-mismatch': 'warning',
   'manifest-unchecked': 'info',
   'no-entry': 'warning',
+  'other-project-resolved': 'warning',
   'scope-unused-pattern': 'warning',
   limit: 'warning',
   unreadable: 'warning',
@@ -41,7 +42,12 @@ const codeTones: Record<string, Tone> = {
   'basename-resolved': 'info',
   'suffix-resolved': 'info',
   'root-dot-resolved': 'info',
+  'root-up-resolved': 'info',
+  'extension-resolved': 'info',
   'declared-external': 'info',
+  'hook-not-executable': 'warning',
+  'hook-local-only': 'info',
+  'hook-external': 'info',
 };
 
 /** Title and meaning of a known code in the active language, or undefined when the code is not known. */
@@ -172,12 +178,52 @@ function codeWords(code: string): { title: string; meaning: string } | undefined
           'A ./ mention that does not exist from the folder of the file was found from the open project.',
         ),
       };
+    case 'other-project-resolved':
+      return {
+        title: t('Resolved in another project'),
+        meaning: t(
+          'The reference was resolved by the only file with that name, which belongs to another project of the open folder.',
+        ),
+      };
+    case 'root-up-resolved':
+      return {
+        title: t('../ mention resolved from the root'),
+        meaning: t(
+          'A ../ mention that does not exist from the folder of the file was found from the open project.',
+        ),
+      };
+    case 'extension-resolved':
+      return {
+        title: t('Link resolved by adding the extension'),
+        meaning: t(
+          'A link without an extension was resolved by the Markdown file with that name in the same folder.',
+        ),
+      };
     case 'declared-external':
       return {
         title: t('Absorbed by the declared scope'),
         meaning: t(
           'The target does not exist in the project, and a pattern of the scope declaration absorbed it.',
         ),
+      };
+    case 'hook-not-executable':
+      return {
+        title: t('Hook script without permission to execute'),
+        meaning: t(
+          'A hook of the Claude Code settings calls this script directly, and the file has no permission to execute.',
+        ),
+      };
+    case 'hook-local-only':
+      return {
+        title: t('Hook only in the local settings'),
+        meaning: t(
+          'The hook is in .claude/settings.local.json, a file kept out of version control, and not in .claude/settings.json.',
+        ),
+      };
+    case 'hook-external':
+      return {
+        title: t('Hook script outside the project'),
+        meaning: t('A hook of the Claude Code settings runs a script outside the open project.'),
       };
     default:
       return undefined;
@@ -867,6 +913,13 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
     // next to the file; `./../x` climbs out and stays anchored. A `./` Markdown link is anchored.
     const dot =
       kind === 'path' && written.startsWith('./') && ref !== '..' && !ref.startsWith('../');
+    // A `../` path mention is also read from each opened root that contains the file, as from a working directory.
+    const up = kind === 'path' && ref.startsWith('../') && /^\.\.?\//.test(written);
+    // A link without an extension also names the `.md` or `.markdown` file of that name in the same place.
+    const bareLink =
+      (kind === 'markdown' || kind === 'markdown-reference') &&
+      !written.endsWith('/') &&
+      !suffixOf(written);
     if (kind === 'wiki') {
       // As the reader: `.md` is tried, and a bare name searched, only when the name has no extension.
       const plain = !suffixOf(written);
@@ -916,8 +969,31 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
                     roots: andList(roots.map((path) => pathCode(show(path)))),
                   },
                 );
+    } else if (up) {
+      const roots = model.roots
+        .filter((root) => within(source, root.path) && root.path !== sourceDir)
+        .map((root) => normalize(`${root.path}/${ref}`))
+        .filter((path) => path !== placeholder);
+      result.searched = !roots.length
+        ? rich('Looked only in {at} (anchored path).', { at })
+        : rich("Looked in {at} (from this file's folder) and in {roots} (from the open project).", {
+            at,
+            roots: andList(roots.map((path) => pathCode(show(path)))),
+          });
     } else if (anchored(written))
-      result.searched = rich('Looked only in {at} (anchored path).', { at });
+      result.searched = bareLink
+        ? rich('Looked only in {at}, also with .md or .markdown (anchored path).', { at })
+        : rich('Looked only in {at} (anchored path).', { at });
+    else if (bareLink)
+      result.searched = inSkill
+        ? rich(
+            "Looked in {at} from this file's folder (also with .md or .markdown), then by the Skill's folder, by the open project and by a unique name or suffix in the project.",
+            { at },
+          )
+        : rich(
+            "Looked in {at} from this file's folder (also with .md or .markdown), then by the open project and by a unique name or suffix in the project.",
+            { at },
+          );
     else
       // A reference to a folder (`folder/`) skips the name step of the cascade.
       result.searched = written.endsWith('/')

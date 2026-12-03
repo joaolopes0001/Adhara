@@ -403,6 +403,7 @@ test('status summary: a symbolic link is listed, but no count of files takes it,
     'Instruções · 1',
     'Memória · 0',
     'Skills · 0',
+    'Agentes · 0',
     'Manifestos · 0',
     'Outros · 1',
   ]);

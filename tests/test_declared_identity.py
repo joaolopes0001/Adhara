@@ -278,9 +278,17 @@ class AlwaysLoadedTests(Tree):
 
     def test_without_suite_or_scope_only_root_level_conventions(self):
         always = self.always()
-        self.assertEqual(always, {'bytes': self.size('AGENTS.md') + self.size('CLAUDE.md'), 'basis': 'root-level-entries',
-                                  'files': [{'path': 'AGENTS.md', 'bytes': self.size('AGENTS.md'), 'source': 'convention'},
-                                            {'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention'}]})
+        self.assertEqual({key: value for key, value in always.items() if key != 'byHarness'},
+                         {'bytes': self.size('AGENTS.md') + self.size('CLAUDE.md'), 'basis': 'root-level-entries',
+                          'files': [{'path': 'AGENTS.md', 'bytes': self.size('AGENTS.md'), 'source': 'convention'},
+                                    {'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention'}]})
+        # Per harness: Claude Code reads its CLAUDE.md and not the AGENTS.md beside it, which nothing imports;
+        # the AGENTS.md harness reads the AGENTS.md. The sum of both stays the number above.
+        self.assertEqual(always['byHarness'], {
+            'claude-code': {'table': 'claude-code@1', 'bytes': self.size('CLAUDE.md'),
+                            'files': [{'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention', 'rule': 'memory'}]},
+            'agents-md': {'table': 'agents-md@1', 'bytes': self.size('AGENTS.md'),
+                          'files': [{'path': 'AGENTS.md', 'bytes': self.size('AGENTS.md'), 'source': 'convention', 'rule': 'instructions'}]}})
 
     def test_declared_entries_sum_and_implicit_loads_do_not(self):
         always = self.always('--scope', self.scope(entries=['memory/MEMORY.md'], implicitLoads=['**/SKILL.md']))
@@ -299,7 +307,10 @@ class AlwaysLoadedTests(Tree):
         self.assertEqual([(item['path'], item['source']) for item in always['files']],
                          [('AGENTS.md', 'convention'), ('CLAUDE.md', 'convention'), ('sub/AGENTS.md', 'declared-entry')])
         starts = scan([str(self.root)], {'version': 1, 'entries': ['**/AGENTS.md']})['stats']['reachability']['starts']
-        self.assertIn({'node': str(self.root / 'sub/AGENTS.md'), 'source': 'convention', 'declared': 'declared-entry'}, starts)
+        self.assertIn({'node': str(self.root / 'sub/AGENTS.md'), 'source': 'convention', 'harness': 'agents-md', 'rule': 'nested-instructions',
+                       'loads': 'trigger', 'declared': 'declared-entry'}, starts)
+        # The declared entry sums in the neutral number; the per-harness numbers follow the harness alone.
+        self.assertNotIn('sub/AGENTS.md', [item['path'] for harness in always['byHarness'].values() for item in harness['files']])
 
     def test_suite_entry_plus_declared_entries_and_the_budget_stays_on_the_suite_entry(self):
         size = self.size('AGENTS.md')
@@ -316,7 +327,9 @@ class AlwaysLoadedTests(Tree):
                     if f['code'] == 'always-loaded-budget-exceeded']
         self.assertEqual([(f['path'], f['actual'], f['maximum']) for f in exceeded], [('AGENTS.md', size, size - 1)])
         plain = self.audit(self.root, '--suite', suite(size))['metrics']['mass']['alwaysLoaded']
-        self.assertEqual(plain, {'bytes': size, 'basis': 'suite-entry', 'files': [{'path': 'AGENTS.md', 'bytes': size, 'source': 'suite-entry'}]})
+        self.assertEqual({key: value for key, value in plain.items() if key != 'byHarness'},
+                         {'bytes': size, 'basis': 'suite-entry', 'files': [{'path': 'AGENTS.md', 'bytes': size, 'source': 'suite-entry'}]})
+        self.assertEqual(plain['byHarness'], self.always()['byHarness'])  # the suite does not change what a harness loads
 
     def test_summary_caps_the_parcels_and_keeps_the_sum(self):
         full = self.always('--scope', self.scope(entries=['memory/MEMORY.md', 'sub/AGENTS.md']))

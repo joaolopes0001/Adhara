@@ -6,7 +6,7 @@ One source per subject. When behavior changes, update the document that owns the
 | --- | --- | --- |
 | [README](../README.md) | What it is, how to install and run | newcomers |
 | [User guide](user-guide.md) | Interface, state and removal | users |
-| [Reading model](reading-model.md) | Extraction, resolution, scope, reachability, observations and limits (single source of the reader's rules) | users, contributors, agents |
+| [Reading model](reading-model.md) | Extraction, resolution, scope, harness conventions, reachability, observations and limits (single source of the reader's rules) | users, contributors, agents |
 | [CLI](cli.md) | Contracts, commands, reports and exit codes of the `aae` CLI | those who automate (scripts, CI, coding agents) |
 | [SPECS](../SPECS.md) | Requirements and contracts of the product | contributors, agents |
 | [Visual criteria](visual-criteria.md) | The interface's composition criteria: where each thing goes, in what form and how it changes | contributors, agents |

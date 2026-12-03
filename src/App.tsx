@@ -117,9 +117,11 @@ import {
   isFile,
   isUnresolved,
   kinds,
+  objectType,
   outsideInventory,
   relations,
   relationTally,
+  otherProjectNote,
   resolutionLabel,
   resolutionNote,
   scopeKinds,
@@ -1814,6 +1816,9 @@ export default function App() {
                 <span className="relation-lines">
                   {edges.map((e, index) => {
                     const resolved = resolutionLabel(e.resolvedBy);
+                    const project =
+                      e.otherProject &&
+                      (model ? projectPath(model.roots, e.otherProject) : e.otherProject);
                     return (
                       <span key={e.id}>
                         {index > 0 && ', '}
@@ -1829,9 +1834,15 @@ export default function App() {
                                   line: String(e.line),
                                 })
                               : t('Evidence: {relation}', { relation: relations[e.kind] });
-                            return resolved
-                              ? t('{evidence}, resolved {how}', { evidence, how: resolved })
-                              : evidence;
+                            return resolved && project
+                              ? t('{evidence}, resolved {how}, in another project: {project}', {
+                                  evidence,
+                                  how: resolved,
+                                  project,
+                                })
+                              : resolved
+                                ? t('{evidence}, resolved {how}', { evidence, how: resolved })
+                                : evidence;
                           })()}
                           onClick={() => inspectEdge(e.id)}
                         >
@@ -1839,8 +1850,20 @@ export default function App() {
                         </button>
                         {resolved && ' '}
                         {resolved && (
-                          <small className="resolution-mark" title={resolutionNote(e.resolvedBy!)}>
-                            {t('(resolved {how})', { how: resolved })}
+                          <small
+                            className="resolution-mark"
+                            title={
+                              project
+                                ? `${resolutionNote(e.resolvedBy!)} ${otherProjectNote()}`
+                                : resolutionNote(e.resolvedBy!)
+                            }
+                          >
+                            {project
+                              ? t('(resolved {how}, in another project: {project})', {
+                                  how: resolved,
+                                  project,
+                                })
+                              : t('(resolved {how})', { how: resolved })}
                           </small>
                         )}
                       </span>
@@ -2957,6 +2980,26 @@ export default function App() {
                               {t('Declared name:')} <code>{node.declaredName}</code>
                             </p>
                           )}
+                        {(() => {
+                          // A file a harness loads by itself: a starting point by its convention, not by a link.
+                          const start = model?.stats.reachability?.starts.find(
+                            (item) => item.node === node.id && item.harness,
+                          );
+                          return start ? (
+                            <p
+                              className="convention-start"
+                              title={
+                                start.loads === 'always'
+                                  ? t('Loaded at the start of every session')
+                                  : t('Loaded when invoked or when a file it covers is read')
+                              }
+                            >
+                              {start.harness === 'agents-md'
+                                ? t('By AGENTS.md convention')
+                                : t('By Claude Code convention')}
+                            </p>
+                          ) : null;
+                        })()}
                         <button
                           className="copy-path"
                           title={`${node.path}\n${t('Copy absolute path')}`}
@@ -3278,11 +3321,19 @@ export default function App() {
                                     {edge.resolvedBy && resolutionLabel(edge.resolvedBy) && (
                                       <small className="resolution-note">
                                         <strong>
-                                          {t('Resolved {how}.', {
-                                            how: resolutionLabel(edge.resolvedBy) ?? '',
-                                          })}
+                                          {edge.otherProject
+                                            ? t('Resolved {how}, in another project: {project}.', {
+                                                how: resolutionLabel(edge.resolvedBy) ?? '',
+                                                project: model
+                                                  ? projectPath(model.roots, edge.otherProject)
+                                                  : edge.otherProject,
+                                              })
+                                            : t('Resolved {how}.', {
+                                                how: resolutionLabel(edge.resolvedBy) ?? '',
+                                              })}
                                         </strong>{' '}
                                         {resolutionNote(edge.resolvedBy)}
+                                        {edge.otherProject && ` ${otherProjectNote()}`}
                                       </small>
                                     )}
                                     {nodeMap.get(edge.target)?.status === 'missing' &&
@@ -3337,8 +3388,8 @@ export default function App() {
                                   <div>
                                     <strong>{o.name}</strong>
                                     <small>
-                                      {o.type === 'skill'
-                                        ? t('Skill')
+                                      {o.type === 'skill' || o.type === 'agent'
+                                        ? objectType(o.type)
                                         : t('Declared in agent-architecture.json · {type}', {
                                             type: o.type,
                                           })}

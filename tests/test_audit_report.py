@@ -93,7 +93,16 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual(summary['topSources'], [{'path': 'AGENTS.md', 'count': 2, 'byCode': {'broken': 2}}])
         self.assertEqual({t['target'] for t in summary['topTargets']}, {'docs/ausente.md', 'drafts/memo.md'})
         self.assertEqual(report['metrics']['structure']['maxFanout'], {'path': 'AGENTS.md', 'count': 4})
-        self.assertEqual(report['metrics']['reachability']['starts'], [{'path': 'AGENTS.md', 'source': 'convention'}])
+        self.assertEqual(report['metrics']['reachability']['starts'],
+                         [{'path': 'AGENTS.md', 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'loads': 'always'}])
+        self.assertEqual(report['conventions'], {'enabled': True, 'tables': ['agents-md@1', 'claude-code@1', 'claude-plugin@1'],
+                                                 'detected': [{'harness': 'agents-md', 'table': 'agents-md@1', 'base': '.'}],
+                                                 'rules': [{'harness': 'agents-md', 'table': 'agents-md@1', 'base': '.', 'rule': 'instructions', 'loads': 'always',
+                                                            'patterns': ['AGENTS.md'], 'files': 1, 'paths': ['AGENTS.md']}]})
+        self.assertRegex(report['conventionsHash'], '^[0-9a-f]{64}$')
+        keys = list(report)
+        self.assertEqual(keys[keys.index('metrics'):keys.index('metrics') + 7],
+                         ['metrics', 'scope', 'conventions', 'suiteHash', 'contractHash', 'scopeHash', 'conventionsHash'])
 
     def test_ids_are_stable_across_copies_and_line_insertions(self):
         original = self.audit()
@@ -213,7 +222,13 @@ class AuditReportTests(unittest.TestCase):
         size = lambda relative: os.path.getsize(self.root / relative)
         self.assertEqual(mass['entries'], [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'},
                                            {'path': 'sub/CLAUDE.md', 'bytes': size('sub/CLAUDE.md'), 'source': 'convention'}])
-        self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}]})
+        # The AGENTS.md harness loads the root AGENTS.md; Claude Code is not detected (no CLAUDE.md, CLAUDE.local.md
+        # or .claude/ at the root), and the nested CLAUDE.md never sums.
+        self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}],
+                                                'byHarness': {'agents-md': {'table': 'agents-md@1', 'bytes': size('AGENTS.md'),
+                                                                            'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention', 'rule': 'instructions'}]}}})
+        without = self.audit('--no-conventions')['metrics']['mass']['alwaysLoaded']
+        self.assertEqual(without, {key: value for key, value in mass['alwaysLoaded'].items() if key != 'byHarness'})
         self.assertEqual(mass['reachableByHops'], [{'hops': 0, 'files': 2, 'bytes': size('AGENTS.md') + size('sub/CLAUDE.md')},
                                                    {'hops': 1, 'files': 2, 'bytes': size('docs/guia.md') + size('regras/politica.md')}])
         self.assertEqual(mass['documentsBytes'], sum(size(path) for path in [*FILES, 'sub/CLAUDE.md']))
@@ -486,7 +501,8 @@ class AuditReportTests(unittest.TestCase):
         self.assertIn('compare-audit', ' '.join(schema['workflow']['overhaul']))
         evaluation_scope(schema['scopeContract']['example'])
         flags = {flag['flag']: flag for flag in schema['commands']['audit']}
-        self.assertEqual(set(flags), {'--root', '--suite', '--scope', '--summary', '--code', '--source', '--top', '--fail-on'})
+        self.assertEqual(set(flags), {'--root', '--suite', '--scope', '--no-conventions', '--summary', '--code', '--source', '--top', '--fail-on'})
+        self.assertFalse(flags['--no-conventions']['takesValue'])
         self.assertFalse(flags['--summary']['takesValue'])
         self.assertTrue(flags['--fail-on']['repeatable'] and flags['--code']['repeatable'] and flags['--source']['repeatable'])
         self.assertEqual({flag['flag'] for flag in schema['commands']['compare-audit']}, {'--before', '--after', '--fail-on'})

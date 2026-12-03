@@ -180,6 +180,45 @@ test('model resolution: root-relative and unique-name references are shown on th
   expect(errors).toEqual([]);
 });
 
+test('model resolution: a target found by unique suffix in another project says so on the relation and in the evidence', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-other-project-')), 'clientes');
+  writeTree(root, {
+    'loja/CLAUDE.md': '# Loja\n[Guia](docs/guia.md)\n',
+    'loja/docs/guia.md': '# Guia\nPublique com `scripts/deploy.sh`.\n',
+    'caixa/CLAUDE.md': '# Caixa\n',
+    'caixa/scripts/deploy.sh': 'echo\n',
+  });
+  const workspace = await openOnlyWithWorkspace(page, root);
+  const edge = (await workspace()).edges.find((item: any) => item.raw === 'scripts/deploy.sh');
+  expect([edge.resolvedBy, edge.otherProject]).toEqual(['suffix', join(root, 'caixa')]);
+  await page.goto('/');
+  await page.keyboard.press('Control+k');
+  await page.getByLabel('Buscar arquivos').fill('scripts/deploy');
+  await page.locator('.search-results button', { hasText: 'deploy.sh' }).click();
+  await expect(page.locator('.inspector h2')).toHaveText('deploy.sh');
+  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  const row = page
+    .locator('.relation-list')
+    .last()
+    .locator('.relation-row', { hasText: 'guia.md' });
+  await expect(row.locator('.resolution-mark')).toHaveText(
+    '(resolvida por sufixo único, em outro projeto: caixa)',
+  );
+  await expect(row.locator('.resolution-mark')).toHaveAttribute(
+    'title',
+    /O destino pertence a outro projeto/,
+  );
+  await row.locator('.relation-evidence').click();
+  await expect(page.locator('.evidence-item .resolution-note strong')).toHaveText(
+    'Resolvida por sufixo único, em outro projeto: caixa.',
+  );
+  await expect(page.locator('.evidence-item .resolution-note')).toContainText(
+    'O destino pertence a outro projeto',
+  );
+});
+
 test('audit panel: filter totals, unreachable candidates, ambiguity candidates, counted scope and separate structural signals in both themes', async ({
   page,
 }) => {

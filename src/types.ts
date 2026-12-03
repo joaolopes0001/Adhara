@@ -32,7 +32,9 @@ export type FileNode = {
 };
 /**
  * Cascade step that resolved an edge target; null when the target was not resolved (missing, external, unscanned or declared).
- * `root-dot`: a `./x` mention (backticks or prose) found from the opened root. A step may also find a destination past the
+ * `root-dot`: a `./x` mention (backticks or prose) found from the opened root. `root-up`: a `../x` mention found from an
+ * opened root that holds the file, as from a working directory. `extension`: a Markdown link without an extension found as
+ * the `.md` (or `.markdown`) file of that name in the same place. A step may also find a destination past the
  * inventory limit: the target is then an `unscanned` placeholder.
  */
 export type ResolvedBy =
@@ -40,6 +42,8 @@ export type ResolvedBy =
   | 'skill'
   | 'root'
   | 'root-dot'
+  | 'root-up'
+  | 'extension'
   | 'basename'
   | 'suffix'
   | 'skill-basename'
@@ -58,6 +62,11 @@ export type Relation = {
   confidence: string;
   resolvedBy: ResolvedBy | null;
   declared?: { kind: ScopeKind; pattern: string };
+  /**
+   * The name step (a unique name or suffix) found the target in another project: the nearest folder with AGENTS.md or
+   * CLAUDE.md above it, which is neither that of the source nor above or below it.
+   */
+  otherProject?: string;
 };
 export type Root = {
   path: string;
@@ -185,8 +194,23 @@ export type ScopePattern = {
   root?: string;
 };
 export type Scope = { source: 'flag' | 'manifest' | null; patterns: ScopePattern[] };
+/** A harness whose files the reader knows by convention (server/harness.py). */
+export type Harness = 'claude-code' | 'claude-plugin' | 'agents-md';
+/**
+ * A starting point of the reading. `convention` with `harness`: a file that harness loads by itself, `always` (at
+ * the start of a session) or on a `trigger` (when invoked, or when a file of its folder is read); without
+ * `harness`, an AGENTS.md or CLAUDE.md the tables do not name. `declared`: the declared scope also names it.
+ */
+export type ReachabilityStart = {
+  node: string;
+  source: 'convention' | 'declared-entry' | 'implicit-load';
+  harness?: Harness;
+  rule?: string;
+  loads?: 'always' | 'trigger';
+  declared?: 'declared-entry' | 'implicit-load';
+};
 export type Reachability = {
-  starts: { node: string; source: 'convention' | 'declared-entry' | 'implicit-load' }[];
+  starts: ReachabilityStart[];
   documents: number;
   reachable: number;
   unreachable: number;
@@ -218,7 +242,7 @@ export type Stats = {
     unscanned?: number;
   };
   inventory: Inventory;
-  /** Written syntax that is not a reference, by reason (variable, template, elision, code, manifest-key, fenced, cut, txt, too-long). */
+  /** Written syntax that is not a reference, by reason (variable, template, elision, code, manifest-key, fenced, cut, txt, too-long, shell, convention-name). */
   ignored: Record<string, number>;
   /** `stop`: `git` (probed up to that ancestor), `none` (no repository above) or `home` (the `.git` is the home folder's or above it). */
   probe: {
@@ -244,6 +268,26 @@ export type Stats = {
     maxFanout: { node: string; count: number } | null;
   };
   reachability: Reachability | null;
+  /**
+   * Harness conventions of the scan: the tables (`claude-code@1`…), the detected bases (an opened root, or a plugin
+   * folder) and what each rule matched. `enabled` false: read without them.
+   */
+  conventions?: {
+    enabled: boolean;
+    tables?: string[];
+    detected?: { harness: Harness; base: string; root: string }[];
+    rules?: {
+      harness: Harness;
+      table: string;
+      base: string;
+      root: string;
+      rule: string;
+      loads: 'always' | 'trigger';
+      patterns: string[];
+      files: string[];
+      unread?: string[];
+    }[];
+  };
 };
 export type LogicalObject = {
   id: string;
@@ -318,6 +362,7 @@ function labels<K extends string>(words: Record<K, () => string>): Record<K, str
 export const kinds: Record<string, string> = labels({
   entry: () => t('Instructions'),
   skill: () => t('Skill'),
+  agent: () => t('Agent'),
   manifest: () => t('Manifest'),
   memory: () => t('Memory'),
   file: () => t('File'),
@@ -325,6 +370,10 @@ export const kinds: Record<string, string> = labels({
   unresolved: () => t('Reference'),
   symlink: () => t('Symlink'),
 });
+/** Type of a logical object: the reader's own (skill, agent) in the interface language; a declared one as written. */
+export function objectType(type: string) {
+  return type === 'skill' ? t('Skill') : type === 'agent' ? t('Agent') : type;
+}
 export const relations: Record<string, string> = labels({
   markdown: () => t('Markdown link'),
   'markdown-reference': () => t('Reference link'),
@@ -334,6 +383,7 @@ export const relations: Record<string, string> = labels({
   manifest: () => t('Manifest metadata'),
   declared: () => t('Declared relation'),
   scope: () => t('Scope by convention'),
+  hook: () => t('Hook'),
 });
 export const statuses: Record<string, string> = labels({
   resolved: () => t('Found'),
@@ -352,6 +402,8 @@ export const resolutions: Record<string, string> = labels({
   skill: () => t("by the Skill's root"),
   root: () => t('by the open project'),
   'root-dot': () => t('by the open project (./ read from the root)'),
+  'root-up': () => t('by the open project (../ read from the root)'),
+  extension: () => t('by adding the extension'),
   basename: () => t('by unique name'),
   suffix: () => t('by unique suffix'),
   'skill-basename': () => t('by unique name in the Skill itself'),
@@ -376,6 +428,14 @@ function resolutionExplanation(mode: string) {
       return t(
         "A ./ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from the open project, like a working directory. A ./ Markdown link has no such fallback.",
       );
+    case 'root-up':
+      return t(
+        "A ../ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from an open project that contains the source, like a working directory. A ../ Markdown link has no such fallback.",
+      );
+    case 'extension':
+      return t(
+        'A Markdown link without an extension that does not exist as written; it was resolved by the Markdown file with that name and the .md or .markdown extension, in the same folder.',
+      );
     case 'basename':
       return t(
         'The path does not exist from the source nor from the open projects; a single file listed in the root of the source has that name. Check that it is the intended target.',
@@ -395,6 +455,12 @@ function resolutionExplanation(mode: string) {
     default:
       return undefined;
   }
+}
+/** Why a target the name step found is marked as in another project (`Relation.otherProject`). */
+export function otherProjectNote() {
+  return t(
+    'The target belongs to another project: the nearest folder with AGENTS.md or CLAUDE.md above it is neither that of the source nor one above or below it.',
+  );
 }
 /** Label of a non-direct cascade step; a mode unknown to this interface gets a generic label instead of disappearing. */
 export function resolutionLabel(mode: string | null | undefined) {

@@ -12,14 +12,17 @@ from array import array
 from bisect import bisect_left, bisect_right
 from collections import deque
 from contextlib import contextmanager
+from itertools import chain as chained
 from pathlib import Path
 from statistics import median_low
 from urllib.parse import unquote, urlsplit
 
 try:
+    from . import harness
     from .scope import Declaration, validate_scope
     from .texts import number, of, say
 except ImportError:
+    import harness
     from scope import Declaration, validate_scope
     from texts import number, of, say
 
@@ -41,7 +44,16 @@ DOCUMENTS = {'.md', '.markdown', '.txt'}
 MAX_CANDIDATES = 20
 # frontmatter-name: a wikilink `[[x]]` resolved by the one file whose frontmatter declares `name: x`.
 # root-dot: a `./x` path mention (backticks or prose) found from the opened root, not from its file.
-RESOLUTION_MODES = ('file', 'frontmatter-name', 'skill', 'root', 'root-dot', 'skill-basename', 'skill-suffix', 'basename', 'suffix')
+# root-up: a `../x` path mention found from an opened root, as from a working directory, not from its file.
+# extension: a Markdown link without an extension (`[x](./loop)`) found as `loop.md` in that same place.
+RESOLUTION_MODES = ('file', 'frontmatter-name', 'skill', 'root', 'root-dot', 'root-up', 'extension', 'skill-basename', 'skill-suffix', 'basename', 'suffix')
+# The name step of the cascade (a unique name or suffix): the modes whose target may lie in another project.
+NAME_STEP = frozenset({'skill-basename', 'skill-suffix', 'basename', 'suffix'})
+# File names that a harness or a tool gives by convention. Written without a folder (`SKILL.md`), the
+# mention names the convention, not one file: it resolves from the file, the skill or the roots, never
+# by the only file of that name elsewhere, and without a target it is ignored (`convention-name`).
+CONVENTION_NAMES = frozenset({'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'SKILL.md', 'README.md', 'settings.json', 'settings.local.json',
+                              'plugin.json', 'hooks.json', '.mcp.json', 'agent-architecture.json', 'package.json'})
 MARKDOWN = {'.md', '.markdown'}
 # Frontmatter header bound, delimiters included: past it (or without a closing line) there is none.
 FRONTMATTER_MAX_LINES = 200
@@ -58,7 +70,8 @@ NAME_FORMS = {'path': {'name', 'word'}, 'markdown': {'word'}, 'markdown-referenc
 # source (existence only, never content): at most this many ancestors, stopping at one with .git.
 PROBE_LEVELS = 3
 # Written syntax that is not a reference: no edge, placeholder or finding, counted in stats.ignored.
-IGNORED_REASONS = ('variable', 'template', 'elision', 'code', 'manifest-key', 'fenced', 'cut', 'txt', 'too-long')
+# `shell`: a hook command that does not split as POSIX shell (an unclosed quote).
+IGNORED_REASONS = ('variable', 'template', 'elision', 'code', 'manifest-key', 'fenced', 'cut', 'txt', 'too-long', 'shell', 'convention-name')
 # A written reference longer than this (bytes) is not resolved: no path is that long, and a
 # hostile line would otherwise cost one lstat per component of every prefix.
 MAX_REFERENCE_BYTES = 4096  # the address a reference names (PATH_MAX)
@@ -153,6 +166,8 @@ def excerpt(stripped, at, size):
     return ('…' if start > 0 else '') + stripped[start:end] + ('…' if end < len(stripped) else '')
 
 
+# `@path` import: the token ends after the extension (`@x/y.mdx` and `@pkg.md@latest` are not `x/y.md` or `pkg.md`).
+IMPORT = re.compile(r'(?:^|\s)@((?:[\w.~/-]+/)?[\w.-]+\.(?:md|txt|json))(?![\w@-])')
 # A reference definition line: `[label]: destination`, then nothing or what starts as a title
 # (`"`, `'` or `(`, which may hold escapes or go on to the next line). Running text after the
 # destination (`[guide]: read it first.`) makes it prose, not a definition.
@@ -165,6 +180,17 @@ WRITTEN_DESTINATION = re.compile(r'\]\(\s*(?:<([^<>\n]+)>|((?:[^\s()]|\([^()]*\)
 # '<', titles their own delimiter): otherwise each '[', '<' or quote rescans the rest of the line, and one
 # long hostile line costs minutes.
 INLINE_LINK = re.compile(r'!?\[[^\[\]]*\]\(\s*(?:<([^<>]+)>|((?:[^\s()]|\([^()]*\))+))(?:\s+(?:"[^"\n]*"|\'[^\'\n]*\'|\([^()\n]*\)))?\s*\)')
+# The second line of an inline link whose text runs over two lines: `text](destination "title")` from the
+# start of the line, the text without brackets, the rest as in INLINE_LINK.
+LINK_TAIL = re.compile(INLINE_LINK.pattern.replace(r'!?\[[^\[\]]*\]\(', r'[^\[\]]*\]\(', 1))
+# Lines that start or are another block than a paragraph line (CommonMark, without the cases a line
+# alone does not tell): they bound a link text over two lines. A list marker counts at any indent.
+ATX_HEADING = re.compile(r' {0,3}#{1,6}(?:[ \t]|$)')
+SETEXT_UNDERLINE = re.compile(r' {0,3}(?:=+|-+)[ \t]*$')
+THEMATIC_BREAK = re.compile(r' {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$')
+HTML_START = re.compile(r' {0,3}<')
+LIST_MARKER = re.compile(r'[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')
+QUOTE_MARKER = re.compile(r' {0,3}>[ \t]?')
 
 
 def link_label(text):
@@ -328,6 +354,27 @@ def json_string_locations(text):
     yield from value(())
 
 
+def parsed_json(text):
+    """(data, string locations, newline offsets) of a JSON text, or None when it is not valid JSON."""
+    if text is None:
+        return None
+    try:
+        data = json.loads(text)
+        locations = list(json_string_locations(text))
+    except (ValueError, RecursionError):
+        return None
+    return data, locations, [match.start() for match in re.finditer('\n', text)]
+
+
+def executable(path):
+    """Whether a regular file has an execute bit (for anyone), by lstat: metadata only, never content."""
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        return True  # not known: no finding
+    return not stat.S_ISREG(mode) or bool(mode & 0o111)
+
+
 def within(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
 
@@ -351,7 +398,12 @@ def kind(path, parts=None):
         return 'skill'
     if path.name in {'agent-architecture.json', '.mcp.json', 'plugin.json', 'manifest.json'}:
         return 'manifest'
-    if any(p.lower() in {'memory', 'memoria', 'memória', 'memories'} for p in (path.parts if parts is None else parts)):
+    parts = path.parts if parts is None else parts
+    # A Claude Code sub-agent (`.claude/agents/**/*.md`) before memory: `.claude/agents/memory/x.md` is an agent.
+    # The `agents/` folder of a plugin is decided after the walk, when the plugin roots are known.
+    if path.suffix == '.md' and any(parts[index] == '.claude' and parts[index + 1] == 'agents' for index in range(len(parts) - 2)):
+        return 'agent'
+    if any(p.lower() in {'memory', 'memoria', 'memória', 'memories'} for p in parts):
         return 'memory'
     return 'file'
 
@@ -447,12 +499,13 @@ def _scalar(value):
     return text or None
 
 
-def declared_name(text):
-    """Identity declared by a Markdown frontmatter (`name:`), or None. Never raises.
+def frontmatter(text):
+    """[(key, value, continued)] of the top-level keys of a Markdown frontmatter, or None without one. Never raises.
 
     Minimal and bounded reader of untrusted input, not a YAML parser; rules in docs/reading-model.md,
     section "Wikilinks and declared identity". Quoted values and flow collections that continue on later
-    lines are followed, so a `name:` inside them is never a key.
+    lines are followed, so a key inside them is never a top-level key; `continued` marks a value that goes
+    on past its line. A value still open at the closing line leaves the file without a frontmatter.
     """
     head = text[:FRONTMATTER_MAX_BYTES + 1]  # characters never outnumber bytes
     size = 0
@@ -462,13 +515,13 @@ def declared_name(text):
     if lines[0].rstrip(' \t') != '---':
         return None
     size += len(lines[0].encode())
-    state, names = None, []
+    state, keys = None, []
     for line in lines[1:FRONTMATTER_MAX_LINES]:
         size += 1 + len(line.encode())
         if size > FRONTMATTER_MAX_BYTES:
             return None
         if line.rstrip(' \t') == '---':
-            return names[0] if state is None and len(names) == 1 else None
+            return keys if state is None else None
         if state is not None:
             quote, depth, end = _advance(line, *state)
             if depth < 0:
@@ -487,9 +540,15 @@ def declared_name(text):
                 return None
             if end is None:
                 state = (quote, depth)
-        if key == 'name':
-            names.append(_scalar(value) if state is None else None)
+        keys.append((key, value, state is not None))
     return None
+
+
+def declared_name(text):
+    """Identity declared by a Markdown frontmatter (`name:`), or None. Never raises."""
+    keys = frontmatter(text)
+    names = [None if continued else _scalar(value) for key, value, continued in keys or () if key == 'name']
+    return names[0] if len(names) == 1 else None
 
 
 def references(text, suffix, manifest=True, ignored=None):
@@ -549,6 +608,75 @@ def fence_contexts(lines):
     return contexts
 
 
+def frontmatter_lines(lines):
+    """How many leading lines a frontmatter block takes (0 without one), within the bound of the frontmatter reader."""
+    if lines and lines[0].lstrip('﻿').rstrip(' \t') == '---':
+        for index in range(1, min(len(lines), FRONTMATTER_MAX_LINES)):
+            if lines[index].rstrip(' \t') == '---':
+                return index + 1
+    return 0
+
+
+def outside_code(text):
+    """`text` without its inline code spans and escaped pipes: what a table cell separator is looked for in."""
+    return re.sub(r'`[^`]*`', '', text.replace('\\|', ''))
+
+
+def wrapped_links(lines, contexts):
+    """Inline links whose text runs over two lines, by index of the line of `](`: {index: (destination, column)}.
+
+    Rules: docs/reading-model.md, section "Extraction". The two lines are of one paragraph, one list item
+    or one quote at the same depth; neither crosses into another block (list item, heading, setext
+    underline, thematic break, HTML, reference definition, table row, indented code, fence or frontmatter).
+    The first ends with an open `[`, the second starts with the rest of the text and `](destination)`.
+    Linear in the text.
+    """
+    found = {}
+    if contexts is None:
+        return found
+    start = frontmatter_lines(lines)
+    content, depth, listed = [], [], []
+    for index, line in enumerate(lines):
+        at, level = 0, 0
+        while (marker := QUOTE_MARKER.match(line, at)) is not None:
+            at, level = marker.end(), level + 1
+        body = line[at:]
+        # Inside a list item: its marker line and the lines that follow it without a blank one.
+        listed.append(bool(LIST_MARKER.match(body)) or bool(
+            index and listed[-1] and body.strip() and content[-1].strip() and depth[-1] == level))
+        content.append(body)
+        depth.append(level)
+    for index in range(start, len(lines) - 1):
+        first, second = content[index], content[index + 1]
+        if contexts[index] or contexts[index + 1] or not first.strip() or not second.strip() or depth[index] != depth[index + 1]:
+            continue
+        if '|' in outside_code(first) or '|' in outside_code(second):
+            continue  # a table row
+        indent = len(first.expandtabs(4)) - len(first.expandtabs(4).lstrip(' '))
+        if indent >= 4 and not listed[index]:
+            continue  # indented code
+        if THEMATIC_BREAK.match(first) or SETEXT_UNDERLINE.match(first):
+            continue
+        marker = LIST_MARKER.match(first)
+        text = first[marker.end():] if marker else first
+        if ATX_HEADING.match(text) or HTML_START.match(text) or DEFINITION.fullmatch(first):
+            continue
+        if (LIST_MARKER.match(second) or ATX_HEADING.match(second) or SETEXT_UNDERLINE.match(second) or THEMATIC_BREAK.match(second)
+                or HTML_START.match(second) or DEFINITION.fullmatch(second)):
+            continue
+        # The last `[` of the first line, open: no `]` after it, not escaped, not `[[`, outside inline code.
+        opening = first.rfind('[')
+        if opening < 0 or ']' in first[opening:] or (opening and first[opening - 1] in '\\[') or first[:opening].count('`') % 2:
+            continue
+        rest = second.lstrip()
+        tail = LINK_TAIL.match(rest)
+        if tail is None or (first[opening:].count('`') + rest[:rest.index(']')].count('`')) % 2:
+            continue
+        column = len(lines[index + 1]) - len(rest) + (tail.start(1) if tail[1] else tail.start(2))
+        found[index + 1] = (tail[1] or tail[2], column)
+    return found
+
+
 def extract(text, suffix, manifest=True, ignored=None):
     """(raw, syntax, line, evidence, fence, code) for each reference of a text.
 
@@ -568,6 +696,7 @@ def extract(text, suffix, manifest=True, ignored=None):
     data = lower == '.txt'
     lines = text.splitlines()
     contexts = fence_contexts(lines) if lower in MARKDOWN else None
+    wrapped = wrapped_links(lines, contexts)
     # Reference definitions, as in CommonMark: a line holding only a label, a destination and at
     # most a title; the label is matched case-folded with its inner whitespace collapsed, and the
     # first definition of a label wins. One inside a fenced block is an example: it names its own
@@ -584,7 +713,8 @@ def extract(text, suffix, manifest=True, ignored=None):
         if context == 'fence':
             continue
         seen = set()
-        found = []
+        # A link whose text started on the line above is read on the line of its destination.
+        found = [(wrapped[n - 1][0], 'markdown', wrapped[n - 1][1])] if n - 1 in wrapped else []
         for m in INLINE_LINK.finditer(line):
             found.append((m[1] or m[2], 'markdown', m.start(1) if m[1] else m.start(2)))
         # A definition line names its own destination, even when an earlier definition of
@@ -610,9 +740,13 @@ def extract(text, suffix, manifest=True, ignored=None):
             if code_wikilink(content.split('#')[0].strip()):
                 codes.add(content)
             found.append((content, 'wiki', m.start(1)))
+        spans = []
         for m in re.finditer(r'`([^`\n]+)`', line):
+            spans.append(m.span())
             raw = m[1].strip()
             at = m.start(1) + len(m[1]) - len(m[1].lstrip())
+            if raw.startswith('@'):
+                raw, at = raw[1:], at + 1  # `@x` in code is no import: a mention of x
             if too_long(raw):
                 skip('too-long')
                 continue
@@ -632,8 +766,10 @@ def extract(text, suffix, manifest=True, ignored=None):
                 named = None
             if named or (re.match(r'^(?:\./|\.\./|~/|/)', raw) and not re.search(r'[=*{}<>]', raw)):
                 found.append((raw, 'path', at))
-        for m in re.finditer(r'(?:^|\s)@((?:[\w.~/-]+/)?[\w.-]+\.(?:md|txt|json))', line):
-            found.append((m[1], 'import', m.start(1)))
+        for m in IMPORT.finditer(line):
+            # Only outside code: in inline code or a fenced block, `@x` is a mention of x, under the block's rules.
+            code_span = context is not None or any(start <= m.start(1) < end for start, end in spans)
+            found.append((m[1], 'path' if code_span else 'import', m.start(1)))
         # Unquoted explicit relative/home/absolute paths, outside Markdown spans. A match
         # never starts inside a path token: after `.`, `../x.md` would yield `./x.md`.
         # A leading elision (`…/a/b.py`, `.../a/b.py`) is part of the written path.
@@ -785,8 +921,9 @@ class ReaderError(Exception):
         super().__init__(f'{self.kind} in {self.where}')
 
 
-def scan(root_strings, scope=None):
-    """Scan roots. `scope` (a loaded JSON object, e.g. from --scope) replaces embedded declarations.
+def scan(root_strings, scope=None, conventions=True):
+    """Scan roots. `scope` (a loaded JSON object, e.g. from --scope) replaces embedded declarations;
+    `conventions` false leaves out the starting points of the harness tables (server/harness.py).
 
     A problem with what was asked raises InvalidInput (OSError for a root that cannot be resolved);
     any other failure during the reading is a defect of the reader, raised as ReaderError.
@@ -805,12 +942,12 @@ def scan(root_strings, scope=None):
         if not Path(p).is_dir():
             raise InvalidInput(say('Not a folder: {path}', path=p))
     try:
-        return read(roots, scope)
+        return read(roots, scope, conventions)
     except Exception as exc:
         raise ReaderError(exc) from exc
 
 
-def read(roots, scope):
+def read(roots, scope, conventions=True):
     """The reading of validated roots (absolute, resolved, distinct directories) with a validated scope."""
     root_paths = [Path(p) for p in roots]
     nodes, edges, issues, signals, texts, objects = {}, [], [], [], {}, []
@@ -834,7 +971,7 @@ def read(roots, scope):
                           'kind': typ or kind(p, (os.path.basename(outer), *(below(key, outer) or '').split('/')) if outer else None),
                           'status': status, 'root': owner, 'roots': memberships}
         return key
-    def add_edge(source, target, typ, line=0, evidence='', raw='', origin=None, resolved_by=None, declared=None):
+    def add_edge(source, target, typ, line=0, evidence='', raw='', origin=None, resolved_by=None, declared=None, project=None):
         key = (source, target, typ, line, origin or source, raw if typ == 'declared' else '')
         if key in edge_keys:
             return
@@ -844,7 +981,8 @@ def read(roots, scope):
         edge_keys.add(key)
         edges.append({'id': identity(*key), 'source': source, 'target': target, 'kind': typ,
                       'line': line, 'evidence': evidence, 'raw': raw, 'origin': origin or source, 'confidence': 'deterministic',
-                      'resolvedBy': resolved_by, **({'declared': {'kind': declared['kind'], 'pattern': declared['pattern']}} if declared else {})})
+                      'resolvedBy': resolved_by, **({'declared': {'kind': declared['kind'], 'pattern': declared['pattern']}} if declared else {}),
+                      **({'otherProject': project} if project else {})})
     def walk_error(exc):
         issue('unreadable', str(exc), exc.filename)
     per_root_budget = max(1, MAX_FILES // max(1, len(root_paths)))
@@ -1164,8 +1302,18 @@ def read(roots, scope):
                             omitted=limit_below.get(folder_key(root), 0), minimum=minimum,
                             **({'entries': len(mine), 'example': below(mine[0], root)} if mine else {})), root)
     del in_direct, omitted_below, limit_below, minimum_below, unlisted, illegible, cut_short  # walk bookkeeping, not needed past this point
+    # Plugin roots: each folder with `.claude-plugin/plugin.json`. The Markdown of their `agents/` folder is
+    # of kind agent, like `.claude/agents/` (kind() alone cannot tell: the plugin may be listed after it).
+    plugin_suffix = '/' + harness.PLUGIN_MANIFEST
+    plugin_roots = sorted(key[:-len(plugin_suffix)] for key, record in nodes.items()
+                          if key.endswith(plugin_suffix) and record['kind'] == 'manifest')
+    if plugin_roots:
+        prefixes = tuple(root + '/agents/' for root in plugin_roots)
+        for key, record in nodes.items():
+            if record['kind'] in {'file', 'memory'} and key.endswith('.md') and key.startswith(prefixes):
+                record['kind'] = 'agent'
     # Instruction files and manifests get the text budget first, then Markdown, then other text.
-    priorities = {'entry': 0, 'manifest': 1, 'skill': 2, 'memory': 3}
+    priorities = {'entry': 0, 'manifest': 1, 'skill': 2, 'agent': 2, 'memory': 3}
     budget = {}  # owner root -> {count, bytes, byTopLevel} of the files left out by the text budget
 
     def left_out(p, size):
@@ -1420,6 +1568,7 @@ def read(roots, scope):
                     declaration.patterns[index]['files'] += 1
                     declared_starts[n] = 'declared-entry' if declaration.patterns[index]['kind'] == 'entries' else 'implicit-load'
                     started = True
+    convention_starts, conventions_stats = harness_conventions(nodes, texts, roots, plugin_roots) if conventions else ({}, None)
     def absorb(source, clean, p):
         """Earliest declared pattern matching the written reference or its file-relative path."""
         written = None
@@ -1544,19 +1693,21 @@ def read(roots, scope):
                     break
         return probe_cache[(outer, ref)]
 
-    def self_named(source, ref):
+    def self_named(source, ref, dot=False):
         """A reference that starts with the name of the source's outermost root (`project/a/b.md`, written
-        from the folder above it) tried from that root, after every step failed: (target, 'root') or (None, None)."""
+        from the folder above it) tried from that root, after every step failed: (target, mode) or (None, None).
+        A `./project/a/b.md` mention (`dot`) keeps the mode of its retreat, root-dot."""
         outer = min(nodes[source]['roots'], key=len)
         first, _, rest = ref.partition('/')
         if rest and first == os.path.basename(outer) and known(posixpath.join(outer, rest)):
-            return posixpath.join(outer, rest), 'root'
+            return posixpath.join(outer, rest), 'root-dot' if dot else 'root'
         return None, None
 
-    def cascade(source, folder, ref, directory, dot=False):
+    def cascade(source, folder, ref, directory, dot=False, convention=False):
         """Steps 2-4 for an unanchored reference whose file-relative target is missing.
 
-        A `./` path mention (`dot`) that retreats only tries the opened roots (root-dot). Every step
+        A `./` path mention (`dot`) that retreats only tries the opened roots (root-dot). A name of
+        CONVENTION_NAMES mentioned without a folder (`convention`) stops before the name step. Every step
         consults the inventory and the names-only index, so a destination past the
         inventory budget is found by existence (an `unscanned` placeholder).
         """
@@ -1566,7 +1717,7 @@ def read(roots, scope):
         for root in containing(nodes[source]['roots']):
             if known(str(Path(root) / ref)):
                 return str(Path(root) / ref), 'root-dot' if dot else 'root', None
-        if directory or dot:
+        if directory or dot or convention:
             return None, None, None
         owner = nodes[source]['root']
         _, listed = suffix_options(owner, ref)
@@ -1594,9 +1745,85 @@ def read(roots, scope):
         steps += [str(Path(root) / ref) for root in containing(nodes[source]['roots'])]
         outer = min(nodes[source]['roots'], key=len)
         first, _, rest = ref.partition('/')
-        if not dot and rest and first == os.path.basename(outer):
+        if rest and first == os.path.basename(outer):
             steps.append(posixpath.join(outer, rest))
         return next((step for step in steps if placeholder_status(Path(step)) == 'unscanned'), None)
+
+    def root_up(source, folder, ref):
+        """A `../x` path mention missing from the folder of its file, tried from each opened root that holds the
+        file, as from a working directory: (target, 'root-up') for a destination inside an opened root, (None,
+        None) otherwise, and the first of those paths that goes through a folder the reader does not read."""
+        unread = None
+        for root in containing(nodes[source]['roots']):
+            candidate = posixpath.normpath(posixpath.join(root, ref))
+            if root == str(folder) or not owners(candidate):
+                continue  # the file's own folder was tried; above every root, it is up_probe's
+            if known(candidate):
+                return candidate, 'root-up', None
+            if unread is None and placeholder_status(Path(candidate)) == 'unscanned':
+                unread = candidate
+        return None, None, unread
+    up_probed = set()
+
+    def up_probe(source, folder, ref):
+        """The probe's answer for a `../x` path mention read from an opened root that holds its file and landing
+        above every opened root: {path, ancestor, levels, repository, relative} or None. The same checks as
+        `probe`: only below the ancestors it tests (up to the repository, at most PROBE_LEVELS), existence by
+        lstat, no symbolic link between the ancestor and the destination."""
+        outer = min(nodes[source]['roots'], key=len)
+        chain = ancestors_of[outer]
+        for root in containing(nodes[source]['roots']):
+            candidate = posixpath.normpath(posixpath.join(root, ref))
+            if root == str(folder) or owners(candidate):
+                continue
+            for levels, ancestor in enumerate(chain, 1):
+                rest = below(candidate, ancestor)
+                if rest is None:
+                    continue
+                if (outer, candidate) not in up_probed:
+                    up_probed.add((outer, candidate))
+                    probe_counts[outer] = probe_counts.get(outer, 0) + 1
+                current, present = ancestor, True
+                for part in rest.split('/'):
+                    current = posixpath.join(current, part)
+                    if os.path.islink(current) or not os.path.lexists(current):
+                        present = False
+                        break
+                if present:
+                    return {'path': candidate, 'ancestor': ancestor, 'levels': levels, 'repository': chain[-1],
+                            'relative': posixpath.relpath(candidate, outer)}
+                break  # the nearest tested ancestor that holds the path decides
+        return None
+    instruction_cache = {}
+
+    def instructions_of(folder, root):
+        """The nearest folder from `folder` up to `root`, both included, holding an AGENTS.md or CLAUDE.md the
+        reader knows: the project a file belongs to, or None. Each folder is looked at once per root."""
+        chain, current, found = [], folder, None
+        while True:
+            if (current, root) in instruction_cache:
+                found = instruction_cache[(current, root)]
+                break
+            chain.append(current)
+            if any(known(posixpath.join(current, name)) for name in ENTRY):
+                found = current
+                break
+            if current == root or below(current, root) is None:
+                break
+            current = os.path.dirname(current)
+        for item in chain:
+            instruction_cache[(item, root)] = found
+        return found
+
+    def other_project(source, folder, target):
+        """The project of a candidate found by the name step, when it is a cousin of the source's: neither the
+        same, nor above, nor below it (docs/reading-model.md, "Cascade resolution"); None otherwise, and when
+        one of the two has no project of its own."""
+        owner = nodes[source]['root']
+        mine, theirs = instructions_of(str(folder), owner), instructions_of(os.path.dirname(target), owner)
+        if mine and theirs and mine != theirs and below(mine, theirs) is None and below(theirs, mine) is None:
+            return theirs
+        return None
     resolution_cache, option_cache, hidden_counts = {}, {}, {}
 
     def suffix_options(owner, ref):
@@ -1653,12 +1880,16 @@ def read(roots, scope):
             hidden_counts[key] = (candidates, sum(candidate not in inventoried_paths for candidate in candidates))
         return hidden_counts[key][1]
 
-    def resolve(source, raw, typ, line=None, evidence=None, quiet=False):
+    def resolve(source, raw, typ, line=None, evidence=None, quiet=False, start=None):
         """Return (target, resolvedBy, declaration, outcome, candidates, form, extra) or None when ignored.
 
+        `start`: the folder a relative reference starts from, when it is not the source's own (the path
+        fields of a plugin manifest start from the plugin root).
+
         outcome: resolved | unscanned | external | declared | missing | unverified |
-        outside-root | ambiguous. form: path | name | word (see NAME_FORMS). extra:
-        {reason} of unverified, {path, ancestor, levels, relative} of outside-root.
+        outside-root | ambiguous | convention-name (ignored by `usable`). form: path | name | word (see NAME_FORMS). extra:
+        {reason} of unverified, {path, ancestor, levels, relative} of outside-root, {project} of a target
+        the name step found in another project (`other_project`).
         No placeholder is created here (`settle` does it), so a reference the caller
         ignores leaves no trace in the model.
         """
@@ -1707,14 +1938,19 @@ def read(roots, scope):
         # ancestors included), so the directory remains a complete cache key.
         # A file: URI is anchored while the same bare path may descend the cascade;
         # a `./` path mention also tries the opened roots, a `./` Markdown link does not.
-        folder = Path(source).parent
+        folder = Path(start) if start else Path(source).parent
         ref = posixpath.normpath(clean)
         # `./../x` climbs out of the file's folder: anchored like `../x`, never tried from the root.
         dot = typ == 'path' and clean.startswith('./') and ref != '..' and not ref.startswith('../')
         # `./scripts/x.sh` where `scripts/` is next to the file: the folder is local, the absence a
         # break there. Such a mention does not retreat to the root, so it is anchored like a link.
         dot = dot and not ('/' in ref and known(str(folder / ref.split('/', 1)[0])))
-        cache_key = (str(folder), clean, typ == 'wiki', raw.startswith('file:'), dot)
+        # Rules of one syntax only: a `../x` mention also read from the opened roots (up), a convention name
+        # mentioned without a folder (convention), a link without an extension (link).
+        group = typ if typ in {'path', 'wiki'} else 'link' if typ in {'markdown', 'markdown-reference'} else 'other'
+        up = group == 'path' and ref.startswith('../') and clean.startswith(('../', './'))
+        convention = group == 'path' and clean in CONVENTION_NAMES
+        cache_key = (str(folder), clean, group, raw.startswith('file:'), dot)
         if cache_key in resolution_cache:
             return resolution_cache[cache_key]
         try:
@@ -1771,11 +2007,22 @@ def read(roots, scope):
         cascaded = typ != 'wiki' and (not anchored or dot)
         if mode is None and candidates is None:
             status = placeholder_status(p)
+            # A link without an extension names the Markdown file of that name in that very place, never a
+            # folder's index nor a file found elsewhere: only one of the two extensions, and nothing without it.
+            if status == 'missing' and group == 'link' and p.name and not clean.endswith('/') and not EXTENSION.search(p.name):
+                written = [option for option in (str(p) + '.md', str(p) + '.markdown')
+                           if known(option) or (not lookup['complete'] and placeholder_status(Path(option)) == 'unscanned')]
+                if len(written) == 1:
+                    mode, target = 'extension', written[0]
             # Existing-but-unscanned and external results never descend the cascade.
-            if status == 'missing' and cascaded:
-                target, mode, candidates = cascade(source, folder, ref, clean.endswith('/'), dot)
-                if mode is None and candidates is None and not dot:
-                    target, mode = self_named(source, ref)
+            if mode is None and status == 'missing' and up:
+                target, mode, hidden = root_up(source, folder, ref)
+                if hidden is not None:
+                    status, p = 'unscanned', Path(hidden)
+            if mode is None and status == 'missing' and cascaded:
+                target, mode, candidates = cascade(source, folder, ref, clean.endswith('/'), dot, convention)
+                if mode is None and candidates is None:
+                    target, mode = self_named(source, ref, dot)
                 if mode is None and candidates is None:
                     # A step whose path goes through a folder the reader does not read (excluded,
                     # a symbolic link, not searchable) cannot affirm the absence: `unscanned`, as the
@@ -1789,7 +2036,9 @@ def read(roots, scope):
             result = (None, None, None, 'ambiguous', listed, form, {'hidden': listed.hidden, 'total': listed.total})
         elif mode is not None:
             # Found past the inventory budget: it exists, but was not read.
-            result = (target, mode, None, 'resolved' if target in inventoried_paths else 'unscanned', None, form, None)
+            other = other_project(source, folder, target) if mode in NAME_STEP else None
+            result = (target, mode, None, 'resolved' if target in inventoried_paths else 'unscanned', None, form,
+                      {'project': other} if other else None)
         else:
             declaration = absorb(source, clean, p) if status == 'missing' and declarations else None
             outcome, extra, target = ('declared' if declaration else status), None, str(p)
@@ -1800,12 +2049,14 @@ def read(roots, scope):
                 # A `./` mention retreats only to an opened root other than its own folder: written
                 # in the root itself, the one place it names was checked on disk.
                 retreats = not dot or any(os.path.join(root, ref) != str(p) for root in nodes[source]['roots'])
-                if (cascaded and retreats or bare_wiki) and not lookup['complete']:
+                if convention:
+                    outcome = 'convention-name'  # no target from the file, the skill or the roots: ignored
+                elif (cascaded and retreats or bare_wiki) and not lookup['complete']:
                     outcome, extra = 'unverified', {'reason': 'lookup'}
                 elif not hidden_complete:
                     outcome, extra = 'unverified', {'reason': 'frontmatter'}
-                elif cascaded:
-                    found = probe(source, ref)
+                elif cascaded or up:
+                    found = probe(source, ref) if cascaded else up_probe(source, folder, ref)
                     if found:
                         outcome, extra, target = 'outside-root', found, found['path']
             result = (target, None, declaration, outcome, None, form, extra)
@@ -1833,7 +2084,7 @@ def read(roots, scope):
         """The result, or None for text that is not a reference (counted in `ignored`)."""
         if result is None or result[3] in KEEP:
             return result
-        reason = soft_reason(raw.strip(), fence, result[5], code)
+        reason = soft_reason(raw.strip(), fence, result[5], code) or (result[3] if result[3] == 'convention-name' else None)
         if reason:
             ignored[reason] += count
             return None
@@ -1913,14 +2164,99 @@ def read(roots, scope):
             entry['regions'].add(value[1])
         elif kind == 'suffix':
             entry['suffixes'].add(value[1])
+    # What a harness reads by rules of its own (server/harness.py): the hook commands of the Claude Code
+    # settings and of a plugin, and the path fields of a plugin manifest, which start from the plugin root.
+    hook_files = {}  # file -> (project folder, plugin root or None)
+    for key in texts:
+        for setting in harness.SETTINGS:
+            if key.endswith('/' + setting):
+                hook_files[key] = (key[:-len(setting) - 1], None)
+    plugin_of = {root + plugin_suffix: root for root in plugin_roots}
+    for root in plugin_roots:
+        hook_files[root + '/hooks/hooks.json'] = (root, root)
+        hook_files[root + plugin_suffix] = (root, root)  # its inline `hooks`
+        parsed = parsed_json(texts.get(root + plugin_suffix))
+        fields = harness.plugin_fields(*parsed[:2]) if parsed else []
+        for field, value, _ in fields:
+            folder = harness.plugin_folder(value) if field == 'hooks' else None
+            if folder:
+                hook_files.setdefault(posixpath.join(root, folder), (root, root))
+        extra = [item for item in harness.plugin_rules(fields) if item[0] == 'agents']
+        if extra:
+            # The agents a plugin manifest names outside `agents/` are of kind agent too.
+            rules = harness.Rules('claude-plugin', extra)
+            for key, record in nodes.items():
+                relative = below(key, root) if record['kind'] in {'file', 'memory'} and key.endswith('.md') else None
+                if relative and (rules.match(relative) or ('',))[0] == 'agents':
+                    record['kind'] = 'agent'
+
+    def harness_reading(source, text):
+        """(lines whose path and manifest references the harness rules read instead, path fields of a plugin
+        manifest as (raw, line, evidence, base), hook commands as (event, matcher, command, line))."""
+        if source not in hook_files and source not in plugin_of:
+            return frozenset(), [], []
+        parsed = parsed_json(text)
+        if parsed is None:
+            return frozenset(), [], []
+        data, locations, newlines = parsed
+        fields = []
+        if source in plugin_of:
+            for field, value, offset in harness.plugin_fields(data, locations):
+                fields.append((value, bisect_right(newlines, offset) + 1, excerpt(f'{field}: {value}', len(field) + 2, len(value)), plugin_of[source]))
+        hooks = [(event, matcher, command, bisect_right(newlines, offset) + 1)
+                 for event, matcher, command, offset in (harness.hook_commands(data, locations) if source in hook_files else ())]
+        return frozenset(line for _, line, _, _ in fields) | frozenset(hook[3] for hook in hooks), fields, hooks
+
+    def shared_hooks(project):
+        """(event, command) of the hooks of a project's shared settings (`.claude/settings.json`)."""
+        parsed = parsed_json(texts.get(project + '/' + harness.SETTINGS[0]))
+        return {(event, command) for event, _, command, _ in harness.hook_commands(*parsed[:2])} if parsed else set()
+
+    def hook_relations(source, hooks):
+        """The `hook` relation of each hook command that names a file, and the hook findings."""
+        project, plugin = hook_files[source]
+        local = source == project + '/' + harness.LOCAL_SETTINGS
+        shared = shared_hooks(project) if local else set()
+        for event, matcher, command, line in hooks:
+            said = harness.hook_evidence(event, matcher, command)
+            evidence = excerpt(said, len(said) - len(command), len(command))
+            if local and (event, command) not in shared:
+                issue('hook-local-only', say('Hook only in .claude/settings.local.json, a file kept out of version control: {command}', command=command),
+                      source, line, target=command, event=event, evidence=evidence)
+            why, token, path, direct = harness.hook_target(command, project, plugin)
+            if why in IGNORED_REASONS:
+                ignored[why] += 1
+            if why != 'target':
+                continue
+            result = resolve(source, path, 'hook', line, evidence)
+            if result is None or result[3] == 'ambiguous':
+                if result is None:
+                    ignored['too-long'] += too_long(path)
+                continue
+            _, mode, declaration, outcome, _, _, _ = result
+            target = settle(result)
+            add_edge(source, target, 'hook', line, evidence, token, resolved_by=mode, declared=declaration)
+            if outcome == 'missing':
+                issue('broken', say(LEGACY_MESSAGES['broken'], raw=token), source, line, target=token, evidence=evidence, syntax='hook', form='path')
+            elif outcome == 'declared':
+                declaration['references'] += 1
+            if below(target, project) is None:
+                issue('hook-external', say('Hook script outside the project: {target}', target=token),
+                      source, line, target=token, event=event, evidence=evidence, syntax='hook', form='path')
+            elif outcome == 'resolved' and direct and nodes[target]['kind'] != 'symlink' and not executable(target):
+                issue('hook-not-executable', say('Hook script called directly, without permission to execute: {target}', target=token),
+                      source, line, target=token, event=event, evidence=evidence, syntax='hook', form='path')
     for source, text in texts.items():
         try:
             keyed = nodes[source]['kind'] == 'manifest' or Path(source).name in KEYED_MANIFESTS
-            for raw, typ, line, evidence, fence, code in extract(text, Path(source).suffix, keyed, ignored):
+            own_lines, fields, hooks = harness_reading(source, text)
+            extracted = ((raw, typ, line, evidence, fence, code, None) for raw, typ, line, evidence, fence, code in extract(text, Path(source).suffix, keyed, ignored)
+                         if not (line in own_lines and typ in {'path', 'manifest'}))
+            for raw, typ, line, evidence, fence, code, from_folder in chained(extracted, ((raw, 'manifest', line, evidence, None, False, plugin) for raw, line, evidence, plugin in fields)):
                 if too_long(raw):
                     ignored['too-long'] += 1
                     continue
-                result = usable(raw, resolve(source, raw, typ, line, evidence), fence, code=code)
+                result = usable(raw, resolve(source, raw, typ, line, evidence, start=from_folder), fence, code=code)
                 if not result:
                     continue
                 target, mode, declaration, outcome, candidates, form, extra = result
@@ -1942,7 +2278,8 @@ def read(roots, scope):
                 if link:
                     links.setdefault(source, {}).setdefault(target, (line, raw, evidence, typ))
                 count = len(edges)
-                add_edge(source, target, typ, line, evidence, raw, resolved_by=mode, declared=declaration)
+                add_edge(source, target, typ, line, evidence, raw, resolved_by=mode, declared=declaration,
+                         project=extra['project'] if outcome in KEEP and extra else None)
                 # The code of a missing destination with this form; also the basis of legacyId.
                 legacy = 'unresolved-name' if form in NAME_FORMS.get(typ, ()) else 'broken'
                 if outcome == 'missing' and legacy == 'unresolved-name':
@@ -1982,6 +2319,7 @@ def read(roots, scope):
                         issue('unverified', say('Unverifiable absence: [[{raw}]]. The header of some Markdown file of this root that was not analyzed could not be read, '
                                                  'and it may declare that name in the frontmatter (name:).', raw=raw),
                               source, line, target=raw, **details, reason='frontmatter', legacyId=legacy_id)
+            hook_relations(source, hooks) if hooks else None
         except RecursionError:
             nodes[source]['analysis'] = 'partial'
             issue('limit', say('Partial analysis: the JSON exceeded the depth limit of the parser.'), source)
@@ -2033,7 +2371,7 @@ def read(roots, scope):
                         # resolvedBy describes the target, as on extracted edges; absorption
                         # was already counted for the same value by the JSON reference pass.
                         add_edge(start, end, 'declared', line, evidence, printable(rel.get('type', 'references')), origin=source,
-                                 resolved_by=b[1], declared=b[2])
+                                 resolved_by=b[1], declared=b[2], project=b[6]['project'] if b[3] in KEEP and b[6] else None)
                     starts, ends = reach(a), reach(b)
                     named = {'file', 'region'}
                     if starts[0] in named and ends[0] in named:
@@ -2103,6 +2441,9 @@ def read(roots, scope):
     for n in list(nodes.values()):
         if n['kind'] == 'skill':
             objects.append({'id': identity(n['id'], 'skill'), 'name': n.get('title', Path(n['path']).parent.name), 'type': 'skill', 'node': n['id'], 'manifest': None})
+        elif n['kind'] == 'agent' and n['status'] == 'resolved':
+            # A sub-agent is named by its frontmatter `name:`, else by its file name.
+            objects.append({'id': identity(n['id'], 'agent'), 'name': n.get('declaredName') or Path(n['path']).stem, 'type': 'agent', 'node': n['id'], 'manifest': None})
     root_info = []
     for root in roots:
         parents = [r for r in roots if r != root and within(Path(root), Path(r))]
@@ -2111,10 +2452,12 @@ def read(roots, scope):
                           'level': len(Path(root).relative_to(parent).parts) if parent else 0,
                           'entries': [e for e in entries if root in nodes[e]['roots']]})
         # Never affirmed when the names-only walk saw an entry under the root, nor when the
-        # declared scope starts the reading there (entries or implicitLoads).
+        # declared scope (entries or implicitLoads) or a harness convention starts the reading there,
+        # nor in a Claude Code plugin, which the harness loads by its manifest.
         if not any(root in nodes[e]['roots'] for e in entries) and not any(
                 below(path, root) is not None and os.path.basename(path) in ENTRY for path in entries_omitted) and not any(
-                root in nodes[n]['roots'] for n in declared_starts):
+                root in nodes[n]['roots'] for n in chained(declared_starts, convention_starts)) and not any(
+                conventions and (plugin == root or below(plugin, root) is not None) for plugin in plugin_roots):
             issue('no-entry', say('No AGENTS.md or CLAUDE.md in {root}.', root=root), root)
     if cut_keys:
         issue('limit', say('Limit of {max} relations reached: relations beyond it left out of the scan: {omitted}; '
@@ -2137,7 +2480,7 @@ def read(roots, scope):
     for item in issues:
         if item['code'] == 'unreadable' and item['node']:
             partial_roots.update(owners(item['node']))
-    reach = reachability(nodes, edges, inventoried_paths, declared_starts, absorbed_files, issue, partial_roots)
+    reach = reachability(nodes, edges, inventoried_paths, declared_starts, absorbed_files, issue, partial_roots, convention_starts)
     resolution = dict.fromkeys((*RESOLUTION_MODES, 'unresolved'), 0)
     unscanned = 0
     for edge in edges:
@@ -2162,6 +2505,7 @@ def read(roots, scope):
                       'inventory': {'complete': inventory_complete, 'lookupComplete': lookup['complete'], 'omitted': lookup['size'] + cut_omitted,
                                     'omittedFiles': lookup_files, 'byTopLevel': top_level,
                                     'entriesOmitted': {'count': len(entries_omitted), 'paths': entries_omitted}},
+                      'conventions': conventions_stats if conventions_stats is not None else {'enabled': False},
                       'ignored': ignored, 'probe': {'maxLevels': PROBE_LEVELS, 'ancestors': [{**item, 'probes': probe_counts.get(item['root'], 0)} for item in probe_stats]},
                       # complete: no relation was left out by MAX_EDGES; omitted: distinct relations left out.
                       'relations': {'complete': not cut_keys, 'omitted': len(cut_keys), 'max': MAX_EDGES},
@@ -2337,13 +2681,76 @@ def mirror_checks(linked, links, doubt, nodes, issue, written):
                       **{'from': start, 'to': end, 'manifest': manifest})
 
 
-def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue, partial_roots=frozenset()):
+def harness_conventions(nodes, texts, roots, plugin_roots):
+    """The files the harness tables name (server/harness.py; docs/reading-model.md, "Harness conventions").
+
+    Returns ({file: {harness, rule, loads}}, stats). A file several tables name takes its label from the
+    first harness in harness.HARNESSES, at the innermost base. The stats list the tables, the detected
+    bases and, per base and rule, the files matched (`unread`: rules whose frontmatter was not read,
+    counted as loaded always).
+    """
+    files = sorted(n for n, record in nodes.items() if record['status'] == 'resolved' and record['kind'] not in {'directory', 'symlink', 'unresolved'})
+
+    def under(base):
+        return files[bisect_left(files, base + '/'):bisect_left(files, base + '0')]  # '0' follows '/'
+
+    def present(base, relative):
+        record = nodes.get(posixpath.join(base, relative))
+        return record is not None and record['status'] == 'resolved' and record['kind'] not in {'directory', 'symlink', 'unresolved'}
+    bases = []
+    for root in roots:
+        record = nodes.get(posixpath.join(root, '.claude'))
+        if present(root, 'AGENTS.md'):
+            bases.append(('agents-md', root, root, ()))
+        if present(root, 'CLAUDE.md') or present(root, 'CLAUDE.local.md') or record is not None and record['kind'] == 'directory':
+            bases.append(('claude-code', root, root, ()))
+    for plugin in plugin_roots:
+        manifest = plugin + '/' + harness.PLUGIN_MANIFEST
+        parsed = parsed_json(texts.get(manifest))
+        extra = harness.plugin_rules(harness.plugin_fields(*parsed[:2])) if parsed else ()
+        bases.append(('claude-plugin', plugin, nodes[manifest]['root'], extra))
+    matched, best = {}, {}
+    for name, base, root, extra in bases:
+        rules = harness.Rules(name, extra)
+        memory = any(present(base, relative) for relative in harness.CLAUDE_MEMORY)
+        rank = (harness.HARNESSES.index(name), -len(base))
+        for n in under(base):
+            relative = below(n, base)
+            paths = None
+            rule_file = name == 'claude-code' and relative.startswith('.claude/rules/')
+            if rule_file:
+                text = texts.get(n)
+                paths = None if text is None else any(key == 'paths' for key, _, _ in frontmatter(text) or ())
+            match = rules.match(relative, paths, memory)
+            if match is None:
+                continue
+            rule, loads, _ = match
+            item = matched.setdefault((name, base, rule, loads), {'harness': name, 'table': harness.table(name), 'base': base, 'root': root, 'rule': rule,
+                                                                  'loads': loads, 'patterns': rules.patterns(rule), 'files': [], 'unread': []})
+            item['files'].append(n)
+            if rule_file and paths is None:
+                item['unread'].append(n)
+            if n not in best or rank < best[n][0]:
+                best[n] = (rank, {'harness': name, 'rule': rule, 'loads': loads})
+    order = {name: [rule[0] for rule in harness.TABLES[name]['rules']] for name in harness.HARNESSES}
+    listed = sorted(matched.values(), key=lambda item: (harness.HARNESSES.index(item['harness']), item['base'], order[item['harness']].index(item['rule'])))
+    stats = {'enabled': True, 'tables': [harness.table(name) for name in harness.HARNESSES],
+             'detected': [{'harness': name, 'base': base, 'root': root} for name, base, root, _ in bases],
+             'rules': [{key: value for key, value in item.items() if key != 'unread' or value} for item in listed]}
+    return {n: value for n, (_, value) in best.items()}, stats
+
+
+def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue, partial_roots=frozenset(), convention_starts=None):
     """Directed BFS from entries over explicit references; candidates, never runtime claims.
 
     Annotates `hops` on reached nodes and reports unreached documents (docs/reading-model.md, section
     "Reachability"). With any root in `partial_roots`, each `unreachable` carries `conclusive: false`.
+    `convention_starts`: the files a harness table names (harness, rule, loads), starting points too.
     """
+    convention_starts = convention_starts or {}
     starts = {n: 'convention' for n in sorted(inventoried) if nodes[n]['kind'] == 'entry' and nodes[n]['status'] == 'resolved'}
+    for n in sorted(convention_starts):
+        starts.setdefault(n, 'convention')
     for n in sorted(declared_starts):
         starts.setdefault(n, declared_starts[n])
     if not starts:
@@ -2411,7 +2818,8 @@ def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue
     reached = [hops[n] for n in documents if n in hops]
     # A convention entry that a declared pattern also matches keeps `convention` as its
     # source and names the declared kind too: the audit mass sums declared entries.
-    return {'starts': [{'node': n, 'source': source, **({'declared': declared_starts[n]} if source != declared_starts.get(n, source) else {})}
+    return {'starts': [{'node': n, 'source': source, **(convention_starts.get(n, {}) if source == 'convention' else {}),
+                        **({'declared': declared_starts[n]} if source != declared_starts.get(n, source) else {})}
                        for n, source in starts.items()],
             'documents': len(documents), 'reachable': len(reached), 'unreachable': len(unreached),
             'orphans': orphans, 'islands': islands, 'exempt': exempt,

@@ -152,12 +152,23 @@ test('server text: a finding the earlier server saved in a baseline shows as it 
   // without a phrase; the delta marks it `earlier`), and the one this server reads for it (same id). Its message
   // is never read: in Portuguese the line is the one of the finding of this server, which is the line the earlier
   // interface showed; in English it is what its fields say (destination, pattern, class, counts), or nothing.
-  const pairs: { before: SavedFinding; now: SavedFinding }[] = JSON.parse(
+  const all: { before: SavedFinding; now: SavedFinding | null }[] = JSON.parse(
     execFileSync('python3', ['-B', 'tests/findings_before_english.py', '--pairs'], {
       encoding: 'utf8',
     }),
   );
-  expect(pairs).toHaveLength(110);
+  expect(all).toHaveLength(110);
+  // Gone only the candidates of a skill under `.claude/skills/` and its support file: the Claude Code
+  // convention starts the reading there now (tests/test_state_before_english.py says the same).
+  expect(
+    all.filter(({ now }) => now === null).map(({ before }) => [before.code, before.path]),
+  ).toEqual([
+    ['unreachable', '.claude/skills/uma/SKILL.md'],
+    ['unreachable', '.claude/skills/uma/fundo/apoio.md'],
+  ]);
+  const pairs = all.filter(
+    (pair): pair is { before: SavedFinding; now: SavedFinding } => pair.now !== null,
+  );
   for (const { before, now } of pairs) {
     const saved = { ...before, earlier: true };
     expect(before.messagePhrase).toBeUndefined();

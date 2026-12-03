@@ -251,6 +251,9 @@ export function MapHeader({
               <span>
                 <i className="purple" /> {t('Skill')}
               </span>
+              <span>
+                <i className="legend-agent" /> {t('Agent')}
+              </span>
               <span
                 title={t('Manifest: {files}', {
                   files: 'agent-architecture.json, .mcp.json, plugin.json, manifest.json',

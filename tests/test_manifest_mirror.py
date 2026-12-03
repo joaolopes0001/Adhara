@@ -276,8 +276,8 @@ class NegativeTests(MirrorCase):
 
     def test_an_ambiguous_link_silences_only_the_pairs_of_its_candidates(self):
         # An ambiguity whose candidates are not the destination of the relationship silences nothing.
-        # Cases: a bare `README.md` with two homonyms, and a bare wikilink.
-        for text in ('Veja `README.md`.', '[[guia]]', '[nota](nota.md)'):
+        # Cases: a bare name in backticks with two homonyms, and a bare wikilink.
+        for text in ('Veja `guia.md`.', '[[guia]]', '[nota](nota.md)'):
             with self.subTest(text=text):
                 self.tree({'a/a.md': node('a', text), 'x/README.md': '# x\n', 'y/README.md': '# y\n', 'x/guia.md': '# x\n',
                            'y/guia.md': '# y\n', 'x/nota.md': '# x\n', 'y/nota.md': '# y\n'})
@@ -618,16 +618,23 @@ class ExtractorTests(MirrorCase):
         self.tree({'a/a.md': node('a', '- reads: [b](../b/b.md (o nó b))')})
         self.assertEqual(self.mismatches(self.model()), [])
 
-    def test_a_link_text_over_lines_is_not_extracted_and_the_check_does_not_affirm(self):
-        # The reader keeps reading a link in one line (a text over several lines crossed block boundaries:
-        # a table row, list items, a heading). No false link and no false broken.
+    def test_a_link_text_over_two_lines_is_a_link_and_the_other_wrapped_forms_are_not_affirmed(self):
+        # A text over two lines crossing a block boundary (a table row, list items) is no link: no false
+        # link and no false broken.
         self.assertEqual(self.extracted('| [0, 10 | x |\n| 10+ | ver](notas.md) |\n- Intervalo [0, 1\n- detalhe](limites.md)\n'), [])
+        # e9: the text over two lines of one list item is a link, read on the line of its destination, and
+        # the relation is checked against it.
         wrapped = '- reads: [the long-term memory node that this agent reads before every\n  task](../b/b.md)'
+        self.assertEqual(self.extracted(wrapped + '\n'), [('../b/b.md', 2)])
+        self.tree({'a/a.md': node('a', wrapped)})
+        model = self.model()
+        self.assertEqual(self.mismatches(model), [])
+        self.assertEqual([i for i in model['issues'] if i['code'] == 'manifest-unchecked'], [])
         sibling = manifest(['a/a.md', 'a/b.md', 'c/c.md'], [('a/a.md', 'a/b.md', 'reads')])
-        cases = {  # e9: text over two lines; f34: title on the next line; f33: destination on the next line
-            'e9': (wrapped, BASE['agent-architecture.json']),
+        cases = {  # f34: title on the next line; f33: destination on the next line; a text over three lines
             'f34': ('- reads: [b](../b/b.md\n  "t")', BASE['agent-architecture.json']),
             'f33': ('- reads: [b](\n  b.md)', sibling),
+            'three': ('- reads: [the long-term memory node\n  that this agent reads before every\n  task](../b/b.md)', BASE['agent-architecture.json']),
         }
         for name, (text, declared) in cases.items():
             with self.subTest(case=name):
@@ -643,9 +650,9 @@ class ExtractorTests(MirrorCase):
         # The same text inside a fenced block is an example: the missing link is affirmed.
         self.tree({'a/a.md': node('a', '```md\n' + wrapped + '\n```')})
         self.assertEqual([i['absent'] for i in self.mismatches(self.model())], ['link'])
-        # Another path in that place does not count.
+        # A link over two lines to another object is that link: the relation has no link, the link no relation.
         self.tree({'a/a.md': node('a', '- reads: [c and\n  more](../c/c.md)')})
-        self.assertEqual([i['absent'] for i in self.mismatches(self.model())], ['link'])
+        self.assertEqual(sorted(i['absent'] for i in self.mismatches(self.model())), ['link', 'relation'])
 
     def test_hostile_lines_stay_linear(self):
         import time

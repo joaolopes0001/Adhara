@@ -54,7 +54,7 @@ class ScannerModelTests(unittest.TestCase):
                 edge = self.edge(model, origin, raw)
                 self.assertEqual((edge['target'], edge['resolvedBy']), (target, mode))
         self.assertFalse(self.codes(model, 'broken') + self.codes(model, 'ambiguous'))
-        self.assertEqual(model['stats']['resolution'], {'file': 3, 'frontmatter-name': 0, 'skill': 1, 'root': 1, 'root-dot': 0, 'skill-basename': 0, 'skill-suffix': 0, 'basename': 1, 'suffix': 1,
+        self.assertEqual(model['stats']['resolution'], {'file': 3, 'frontmatter-name': 0, 'skill': 1, 'root': 1, 'root-dot': 0, 'root-up': 0, 'extension': 0, 'skill-basename': 0, 'skill-suffix': 0, 'basename': 1, 'suffix': 1,
                                                          'unresolved': 0, 'unresolvedNames': 0, 'unscanned': 0})
 
     def test_anchored_references_never_descend(self):
@@ -313,7 +313,8 @@ class ScannerModelTests(unittest.TestCase):
             self.assertIn('No path by explicit reference', item['message'])
             self.assertNotIn('inaccess', item['message'])
         self.assertEqual(model['stats']['reachability'], {
-            'starts': [{'node': entry, 'source': 'convention'}], 'documents': 5, 'reachable': 3, 'unreachable': 2,
+            'starts': [{'node': entry, 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'loads': 'always'}],
+            'documents': 5, 'reachable': 3, 'unreachable': 2,
             'orphans': 1, 'islands': 1, 'exempt': 1, 'hops': {'max': 2, 'median': 1}})
         # Without the directory reference there is no referenced ancestor.
         self.write('AGENTS.md', '[Index](docs/index.md)\n')
@@ -325,12 +326,21 @@ class ScannerModelTests(unittest.TestCase):
         guide = self.write('guides/review.md', '# Guide\n')
         skill = self.write('skills/x/SKILL.md', '[Ref](references/a.md)\n')
         ref = self.write('skills/x/references/a.md', '# Ref\n')
-        model = scan([str(self.root)])
+        model = scan([str(self.root)], conventions=False)
         self.assertIsNone(model['stats']['reachability'])
         self.assertFalse(self.codes(model, 'unreachable'))
         self.assertTrue(self.codes(model, 'no-entry'))
+        self.assertEqual(model['stats']['conventions'], {'enabled': False})
+        # With the harness tables, `.claude/` makes it a Claude Code project: the sub-agent starts the reading by
+        # convention (on a trigger), there is an entry, and the skill outside `.claude/skills/` is a candidate.
+        model = scan([str(self.root)])
+        self.assertEqual(model['stats']['reachability']['starts'], [{'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'loads': 'trigger'}])
+        self.assertFalse(self.codes(model, 'no-entry'))
+        self.assertEqual({i['node'] for i in self.codes(model, 'unreachable')}, {skill, ref})
         model = scan([str(self.root)], {'version': 1, 'entries': ['.claude/agents/*.md'], 'implicitLoads': ['**/SKILL.md']})
-        self.assertEqual(model['stats']['reachability']['starts'], [{'node': agent, 'source': 'declared-entry'}, {'node': skill, 'source': 'implicit-load'}])
+        self.assertEqual(model['stats']['reachability']['starts'], [
+            {'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'loads': 'trigger', 'declared': 'declared-entry'},
+            {'node': skill, 'source': 'implicit-load'}])
         self.assertFalse(self.codes(model, 'unreachable'))
         nodes = {n['id']: n for n in model['nodes']}
         self.assertEqual([nodes[n]['hops'] for n in (agent, guide, skill, ref)], [0, 1, 0, 1])

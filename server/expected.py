@@ -184,7 +184,7 @@ def _hint(code, issue, project, nodes, by_line):
         if name == 'SKILL.md' and folder and posixpath.basename(container) == 'skills':
             basis, literal, pattern, kinds = 'skills', container, f'{container}/*/SKILL.md', ['implicitLoads']
         elif name.endswith('.md') and (folder == '.claude/agents' or folder.endswith('/.claude/agents')):
-            basis, literal, pattern, kinds = 'agents', folder, f'{folder}/*.md', ['entries']
+            basis, literal, pattern, kinds = 'agents', folder, f'{folder}/*.md', ['implicitLoads']
         else:
             return {'basis': 'generic', 'pattern': None, 'kinds': []}
     if not _literal(literal):

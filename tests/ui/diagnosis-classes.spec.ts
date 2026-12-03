@@ -73,6 +73,9 @@ test('D.1 dictionary: every observation code of the reader and of the compared a
     'analysis-partial',
     'basename-resolved',
     'suffix-resolved',
+    'root-dot-resolved',
+    'root-up-resolved',
+    'extension-resolved',
     'declared-external',
   ]) {
     const entry = observationCodes[code];
@@ -272,11 +275,11 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   await expect(readable(mention.locator('.diagnosis-citation'))).resolves.toBeGreaterThanOrEqual(
     4.5,
   );
-  // A bare name: where it looked, through the whole cascade.
+  // A link to a bare name: where it looked, through the whole cascade, also with the extension added.
   const name = auditRow(page, 'glossario');
   await openAuditDetail(name);
   await expect(name.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em glossario a partir da pasta deste arquivo, depois pelo projeto aberto e por nome ou sufixo único no projeto.',
+    'Procurou em glossario a partir da pasta deste arquivo (também com .md ou .markdown), depois pelo projeto aberto e por nome ou sufixo único no projeto.',
   );
   // Codes stay out of the main text.
   await expect(name.locator('.diagnosis')).not.toContainText('unresolved-name');
@@ -516,6 +519,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Instruções · 2',
     'Memória · 2',
     'Skills · 1',
+    'Agentes · 0',
     'Manifestos · 1',
     'Outros · 4',
   ]);
@@ -612,6 +616,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Instruções',
     'Memória',
     'Skill',
+    'Agente',
     'Manifesto',
     '→ Direção da referência',
     '↙ Arquivos que o citam',
@@ -626,7 +631,9 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const memory = await background(legend.locator('.legend-memory'));
     const skill = await background(legend.locator('.purple'));
+    const agent = await background(legend.locator('.legend-agent'));
     expect(memory, theme).not.toBe(skill);
+    expect([memory, skill], theme).not.toContain(agent);
     // The memory tile carries the memory color.
     expect(
       await page
@@ -635,10 +642,11 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
         .evaluate((element) => getComputedStyle(element).borderTopColor),
       theme,
     ).toBe(memory);
-    expect(
-      await readable(legend.locator(':scope > div > span').nth(1)),
-      `legend (${theme})`,
-    ).toBeGreaterThanOrEqual(4.5);
+    for (const index of [1, 3])
+      expect(
+        await readable(legend.locator(':scope > div > span').nth(index)),
+        `legend ${index} (${theme})`,
+      ).toBeGreaterThanOrEqual(4.5);
     await page.screenshot({ path: test.info().outputPath(`legend-classes-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }

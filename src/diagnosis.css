@@ -3,6 +3,7 @@
   --kind-entry: var(--brand-accent);
   --kind-memory: #0b6b62;
   --kind-skill: #76519a;
+  --kind-agent: #9c3f6b;
   --kind-manifest: #56677a;
   --tone-problem: #9a4a12;
   --tone-warning: #7a5900;
@@ -16,6 +17,7 @@
   --kind-entry: #8ec5ff;
   --kind-memory: #6fd3c4;
   --kind-skill: #c9b0e6;
+  --kind-agent: #eaa6c6;
   --kind-manifest: #a9bccd;
   --tone-problem: #f0b27a;
   --tone-warning: #e8d17e;
@@ -52,6 +54,9 @@ html .file-class.kind-memory {
 html .file-class.kind-skill {
   color: var(--kind-skill);
 }
+html .file-class.kind-agent {
+  color: var(--kind-agent);
+}
 html .file-class.kind-manifest {
   color: var(--kind-manifest);
 }
@@ -63,6 +68,9 @@ html[data-theme] .file-tile.memory {
 }
 html[data-theme] .file-tile.skill {
   border-top-color: var(--kind-skill);
+}
+html[data-theme] .file-tile.agent {
+  border-top-color: var(--kind-agent);
 }
 html[data-theme] .file-tile.manifest {
   border-top-color: var(--kind-manifest);
@@ -78,6 +86,10 @@ html .canvas-legend .legend-memory {
 html[data-theme] .file-tile.skill .kind-dot,
 html .canvas-legend .purple {
   background: var(--kind-skill);
+}
+html[data-theme] .file-tile.agent .kind-dot,
+html .canvas-legend .legend-agent {
+  background: var(--kind-agent);
 }
 html[data-theme] .file-tile.manifest .kind-dot,
 html .canvas-legend .legend-manifest {
@@ -564,7 +576,7 @@ html .evidence-diagnosis {
   border-top: 1px dashed var(--line);
 }
 
-/* The class label of the inspector and of the Estrutura: memory and skill with their own colors. */
+/* The class label of the inspector and of the Estrutura: memory, skill and agent with their own colors. */
 html[data-theme] .type-label.memory,
 html .structure-kind.memory {
   color: var(--kind-memory);
@@ -572,6 +584,10 @@ html .structure-kind.memory {
 html[data-theme] .type-label.skill,
 html .structure-kind.skill {
   color: var(--kind-skill);
+}
+html[data-theme] .type-label.agent,
+html .structure-kind.agent {
+  color: var(--kind-agent);
 }
 
 /* Marked as expected: the action, its inline form, the note with the undo and the neutral chip. */

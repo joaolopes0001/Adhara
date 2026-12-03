@@ -34,9 +34,11 @@ function classWord(t: T, kind: string) {
       ? t('Memory')
       : kind === 'skill'
         ? t('Skill')
-        : kind === 'manifest'
-          ? t('Manifest')
-          : '';
+        : kind === 'agent'
+          ? t('Agent')
+          : kind === 'manifest'
+            ? t('Manifest')
+            : '';
 }
 
 /** Why a file has no references of its own in this reading, or '' when its text was read. */

@@ -148,6 +148,8 @@ function normalizeModel(raw: ModelInput): Model {
         'skill-suffix': 0,
         'frontmatter-name': 0,
         'root-dot': 0,
+        'root-up': 0,
+        extension: 0,
         unresolved: 0,
         ...stats.resolution,
       },

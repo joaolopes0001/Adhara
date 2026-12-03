@@ -84,7 +84,15 @@ const signalRank = new Map(signalCodes.map((code, index) => [code, index]));
 const titleOf = (code: string) => signalTitle(code) ?? codeTitle(code) ?? codeInfo(code).title;
 const absorbing = new Set(['runtimeWorkspace', 'localFiles']);
 // Resolution modes the CLI audit reports as info findings (BY_NAME in server/audit.py).
-const byNameModes = new Set(['basename', 'skill-basename', 'suffix', 'skill-suffix', 'root-dot']);
+const byNameModes = new Set([
+  'basename',
+  'skill-basename',
+  'suffix',
+  'skill-suffix',
+  'root-dot',
+  'root-up',
+  'extension',
+]);
 /** Files shown per page, and lines per file, before "Show more". */
 const FILES = 20;
 const ROWS = 10;
@@ -534,8 +542,8 @@ export default function AuditPanel({
     extras.byName &&
       plural(
         extras.byName,
-        '{count} resolution by unique name or suffix',
-        '{count} resolutions by unique name or suffix',
+        '{count} resolution not by the written path',
+        '{count} resolutions not by the written path',
       ),
     extras.absorbed &&
       plural(

@@ -64,6 +64,7 @@ export const ptBR: Pack = {
   'Manifest metadata': 'Metadado de manifesto',
   'Declared relation': 'Relação declarada',
   'Scope by convention': 'Escopo por convenção',
+  'Hook': 'Hook',
   'Found': 'Localizado',
   'Missing': 'Ausente',
   'Outside open projects': 'Fora dos projetos abertos',
@@ -75,6 +76,10 @@ export const ptBR: Pack = {
   "by the Skill's root": 'pela raiz da skill',
   'by the open project': 'pelo projeto aberto',
   'by the open project (./ read from the root)': 'pelo projeto aberto (./ lido a partir da raiz)',
+  'by the open project (../ read from the root)': 'pelo projeto aberto (../ lido a partir da raiz)',
+  'The target belongs to another project: the nearest folder with AGENTS.md or CLAUDE.md above it is neither that of the source nor one above or below it.':
+    'O destino pertence a outro projeto: a pasta mais próxima com AGENTS.md ou CLAUDE.md acima dele não é a da origem, nem uma acima ou abaixo dela.',
+  'by adding the extension': 'acrescentando a extensão',
   'by unique name': 'por nome único',
   'by unique suffix': 'por sufixo único',
   'by unique name in the Skill itself': 'por nome único na própria skill',
@@ -87,6 +92,10 @@ export const ptBR: Pack = {
     'O caminho não existe a partir da pasta do arquivo de origem; foi resolvido a partir do projeto aberto que contém a origem.',
   "A ./ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from the open project, like a working directory. A ./ Markdown link has no such fallback.":
     'Menção ./ (em crase ou no texto) que não existe a partir da pasta do arquivo de origem; foi resolvida a partir do projeto aberto, como um diretório de trabalho. Um link Markdown ./ não tem esse recuo.',
+  "A ../ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from an open project that contains the source, like a working directory. A ../ Markdown link has no such fallback.":
+    'Menção ../ (em crase ou no texto) que não existe a partir da pasta do arquivo de origem; foi resolvida a partir de um projeto aberto que contém a origem, como um diretório de trabalho. Um link Markdown ../ não tem esse recuo.',
+  'A Markdown link without an extension that does not exist as written; it was resolved by the Markdown file with that name and the .md or .markdown extension, in the same folder.':
+    'Link Markdown sem extensão que não existe como foi escrito; foi resolvido pelo arquivo Markdown com esse nome e a extensão .md ou .markdown, na mesma pasta.',
   'The path does not exist from the source nor from the open projects; a single file listed in the root of the source has that name. Check that it is the intended target.':
     'O caminho não existe a partir da origem nem dos projetos abertos; um único arquivo listado na raiz da origem tem esse nome. Confira se é o destino pretendido.',
   'The path does not exist from the source nor from the open projects; a single file listed in the root of the source ends with that path. Check that it is the intended target.':
@@ -165,9 +174,27 @@ export const ptBR: Pack = {
   './ mention resolved from the root': 'Menção ./ resolvida pela raiz',
   'A ./ mention that does not exist from the folder of the file was found from the open project.':
     'Uma menção ./ que não existe a partir da pasta do arquivo foi achada a partir do projeto aberto.',
+  'Resolved in another project': 'Resolvida em outro projeto',
+  'The reference was resolved by the only file with that name, which belongs to another project of the open folder.':
+    'A referência foi resolvida pelo único arquivo com esse nome, que pertence a outro projeto da pasta aberta.',
+  '../ mention resolved from the root': 'Menção ../ resolvida pela raiz',
+  'A ../ mention that does not exist from the folder of the file was found from the open project.':
+    'Uma menção ../ que não existe a partir da pasta do arquivo foi achada a partir do projeto aberto.',
+  'Link resolved by adding the extension': 'Link resolvido acrescentando a extensão',
+  'A link without an extension was resolved by the Markdown file with that name in the same folder.':
+    'Um link sem extensão foi resolvido pelo arquivo Markdown com esse nome na mesma pasta.',
   'Absorbed by the declared scope': 'Absorvida pelo escopo declarado',
   'The target does not exist in the project, and a pattern of the scope declaration absorbed it.':
     'O destino não existe no projeto, e um padrão da declaração de escopo o absorveu.',
+  'Hook script without permission to execute': 'Script de hook sem permissão de execução',
+  'A hook of the Claude Code settings calls this script directly, and the file has no permission to execute.':
+    'Um hook das configurações do Claude Code chama este script diretamente, e o arquivo não tem permissão de execução.',
+  'Hook only in the local settings': 'Hook só nas configurações locais',
+  'The hook is in .claude/settings.local.json, a file kept out of version control, and not in .claude/settings.json.':
+    'O hook está em .claude/settings.local.json, arquivo mantido fora do controle de versão, e não em .claude/settings.json.',
+  'Hook script outside the project': 'Script de hook fora do projeto',
+  'A hook of the Claude Code settings runs a script outside the open project.':
+    'Um hook das configurações do Claude Code roda um script fora do projeto aberto.',
   'Observation': 'Observação',
   'Observation code that this version of the interface does not recognize.':
     'Código de observação que esta versão da interface não reconhece.',
@@ -235,6 +262,8 @@ export const ptBR: Pack = {
   "Looked in {at} (from this file's folder) and in {roots} (from the open project).":
     'Procurou em {at} (a partir da pasta deste arquivo) e em {roots} (a partir do projeto aberto).',
   'Looked only in {at} (anchored path).': 'Procurou só em {at} (caminho ancorado).',
+  'Looked only in {at}, also with .md or .markdown (anchored path).':
+    'Procurou só em {at}, também com .md ou .markdown (caminho ancorado).',
   "Looked in {at} from this file's folder, then from the Skill's folder and from the open project.":
     'Procurou em {at} a partir da pasta deste arquivo, depois a partir da pasta da skill e do projeto aberto.',
   "Looked in {at} from this file's folder, then from the open project.":
@@ -243,6 +272,10 @@ export const ptBR: Pack = {
     'Procurou em {at} a partir da pasta deste arquivo, depois pela pasta da skill, pelo projeto aberto e por nome ou sufixo único no projeto.',
   "Looked in {at} from this file's folder, then by the open project and by a unique name or suffix in the project.":
     'Procurou em {at} a partir da pasta deste arquivo, depois pelo projeto aberto e por nome ou sufixo único no projeto.',
+  "Looked in {at} from this file's folder (also with .md or .markdown), then by the Skill's folder, by the open project and by a unique name or suffix in the project.":
+    'Procurou em {at} a partir da pasta deste arquivo (também com .md ou .markdown), depois pela pasta da skill, pelo projeto aberto e por nome ou sufixo único no projeto.',
+  "Looked in {at} from this file's folder (also with .md or .markdown), then by the open project and by a unique name or suffix in the project.":
+    'Procurou em {at} a partir da pasta deste arquivo (também com .md ou .markdown), depois pelo projeto aberto e por nome ou sufixo único no projeto.',
   '{count} project file declares {declared} in the frontmatter.':
     '{count} arquivo do projeto declara {declared} no frontmatter.',
   '{count} project files declare {declared} in the frontmatter.':
@@ -438,8 +471,8 @@ export const ptBR: Pack = {
   '{count} target whose references were all marked as expected stays out of the count and the list (see Expected). | {count} targets whose references were all marked as expected stay out of the count and the list (see Expected).':
     '{count} destino cujas referências foram todas marcadas como esperadas fica fora da contagem e da lista (veja Esperadas). | {count} destinos cujas referências foram todas marcadas como esperadas ficam fora da contagem e da lista (veja Esperadas).',
   'References with no target found': 'Referências sem destino encontrado',
-  '{count} resolution by unique name or suffix | {count} resolutions by unique name or suffix':
-    '{count} resolução por nome ou sufixo único | {count} resoluções por nome ou sufixo único',
+  '{count} resolution not by the written path | {count} resolutions not by the written path':
+    '{count} resolução fora do caminho escrito | {count} resoluções fora do caminho escrito',
   '{count} reference absorbed by the declared scope | {count} references absorbed by the declared scope':
     '{count} referência absorvida pelo escopo declarado | {count} referências absorvidas pelo escopo declarado',
   'Observation level': 'Nível das observações',
@@ -813,6 +846,7 @@ export const ptBR: Pack = {
   'Close highlight {name}': 'Fechar destaque {name}',
   // fileClasses
   'Skills': 'Skills',
+  'Agents': 'Agentes',
   'Manifests': 'Manifestos',
   'Other': 'Outros',
   // Explorer
@@ -831,8 +865,11 @@ export const ptBR: Pack = {
   'Clear search': 'Limpar busca',
   'Skills and objects': 'Skills e objetos',
   'Folders with SKILL.md': 'Pastas com SKILL.md',
-  'Skills (folders with SKILL.md) and objects declared in agent-architecture.json':
-    'Skills (pastas com SKILL.md) e objetos declarados no agent-architecture.json',
+  'Skills (folders with SKILL.md) and sub-agents (.claude/agents)':
+    'Skills (pastas com SKILL.md) e subagentes (.claude/agents)',
+  'Skills (folders with SKILL.md), sub-agents (.claude/agents) and objects declared in agent-architecture.json':
+    'Skills (pastas com SKILL.md), subagentes (.claude/agents) e objetos declarados no agent-architecture.json',
+  'Skills and agents': 'Skills e agentes',
   'Filter files by class': 'Filtrar arquivos por classe',
   'File class': 'Classe dos arquivos',
   'Filters the tree and the Structure by file class':
@@ -1263,6 +1300,10 @@ export const ptBR: Pack = {
   'Evidence: {relation}': 'Evidência: {relation}',
   '{evidence}, resolved {how}': '{evidence}, resolvida {how}',
   '(resolved {how})': '(resolvida {how})',
+  '{evidence}, resolved {how}, in another project: {project}':
+    '{evidence}, resolvida {how}, em outro projeto: {project}',
+  '(resolved {how}, in another project: {project})':
+    '(resolvida {how}, em outro projeto: {project})',
   'self-reference': 'autorreferência',
   'declared scope: {pattern}': 'escopo declarado: {pattern}',
   'Show {count} more target · {left} left | Show {count} more targets · {left} left':
@@ -1287,6 +1328,11 @@ export const ptBR: Pack = {
   'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it':
     'Identidade que o próprio arquivo declara no frontmatter; wikilinks [[nome]] sem pasta resolvem por ela',
   'Declared name:': 'Nome declarado:',
+  'Loaded at the start of every session': 'Carregado no início de toda sessão',
+  'Loaded when invoked or when a file it covers is read':
+    'Carregado quando invocado ou quando um arquivo que ele cobre é lido',
+  'By AGENTS.md convention': 'Pela convenção do AGENTS.md',
+  'By Claude Code convention': 'Pela convenção do Claude Code',
   'Copy absolute path': 'Copiar caminho absoluto',
   'Copy absolute path: {path}': 'Copiar caminho absoluto: {path}',
   'Could not copy the path.': 'Não foi possível copiar o caminho.',
@@ -1310,6 +1356,7 @@ export const ptBR: Pack = {
   'Read the evidence in {name}': 'Ler evidência em {name}',
   'Relation declared in the manifest above.': 'Relação declarada no manifesto acima.',
   'Resolved {how}.': 'Resolvida {how}.',
+  'Resolved {how}, in another project: {project}.': 'Resolvida {how}, em outro projeto: {project}.',
   '<b>Declared scope:</b> {kindName} (<code>{kindCode}</code>), pattern <code>{pattern}</code>. The target does not exist in the package; the reference was absorbed and is counted in the summary of the audit, with no proof that the file will exist at run time.':
     '<b>Escopo declarado:</b> {kindName} (<code>{kindCode}</code>), padrão <code>{pattern}</code>. O destino não existe no pacote; a referência foi absorvida e é contada no resumo da auditoria, sem prova de que o arquivo existirá durante a execução.',
   'Show {count} more evidence item | Show {count} more evidence items':
@@ -1722,6 +1769,11 @@ export const ptBR: Pack = {
 export const ptBRServer: Pack = {
   // Reader: observations, signals and refusals (server/scanner.py)
   'Target not found: {raw}': 'Destino não encontrado: {raw}',
+  'Hook only in .claude/settings.local.json, a file kept out of version control: {command}':
+    'Hook só em .claude/settings.local.json, arquivo mantido fora do controle de versão: {command}',
+  'Hook script outside the project: {target}': 'Script de hook fora do projeto: {target}',
+  'Hook script called directly, without permission to execute: {target}':
+    'Script de hook chamado diretamente, sem permissão de execução: {target}',
   'A name written without a folder matches no inventoried file: {raw}. It may be a runtime artifact, an example or a placeholder; it is not treated as a broken path.':
     'Nome citado sem diretório não corresponde a nenhum arquivo do inventário: {raw}. Pode ser artefato de execução, exemplo ou marcador; não é tratado como caminho quebrado.',
   'Inventory limit reached in {root} ({budget} items per root in this workspace): folders read in part: {partial}; folders not read: {unread}; items left out of the inventory: {omitted}. The cut affects both sides: findings may be missing in those folders, and references into them are checked only for existence. Open a subfolder for a complete scan.':
@@ -1850,6 +1902,12 @@ export const ptBRServer: Pack = {
   // Audit findings and comparison notes shown in Changes (server/audit.py)
   './ mention that does not exist from the folder of the file, resolved from the opened root; write the path without ./ if it is relative to the root, or fix it from the file.':
     'Menção ./ que não existe a partir da pasta do arquivo, resolvida a partir da raiz aberta; escreva o caminho sem ./ se ele é relativo à raiz, ou corrija-o a partir do arquivo.',
+  '../ mention that does not exist from the folder of the file, resolved from an opened root that holds it, as from a working directory; write the path from the file so as not to depend on where the agent runs.':
+    'Menção ../ que não existe a partir da pasta do arquivo, resolvida a partir de um projeto aberto que a contém, como de um diretório de trabalho; escreva o caminho a partir do arquivo para não depender de onde o agente roda.',
+  'Reference resolved by the only candidate, which lies in another project ({project}): the nearest folder with AGENTS.md or CLAUDE.md above it is neither that of the file nor above or below it. Check that it is the intended target, or write the path from the file.':
+    'Referência resolvida pelo único candidato, que fica em outro projeto ({project}): a pasta mais próxima com AGENTS.md ou CLAUDE.md acima dele não é a do arquivo, nem uma acima ou abaixo dela. Confira se é o destino pretendido, ou escreva o caminho a partir do arquivo.',
+  'Link without an extension resolved by the Markdown file of that name in the same place; write the extension so as not to depend on the reader adding it.':
+    'Link sem extensão resolvido pelo arquivo Markdown com esse nome no mesmo lugar; escreva a extensão para não depender de o leitor acrescentá-la.',
   'Reference resolved by the only candidate under the folder of the source skill (homonyms outside it do not count); write the path from the file so as not to depend on the search by name.':
     'Referência resolvida pelo único candidato sob a pasta da skill de origem (homônimos fora dela não contam); escreva o caminho a partir do arquivo para não depender da busca por nome.',
   'Reference resolved by the only candidate in the inventory; write the full path so as not to depend on the search by name.':
@@ -1864,6 +1922,8 @@ export const ptBRServer: Pack = {
     'Contexto de auditoria diferente ({differs}): achados de suíte ou de escopo podem mudar por causa do contexto, não da revisão.',
   '{note} Different effective scope (source before: {before}; after: {after}): part of the delta, resolved findings above all, may be an artifact of the scope declaration, not of the revision.':
     '{note} Escopo efetivo diferente (fonte antes: {before}; depois: {after}): parte do delta, sobretudo achados resolvidos, pode ser artefato da declaração de escopo, não da revisão.',
+  '{note} Different harness conventions (another version of the tables, or conventions turned off on one side): starting points, unreachable files and the mass per harness may change because of the reader, not of the revision.':
+    '{note} Convenções de harness diferentes (outra versão das tabelas, ou convenções desligadas de um lado): pontos de partida, arquivos sem caminho e a massa por harness podem mudar por causa do leitor, não da revisão.',
   'Partial or inconclusive audit in {sides}: missing findings do not prove resolution.':
     'Auditoria parcial ou inconclusiva em {sides}: achados ausentes não comprovam resolução.',
   '{before} and {after}': '{before} e {after}',
