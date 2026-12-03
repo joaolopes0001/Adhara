@@ -66,10 +66,9 @@ test('changes under the limit: a second project leaves files out, never shown as
 
     await page.goto('/');
     const tool = page.getByRole('button', { name: 'Alterações', exact: true });
-    // The dock counts only what changed, never the files not compared; with relations and observations not
-    // compared, it never reads as "no change".
+    // The dock counts only what changed, never the files not compared: no number without a change.
     expect(counted).toBe(0);
-    await expect(tool.locator('.dock-count')).toHaveText('?');
+    await expect(tool.locator('.dock-count')).toHaveCount(0);
     await tool.click();
     const note = page.locator('.changes-uncompared');
     await expect(note).toHaveText(

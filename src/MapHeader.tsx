@@ -251,12 +251,19 @@ export function MapHeader({
               <span>
                 <i className="purple" /> {t('Skill')}
               </span>
-              <span>
+              <span
+                title={t('Manifest: {files}', {
+                  files: 'agent-architecture.json, .mcp.json, plugin.json, manifest.json',
+                })}
+              >
                 <i className="legend-manifest" /> {t('Manifest')}
               </span>
               <span>→ {t('Reference direction')}</span>
+              <span>↙ {t('Files that reference it')}</span>
+              <span>↗ {t('Files it references')}</span>
               {conventions && <span>┄ {t('Convention / hierarchy')}</span>}
               {summed && <small>{t('Thicker arrow: more references')}</small>}
+              {summed && <small>{t('“inside” on a card: references between its own files')}</small>}
               <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer">
                 React Flow
               </a>
@@ -291,9 +298,7 @@ export function MapHeader({
             aria-describedby={outside ? outsideNote : undefined}
             title={
               outside
-                ? t(
-                    'Part of the map out of view. The automatic framing shows every column; the rows that do not fit in this view stay below. Fit shows the whole map, smaller.',
-                  )
+                ? t('Part of the map out of view. Fit shows the whole map, smaller.')
                 : fitName
             }
             onClick={onFit}

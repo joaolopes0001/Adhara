@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, readable, showMap, writeTree } from './helpers';
+import { enterProject, openOnly, readable, showFileMap, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
 // Geometry, contrast and fixed text of the interface: grab area of the dividers,
@@ -31,8 +31,9 @@ async function selectAgents(page: Page, root: string) {
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  // From the Structure of the project a click keeps the list; the map of the file is one switch away.
-  await showMap(page);
+  // From the Structure of the project a click keeps the list; the Map shows its folder, and a click on
+  // the file its map.
+  await showFileMap(page);
 }
 
 async function theme(page: Page, name: 'dark' | 'light') {

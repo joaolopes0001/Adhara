@@ -333,7 +333,7 @@ test('status summary: the counts of the explorer and of the tools have the bases
   expect(await colorOf(count)).toBe(await toneColor(page, problems ? 'problem' : 'warning'));
   expect(await colorOf(audit.locator('.tool-count'))).not.toBe(await colorOf(count));
   await expect(audit).toHaveAttribute('title', /^\d+ problemas?(, \d+ avisos?)?$|^\d+ avisos?$/);
-  // Changes uses the same format ("?" while part of it was not compared), the number muted.
+  // Changes uses the same format (a number only for a change), the number muted.
   const changes = page
     .locator('.dock-tools')
     .getByRole('button', { name: 'Alterações', exact: true });
@@ -625,7 +625,7 @@ test('status summary: during a scan the trigger says so; with editing on, the su
     await new Promise((done) => setTimeout(done, 800));
     await route.continue();
   });
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(trigger).toHaveText('Lendo arquivos…');
   await expect(trigger).toHaveText('2 de 2 arquivos lidos');
   await page.unrouteAll();

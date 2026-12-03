@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  clickMarked,
   closeAllProjects,
   enterProject,
   readable,
@@ -52,11 +53,11 @@ async function closeAll(page: Page) {
   return headers;
 }
 
-/** Opens a project the way a person does: "Adicionar diretório" and "Abrir este diretório". */
+/** Opens a project the way a person does: "Adicionar pasta" and "Abrir esta pasta". */
 async function addProject(page: Page, root: string) {
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório', exact: true }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta', exact: true }).click();
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -323,7 +324,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   await expect(marked.locator('.structure-open')).toHaveText('estilo.md');
   await expect(page.getByRole('button', { name: 'Avançar seleção' })).toBeDisabled();
   // A re-reading keeps the mode chosen.
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await scanDone(page);
   await expect(
     page.getByRole('button', { name: 'Estrutura de loja', exact: true }),
@@ -363,14 +364,11 @@ test('structure first: a view opened by a folder with its own entry says why and
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   const reason = child.locator('.scope-reason');
   await expect(reason).toHaveText(/Aberta automaticamente: pagamentos tem CLAUDE\.md próprio/);
-  await expect(reason).toHaveAttribute(
-    'title',
-    new RegExp(`Contenção de diretório · ${escape(root)}`),
-  );
+  await expect(reason).toHaveAttribute('title', new RegExp(`Contenção de pasta · ${escape(root)}`));
   // Its containment stays available in the details.
-  await child.getByLabel('Detalhes do diretório pagamentos').click();
-  await expect(child.locator('.scope-details')).toContainText(`Contenção de diretório · ${root}`);
-  await child.getByLabel('Detalhes do diretório pagamentos').click();
+  await child.getByLabel('Detalhes da pasta pagamentos').click();
+  await expect(child.locator('.scope-details')).toContainText(`Contenção de pasta · ${root}`);
+  await child.getByLabel('Detalhes da pasta pagamentos').click();
   await page.screenshot({ path: test.info().outputPath('auto-view-reason.png') });
   await reason.getByRole('button', { name: 'Fechar vista', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
@@ -488,9 +486,11 @@ test('vistas estáveis: switching view, mode or selection frames the map by widt
     .locator('.structure-open')
     .click();
   await expect(page.locator('.inspector h2')).toHaveText('estilo.md');
-  // The list stays; the switch shows the map of the file. The inspector slides in: the view reaches its
-  // width when it stops.
+  // The list stays; the switch shows the folder of the file, with it marked, and a click on the file its
+  // map. The inspector slides in: the view reaches its width when it stops.
   await page.getByRole('button', { name: 'Mapa de loja', exact: true }).click();
+  await expect(pane.locator('.folder-map .file-tile.focused')).toContainText('estilo.md');
+  await clickMarked(page);
   await expect.poll(() => pane.evaluate((element) => element.clientWidth)).toBeLessThan(1000);
   // Incoming (CLAUDE.md), selection and outgoing (checklist.md): every column whole.
   await expect(pane.locator('.file-tile.focused')).toContainText('estilo.md');

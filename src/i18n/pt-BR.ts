@@ -54,7 +54,7 @@ export const ptBR: Pack = {
   'Manifest': 'Manifesto',
   'Memory': 'Memória',
   'File': 'Arquivo',
-  '[kind] Folder': 'Diretório',
+  '[kind] Folder': 'Pasta',
   'Reference': 'Referência',
   'Symlink': 'Link simbólico',
   'Markdown link': 'Link Markdown',
@@ -66,15 +66,15 @@ export const ptBR: Pack = {
   'Scope by convention': 'Escopo por convenção',
   'Found': 'Localizado',
   'Missing': 'Ausente',
-  'Outside open projects': 'Fora dos diretórios abertos',
+  'Outside open projects': 'Fora dos projetos abertos',
   'In unread folder': 'Em pasta não lida',
   'Not followed': 'Não seguido',
   'Declared outside the package': 'Declarado fora do pacote',
   'Unverified': 'Não verificado',
   'by the name declared in the frontmatter': 'pelo nome declarado no frontmatter',
   "by the Skill's root": 'pela raiz da skill',
-  'by the open project': 'pela raiz aberta',
-  'by the open project (./ read from the root)': 'pela raiz aberta (./ lido a partir da raiz)',
+  'by the open project': 'pelo projeto aberto',
+  'by the open project (./ read from the root)': 'pelo projeto aberto (./ lido a partir da raiz)',
   'by unique name': 'por nome único',
   'by unique suffix': 'por sufixo único',
   'by unique name in the Skill itself': 'por nome único na própria skill',
@@ -84,17 +84,17 @@ export const ptBR: Pack = {
   "The path does not exist from the source file's folder; it was resolved from the folder of the nearest SKILL.md.":
     'O caminho não existe a partir da pasta do arquivo de origem; foi resolvido a partir da pasta do SKILL.md mais próximo.',
   "The path does not exist from the source file's folder; it was resolved from the open project that contains the source.":
-    'O caminho não existe a partir da pasta do arquivo de origem; foi resolvido a partir da raiz aberta que contém a origem.',
+    'O caminho não existe a partir da pasta do arquivo de origem; foi resolvido a partir do projeto aberto que contém a origem.',
   "A ./ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from the open project, like a working directory. A ./ Markdown link has no such fallback.":
-    'Menção ./ (em crase ou no texto) que não existe a partir da pasta do arquivo de origem; foi resolvida a partir da raiz aberta, como um diretório de trabalho. Um link Markdown ./ não tem esse recuo.',
+    'Menção ./ (em crase ou no texto) que não existe a partir da pasta do arquivo de origem; foi resolvida a partir do projeto aberto, como um diretório de trabalho. Um link Markdown ./ não tem esse recuo.',
   'The path does not exist from the source nor from the open projects; a single file listed in the root of the source has that name. Check that it is the intended target.':
-    'O caminho não existe a partir da origem nem das raízes abertas; um único arquivo listado na raiz da origem tem esse nome. Confira se é o destino pretendido.',
+    'O caminho não existe a partir da origem nem dos projetos abertos; um único arquivo listado na raiz da origem tem esse nome. Confira se é o destino pretendido.',
   'The path does not exist from the source nor from the open projects; a single file listed in the root of the source ends with that path. Check that it is the intended target.':
-    'O caminho não existe a partir da origem nem das raízes abertas; um único arquivo listado na raiz da origem termina com esse caminho. Confira se é o destino pretendido.',
+    'O caminho não existe a partir da origem nem dos projetos abertos; um único arquivo listado na raiz da origem termina com esse caminho. Confira se é o destino pretendido.',
   'The path does not exist from the source nor from the open projects; a single file with that name exists inside the source Skill itself, even though there are namesakes in other Skills. Check that it is the intended target.':
-    'O caminho não existe a partir da origem nem das raízes abertas; um único arquivo com esse nome existe dentro da própria skill de origem, mesmo havendo homônimos em outras skills. Confira se é o destino pretendido.',
+    'O caminho não existe a partir da origem nem dos projetos abertos; um único arquivo com esse nome existe dentro da própria skill de origem, mesmo havendo homônimos em outras skills. Confira se é o destino pretendido.',
   'The path does not exist from the source nor from the open projects; a single file inside the source Skill itself ends with that path, even though there are others in other Skills. Check that it is the intended target.':
-    'O caminho não existe a partir da origem nem das raízes abertas; um único arquivo dentro da própria skill de origem termina com esse caminho, mesmo havendo outros em outras skills. Confira se é o destino pretendido.',
+    'O caminho não existe a partir da origem nem dos projetos abertos; um único arquivo dentro da própria skill de origem termina com esse caminho, mesmo havendo outros em outras skills. Confira se é o destino pretendido.',
   'by an unrecognized mode ({mode})': 'por um modo não reconhecido ({mode})',
   "Resolution mode not recognized by this version of the interface; the target did not come from the source file's folder. Check that it is the intended target.":
     'Modo de resolução não reconhecido por esta versão da interface; o destino não veio da pasta do arquivo de origem. Confira se é o destino pretendido.',
@@ -104,7 +104,7 @@ export const ptBR: Pack = {
   'Implicit load': 'Carga implícita',
   'does not exist': 'não existe',
   'declared outside the package': 'declarado fora do pacote',
-  'outside open projects': 'fora dos diretórios abertos',
+  'outside open projects': 'fora dos projetos abertos',
   'in unread folder': 'em pasta não lida',
   'unverified': 'não verificado',
 
@@ -115,9 +115,9 @@ export const ptBR: Pack = {
   'Ambiguous reference': 'Referência ambígua',
   'What is written matches more than one file of the project, and the reader picks none.':
     'O que está escrito corresponde a mais de um arquivo do projeto, e o leitor não escolhe nenhum.',
-  'Target above the open project': 'Destino acima do diretório aberto',
+  'Target above the open project': 'Destino acima do projeto aberto',
   'The referenced file is not in the open project, but exists in a folder above it.':
-    'O arquivo citado não está no diretório aberto, mas existe numa pasta acima dele.',
+    'O arquivo citado não está no projeto aberto, mas existe numa pasta acima dele.',
   'Unverified absence': 'Ausência não verificada',
   'The reader did not find the target, but did not read everything that could contain it; the absence is not certain.':
     'O leitor não achou o destino, mas não leu tudo o que poderia contê-lo; a ausência não é certa.',
@@ -135,7 +135,7 @@ export const ptBR: Pack = {
     'O leitor não comparou esta relação do agent-architecture.json com os links: algo dela ou da origem não foi lido ou resolvido.',
   'No entry point': 'Sem ponto de entrada',
   'There is no AGENTS.md or CLAUDE.md in this open project.':
-    'Não há AGENTS.md nem CLAUDE.md neste diretório aberto.',
+    'Não há AGENTS.md nem CLAUDE.md neste projeto aberto.',
   'Scope pattern with no effect': 'Padrão de escopo sem efeito',
   'A pattern of the scope declaration absorbed no reference and matched no file.':
     'Um padrão da declaração de escopo não absorveu nenhuma referência nem casou com algum arquivo.',
@@ -164,7 +164,7 @@ export const ptBR: Pack = {
     'A referência foi resolvida pelo único arquivo do projeto que termina com o caminho escrito.',
   './ mention resolved from the root': 'Menção ./ resolvida pela raiz',
   'A ./ mention that does not exist from the folder of the file was found from the open project.':
-    'Uma menção ./ que não existe a partir da pasta do arquivo foi achada a partir do diretório aberto.',
+    'Uma menção ./ que não existe a partir da pasta do arquivo foi achada a partir do projeto aberto.',
   'Absorbed by the declared scope': 'Absorvida pelo escopo declarado',
   'The target does not exist in the project, and a pattern of the scope declaration absorbed it.':
     'O destino não existe no projeto, e um padrão da declaração de escopo o absorveu.',
@@ -233,16 +233,16 @@ export const ptBR: Pack = {
     'Procurou em {at} (a partir da pasta deste arquivo).',
   'Looked in {at}.': 'Procurou em {at}.',
   "Looked in {at} (from this file's folder) and in {roots} (from the open project).":
-    'Procurou em {at} (a partir da pasta deste arquivo) e em {roots} (a partir do diretório aberto).',
+    'Procurou em {at} (a partir da pasta deste arquivo) e em {roots} (a partir do projeto aberto).',
   'Looked only in {at} (anchored path).': 'Procurou só em {at} (caminho ancorado).',
   "Looked in {at} from this file's folder, then from the Skill's folder and from the open project.":
-    'Procurou em {at} a partir da pasta deste arquivo, depois a partir da pasta da skill e do diretório aberto.',
+    'Procurou em {at} a partir da pasta deste arquivo, depois a partir da pasta da skill e do projeto aberto.',
   "Looked in {at} from this file's folder, then from the open project.":
-    'Procurou em {at} a partir da pasta deste arquivo, depois a partir do diretório aberto.',
+    'Procurou em {at} a partir da pasta deste arquivo, depois a partir do projeto aberto.',
   "Looked in {at} from this file's folder, then by the Skill's folder, by the open project and by a unique name or suffix in the project.":
-    'Procurou em {at} a partir da pasta deste arquivo, depois pela pasta da skill, pelo diretório aberto e por nome ou sufixo único no projeto.',
+    'Procurou em {at} a partir da pasta deste arquivo, depois pela pasta da skill, pelo projeto aberto e por nome ou sufixo único no projeto.',
   "Looked in {at} from this file's folder, then by the open project and by a unique name or suffix in the project.":
-    'Procurou em {at} a partir da pasta deste arquivo, depois pelo diretório aberto e por nome ou sufixo único no projeto.',
+    'Procurou em {at} a partir da pasta deste arquivo, depois pelo projeto aberto e por nome ou sufixo único no projeto.',
   '{count} project file declares {declared} in the frontmatter.':
     '{count} arquivo do projeto declara {declared} no frontmatter.',
   '{count} project files declare {declared} in the frontmatter.':
@@ -258,9 +258,9 @@ export const ptBR: Pack = {
   '{count} of them was not listed, not read. | {count} of them were not listed, not read.':
     '{count} deles não foi listado, sem leitura. | {count} deles não foram listados, sem leitura.',
   'Exists {count} level above the open project, at {at}, in the repository {repository} (with .git); the scan only checked that it exists.':
-    'Existe {count} nível acima do diretório aberto, em {at}, no repositório {repository} (com .git); o leitor só conferiu a existência.',
+    'Existe {count} nível acima do projeto aberto, em {at}, no repositório {repository} (com .git); o leitor só conferiu a existência.',
   'Exists {count} levels above the open project, at {at}, in the repository {repository} (with .git); the scan only checked that it exists.':
-    'Existe {count} níveis acima do diretório aberto, em {at}, no repositório {repository} (com .git); o leitor só conferiu a existência.',
+    'Existe {count} níveis acima do projeto aberto, em {at}, no repositório {repository} (com .git); o leitor só conferiu a existência.',
   'The manifest declares {from} → {to}, but the reader found no explicit link to the target in {from} (a code block does not count).':
     'O manifesto declara {from} → {to}, mas o leitor não achou em {from} um link explícito para o destino (bloco de código não conta).',
   '{from} has an explicit link to {to}, both are objects of {manifest}, and none of its relations goes from one to the other.':
@@ -292,9 +292,9 @@ export const ptBR: Pack = {
   'Followed the references from {count} starting point of the project and did not get here. | Followed the references from {count} starting points of the project and did not get here.':
     'Seguiu as referências a partir de {count} ponto de partida do projeto e não chegou aqui. | Seguiu as referências a partir de {count} pontos de partida do projeto e não chegou aqui.',
   'Inconclusive: the scan of another open project is partial, and a file in it may reference this one.':
-    'Não conclusivo: a leitura de outro diretório aberto é parcial, e um arquivo dele pode citá-lo.',
+    'Não conclusivo: a leitura de outro projeto aberto é parcial, e um arquivo dele pode citá-lo.',
   'Inconclusive: the scan of this project is partial (items not listed, text not read or relations cut).':
-    'Não conclusivo: a leitura deste diretório é parcial (itens não listados, texto não lido ou relações cortadas).',
+    'Não conclusivo: a leitura deste projeto é parcial (itens não listados, texto não lido ou relações cortadas).',
 
   // Partial scan (src/partialReading.ts)
   'item limit': 'limite de itens',
@@ -415,7 +415,7 @@ export const ptBR: Pack = {
   'Repeated reference': 'Referência repetida',
   'High fan-out': 'Muitas saídas',
   '{count} does not exist | {count} do not exist': '{count} não existe | {count} não existem',
-  '{count} outside open projects': '{count} fora dos diretórios abertos',
+  '{count} outside open projects': '{count} fora dos projetos abertos',
   '{count} declared outside the package | {count} declared outside the package':
     '{count} declarado fora do pacote | {count} declarados fora do pacote',
   '{count} in unread folder': '{count} em pasta não lida',
@@ -423,7 +423,7 @@ export const ptBR: Pack = {
   '{count} missing | {count} missing': '{count} ausente | {count} ausentes',
   '{count} name without a file | {count} names without a file':
     '{count} nome sem arquivo | {count} nomes sem arquivo',
-  '{count} above the open project': '{count} acima do diretório aberto',
+  '{count} above the open project': '{count} acima do projeto aberto',
   '[reference] {count} unverified | {count} unverified':
     '{count} não verificada | {count} não verificadas',
   '{count} ambiguous | {count} ambiguous': '{count} ambígua | {count} ambíguas',
@@ -455,8 +455,8 @@ export const ptBR: Pack = {
   'Audit project': 'Projeto da auditoria',
   'All projects': 'Todos os projetos',
   'Only {name}': 'Só {name}',
-  'Outside the observation count; they do not prove repetition at runtime.':
-    'Fora da contagem de observações; não comprovam repetição na execução.',
+  'Cycles, repeated references and high fan-out, outside the observation count; they do not prove a defect.':
+    'Ciclos, referências repetidas e muitas saídas, fora da contagem de observações; não provam defeito.',
   'No observations in {name}.': 'Nenhuma observação em {name}.',
   'No observations in this scan.': 'Nenhuma observação nesta leitura.',
   'No structural signals in this selection.': 'Nenhum sinal estrutural nesta seleção.',
@@ -480,10 +480,12 @@ export const ptBR: Pack = {
   '{count} marked as expected in this app | {count} marked as expected in this app':
     '{count} marcada como esperada neste app | {count} marcadas como esperadas neste app',
   '1 partial scan warning': '1 aviso de leitura parcial',
-  'No path: from {count} starting point ({causes}). | No path: from {count} starting points ({causes}).':
-    'Sem caminho: a partir de {count} ponto de partida ({causes}). | Sem caminho: a partir de {count} pontos de partida ({causes}).',
-  '{count} orphan | {count} orphans': '{count} órfão | {count} órfãos',
-  '{count} in an island | {count} in islands': '{count} em ilha | {count} em ilhas',
+  'No path from the {count} starting point: {causes}. | No path from the {count} starting points: {causes}.':
+    'Sem caminho a partir do {count} ponto de partida: {causes}. | Sem caminho a partir dos {count} pontos de partida: {causes}.',
+  '{count} file that no file references (orphan) | {count} files that no file references (orphans)':
+    '{count} arquivo que nenhum arquivo cita (órfão) | {count} arquivos que nenhum arquivo cita (órfãos)',
+  '{count} file referenced only by files without a path (island) | {count} files referenced only by files without a path (islands)':
+    '{count} arquivo citado só por arquivos sem caminho (ilha) | {count} arquivos citados só por arquivos sem caminho (ilhas)',
   '{count} exempt by the declared scope | {count} exempt by the declared scope':
     '{count} isento pelo escopo declarado | {count} isentos pelo escopo declarado',
   'No entry point: reachability was not computed.':
@@ -573,7 +575,7 @@ export const ptBR: Pack = {
     'O escopo declarado mudou entre as leituras (fonte na referência: {before}; na leitura atual: {after}): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
   'Showing {shown} of {total}. Each list keeps up to {limit} items; the totals count all of them.':
     'Mostrando {shown} de {total}. Cada lista guarda até {limit} itens; os totais contam todos.',
-  'No open project.': 'Nenhum diretório aberto.',
+  'No open project.': 'Nenhum projeto aberto.',
   'saved on disk and of this session': 'salva em disco e desta sessão',
   'of this session': 'desta sessão',
   'Loaded from the app state: set before the server restarted.':
@@ -619,18 +621,19 @@ export const ptBR: Pack = {
     'As próximas releituras serão comparadas com a leitura atual, que fica salva no estado do aplicativo',
   'Update baseline': 'Atualizar referência',
   '{name}: baseline from {time} ({origin})': '{name}: referência de {time} ({origin})',
+  '{name}: baseline from {time}': '{name}: referência de {time}',
   '{name}: {message}': '{name}: {message}',
   'About the baseline': 'Sobre a referência',
   'Compares the baseline scan with the latest scan of the disk; it does not say who changed anything or why.':
     'Compara a leitura de referência com a última leitura do disco; não indica quem alterou nem por quê.',
   'The first scan of each project is the baseline, which only advances through “Update baseline”. It is saved in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.':
-    'A primeira leitura de cada diretório é a referência, que só avança por “Atualizar referência”. Ela fica salva no estado do aplicativo, fora das pastas abertas e sem o texto dos documentos (guarda caminhos, hashes, destinos como foram escritos e observações), e continua valendo depois de reiniciar o servidor; excluir o projeto a apaga.',
+    'A primeira leitura de cada projeto é a referência, que só avança por “Atualizar referência”. Ela fica salva no estado do aplicativo, fora das pastas abertas e sem o texto dos documentos (guarda caminhos, hashes, destinos como foram escritos e observações), e continua valendo depois de reiniciar o servidor; excluir o projeto a apaga.',
   'An observation is the same in both scans when the code, the file and the written target match, without the line number: the same identity as <code>aae compare-audit</code>.':
     'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha: a mesma identidade de <code>aae compare-audit</code>.',
-  'Partial scan in {projects}: a missing observation does not prove resolution.':
-    'Leitura parcial em {projects}: observação ausente não prova resolução.',
-  'Partial scan: a missing observation does not prove resolution.':
-    'Leitura parcial: observação ausente não prova resolução.',
+  'Partial scan in {projects}: “resolved” may mean not read.':
+    'Leitura parcial em {projects}: “resolvida” pode querer dizer não lida.',
+  'Partial scan: “resolved” may mean not read.':
+    'Leitura parcial: “resolvida” pode querer dizer não lida.',
   'No changes.': 'Nenhuma alteração.',
   'Files': 'Arquivos',
   '{count} changed | {count} changed': '{count} alterado | {count} alterados',
@@ -652,16 +655,14 @@ export const ptBR: Pack = {
   // Area: dialogs, explorer, structure and filters
   // Dialogs
   'Close dialog': 'Fechar diálogo',
-  'Add folder': 'Adicionar diretório',
-  'The folder is saved as a project and opens alongside the current ones.':
-    'A pasta fica salva como projeto e abre junto dos atuais.',
-  'Folder path': 'Caminho do diretório',
+  'Add folder': 'Adicionar pasta',
+  'Folder path': 'Caminho da pasta',
   'Go': 'Navegar',
   'Up': 'Subir',
-  '[listing] {count} folder | {count} folders': '{count} diretório | {count} diretórios',
-  'No subfolders.': 'Nenhum subdiretório.',
+  '[listing] {count} folder | {count} folders': '{count} pasta | {count} pastas',
+  'No subfolders.': 'Nenhuma subpasta.',
   '[button] Scanning…': 'Lendo…',
-  'Open this folder': 'Abrir este diretório',
+  'Open this folder': 'Abrir esta pasta',
   // Forgetting a project (“Excluir” in Portuguese): the × of the rows and of the root views, and its dialog
   'Forget project {name}…': 'Excluir o projeto {name} do aplicativo…',
   'Forget…': 'Excluir do aplicativo…',
@@ -681,7 +682,7 @@ export const ptBR: Pack = {
   'Forget project': 'Excluir projeto',
   'Open project': 'Abrir projeto',
   'Search saved projects': 'Buscar projetos salvos',
-  'Name or folder path…': 'Nome ou caminho do diretório…',
+  'Name or folder path…': 'Nome ou caminho da pasta…',
   'Saved projects': 'Projetos salvos',
   'Opened': 'Aberto',
   'Saved · closed': 'Salvo · fechado',
@@ -709,8 +710,8 @@ export const ptBR: Pack = {
   'New architecture': 'Nova arquitetura',
   'Each file below is created on disk; each relation becomes a Markdown link.':
     'Cada nó vira um arquivo; cada relação, um link Markdown.',
-  'Parent folder': 'Diretório pai',
-  'New folder name': 'Nome do novo diretório',
+  'Parent folder': 'Pasta pai',
+  'New folder name': 'Nome da nova pasta',
   '[form] Files': 'Nós',
   'file-{number}': 'no-{number}',
   'Add file': 'Adicionar nó',
@@ -744,17 +745,17 @@ export const ptBR: Pack = {
   'Saved filters': 'Filtros salvos',
   'New filter': 'Novo filtro',
   '{count} files · paths': '{count} arquivos · caminhos',
-  '{count} files · relations': '{count} arquivos · conexões',
+  '{count} files · relations': '{count} arquivos · relações',
   'Highlight': 'Destacar',
   '[view] Highlight': 'Destaque',
   'Open view': 'Abrir vista',
   'Edit filter {name}': 'Editar filtro {name}',
   'Delete filter {name}': 'Excluir filtro {name}',
   'Filter name': 'Nome do filtro',
-  'E.g. CLAUDE relations': 'Ex.: Conexões do CLAUDE',
+  'E.g. CLAUDE relations': 'Ex.: Relações do CLAUDE',
   'Show': 'Mostrar',
   'Filter type': 'Tipo de filtro',
-  'File relations': 'Conexões dos arquivos',
+  'File relations': 'Relações dos arquivos',
   'Paths between files': 'Caminhos entre os arquivos',
   'Direction': 'Direção',
   'Filter direction': 'Direção do filtro',
@@ -778,7 +779,6 @@ export const ptBR: Pack = {
     '{count} citado não encontrado | {count} citados não encontrados',
   'First {limit} of {count}. Narrow the search.': 'Primeiros {limit} de {count}. Refine a busca.',
   'Include scope conventions': 'Incluir convenções de escopo',
-  'Filters are saved in this browser.': 'Filtros salvos neste navegador.',
   'Select at least two files.': 'Selecione ao menos dois arquivos.',
   '{count} file selected | {count} files selected':
     '{count} arquivo selecionado | {count} arquivos selecionados',
@@ -788,19 +788,19 @@ export const ptBR: Pack = {
   'partial result': 'resultado parcial',
   '{kind} · {direction} · {scope}.': '{kind} · {direction} · {scope}.',
   'One shortest path per pair': 'Um menor caminho por par',
-  'Direct relations': 'Conexões diretas',
+  'Direct relations': 'Relações diretas',
   'both directions': 'ambos os sentidos',
   'incoming': 'entradas',
   'following the arrows': 'seguindo as setas',
   'includes conventions': 'inclui convenções',
   'explicit references': 'referências explícitas',
-  'No relation found.': 'Nenhuma conexão encontrada.',
+  'No relation found.': 'Nenhuma relação encontrada.',
   'Partial result: limit of {limit} elements, 600 relation pairs or search budget reached. {omitted} relations/paths omitted. Refine the filter; the paths shown stay complete.':
-    'Resultado parcial: limite de {limit} elementos, 600 pares de conexão ou orçamento de busca atingido. {omitted} conexões/caminhos omitidos. Refine o filtro; caminhos exibidos permanecem completos.',
+    'Resultado parcial: limite de {limit} elementos, 600 pares de relação ou orçamento de busca atingido. {omitted} relações/caminhos omitidos. Refine o filtro; caminhos exibidos permanecem completos.',
   '{count} relation followed in reverse. | {count} relations followed in reverse.':
     '{count} relação percorrida no sentido inverso. | {count} relações percorridas no sentido inverso.',
   'File outside the open folders: <code>{path}</code>':
-    'Arquivo fora dos diretórios abertos: <code>{path}</code>',
+    'Arquivo fora dos projetos abertos: <code>{path}</code>',
   'No path: <code>{from}</code> {arrow} <code>{to}</code>':
     'Sem caminho: <code>{from}</code> {arrow} <code>{to}</code>',
   '{count} more pairs without a path. Refine the filter.':
@@ -830,8 +830,9 @@ export const ptBR: Pack = {
   'Search files…': 'Buscar arquivos…',
   'Clear search': 'Limpar busca',
   'Skills and objects': 'Skills e objetos',
-  'Logical objects: skills (folders with SKILL.md) and objects declared in agent-architecture.json':
-    'Objetos lógicos: skills (pastas com SKILL.md) e objetos declarados em agent-architecture.json',
+  'Folders with SKILL.md': 'Pastas com SKILL.md',
+  'Skills (folders with SKILL.md) and objects declared in agent-architecture.json':
+    'Skills (pastas com SKILL.md) e objetos declarados no agent-architecture.json',
   'Filter files by class': 'Filtrar arquivos por classe',
   'File class': 'Classe dos arquivos',
   'Filters the tree and the Structure by file class':
@@ -843,7 +844,7 @@ export const ptBR: Pack = {
   'first {limit}': 'primeiros {limit}',
   'No file matches the search.': 'Nenhum arquivo corresponde à busca.',
   'No logical objects.': 'Nenhum objeto lógico.',
-  'Open a folder to explore its files.': 'Abra um diretório para explorar seus arquivos.',
+  'Open a folder to explore its files.': 'Abra uma pasta para explorar seus arquivos.',
   'Open projects': 'Projetos abertos',
   'Dismiss project order error': 'Dispensar erro da ordem dos projetos',
   'Project {name}': 'Projeto {name}',
@@ -852,7 +853,7 @@ export const ptBR: Pack = {
   'Drag to reorder (or ↑ and ↓)': 'Arraste para mudar a ordem (ou ↑ e ↓)',
   'Expand project {name}': 'Expandir projeto {name}',
   'Collapse project {name}': 'Recolher projeto {name}',
-  'Back to project {name}': 'Voltar ao diretório {name}',
+  'Back to project {name}': 'Voltar ao projeto {name}',
   'Actions for project {name}': 'Ações do projeto {name}',
   'Order and removal': 'Ordem e remoção',
   'Move {name} up': 'Mover {name} para cima',
@@ -911,9 +912,9 @@ export const ptBR: Pack = {
   'There may be observations missing here, and references into it are checked for existence only.':
     'Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência.',
   'The item limit stopped before this folder: nothing in it was listed or read. {limitWords} Open it as a project to read it.':
-    'O limite de itens parou antes desta pasta: nada dela foi listado nem lido. {limitWords} Abra-a como diretório para lê-la.',
+    'O limite de itens parou antes desta pasta: nada dela foi listado nem lido. {limitWords} Abra-a como projeto para lê-la.',
   'Nothing in this folder entered the scan: there is a name that is not valid UTF-8 ({see}), and the item limit left the rest out. {limitWords} Open it as a project to read it.':
-    'Nada desta pasta entrou na leitura: há nome que não é UTF-8 válido ({see}), e o limite de itens deixou o resto fora. {limitWords} Abra-a como diretório para lê-la.',
+    'Nada desta pasta entrou na leitura: há nome que não é UTF-8 válido ({see}), e o limite de itens deixou o resto fora. {limitWords} Abra-a como projeto para lê-la.',
   'Nothing in this folder entered the scan: the reader could not read the folder or the names in it ({see}). There may be observations missing here.':
     'Nada desta pasta entrou na leitura: o leitor não conseguiu ler a pasta ou os nomes nela ({see}). Pode faltar observação aqui.',
   '[folder] not read': 'não lida',
@@ -922,9 +923,9 @@ export const ptBR: Pack = {
   'not read · {count} item on disk | not read · {count} items on disk':
     'não lida · {count} item no disco | não lida · {count} itens no disco',
   'The item limit stopped in the middle of this folder: part of the items was neither listed nor read. {limitWords} Open it as a project to read all of it.':
-    'O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. {limitWords} Abra-a como diretório para lê-la inteira.',
+    'O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. {limitWords} Abra-a como projeto para lê-la inteira.',
   'Part of the items in this folder was left out of the scan: the item limit stopped in the middle of it, and there is a name that is not valid UTF-8 ({see}). {limitWords} Open it as a project to read all of it.':
-    'Parte dos itens desta pasta ficou fora da leitura: o limite de itens parou no meio dela, e há nome que não é UTF-8 válido ({see}). {limitWords} Abra-a como diretório para lê-la inteira.',
+    'Parte dos itens desta pasta ficou fora da leitura: o limite de itens parou no meio dela, e há nome que não é UTF-8 válido ({see}). {limitWords} Abra-a como projeto para lê-la inteira.',
   'There is a name in this folder that is not valid UTF-8: that item was left out of the scan ({see}). There may be observations missing here.':
     'Há nome nesta pasta que não é UTF-8 válido: esse item ficou fora da leitura ({see}). Pode faltar observação aqui.',
   'partly read · at least {count} item left out | partly read · at least {count} items left out':
@@ -940,7 +941,7 @@ export const ptBR: Pack = {
   '{count} item | {count} items': '{count} item | {count} itens',
   'empty': 'vazia',
   'Folder with its own entry point: opening it shows a view of it next to the parent folder view':
-    'Pasta com entrada própria: ao abri-la, uma vista dela aparece ao lado da vista do diretório pai',
+    'Pasta com entrada própria: ao abri-la, uma vista dela aparece ao lado da vista da pasta pai',
   'own {names} | own {names}': '{names} próprio | {names} próprios',
   'points to {count} file | points to {count} files':
     'aponta para {count} arquivo | aponta para {count} arquivos',
@@ -980,15 +981,15 @@ export const ptBR: Pack = {
   'Context of the file': 'Contexto do arquivo',
   'Trace + context': 'Caminho + contexto',
   'Only the filter': 'Somente o filtro',
-  'Filter highlighted · other relations dimmed': 'Filtro em destaque · demais conexões atenuadas',
-  'Items of this folder': 'Itens deste diretório',
+  'Filter highlighted · other relations dimmed': 'Filtro em destaque · demais relações atenuadas',
+  'Items of this folder': 'Itens desta pasta',
   'Entry points': 'Pontos de entrada',
   '+{count} in the inspector': '+{count} no inspetor',
   'Elements and relations drawn in this view': 'Elementos e relações desenhados nesta vista',
-  'Elements and relations drawn in this view; +{count}: items of this folder outside the map, listed in the inspector':
-    'Elementos e relações desenhados nesta vista; +{count}: itens deste diretório fora do mapa, listados no inspetor',
-  'Elements and relations drawn in this view; +{count}: relations of the file in focus with elements outside the map, listed in the inspector':
-    'Elementos e relações desenhados nesta vista; +{count}: relações do arquivo em foco com elementos fora do mapa, listadas no inspetor',
+  'Elements and relations drawn in this view · +{count}: items of this folder in the inspector':
+    'Elementos e relações desenhados nesta vista · +{count}: itens desta pasta no inspetor',
+  'Elements and relations drawn in this view · +{count}: relations of the file in the inspector':
+    'Elementos e relações desenhados nesta vista · +{count}: relações do arquivo no inspetor',
   'Map legend': 'Legenda do mapa',
   'Legend': 'Legenda',
   'Reference direction': 'Direção da referência',
@@ -1002,8 +1003,8 @@ export const ptBR: Pack = {
   'Fit the map': 'Enquadrar mapa',
   'Part of the map out of view': 'Parte do mapa fora da vista',
   'Part of the map out of view · Fit': 'Parte do mapa fora da vista · Enquadrar',
-  'Part of the map out of view. The automatic framing shows every column; the rows that do not fit in this view stay below. Fit shows the whole map, smaller.':
-    'Parte do mapa fora da vista. O enquadramento automático mostra todas as colunas; as linhas que não cabem nesta vista ficam abaixo. Enquadrar mostra o mapa inteiro, menor.',
+  'Part of the map out of view. Fit shows the whole map, smaller.':
+    'Parte do mapa fora da vista. Enquadrar mostra o mapa inteiro, menor.',
   'Focus selection': 'Focar seleção',
   'More map controls': 'Mais controles do mapa',
   'Controls and counts of the map that have no room on this line':
@@ -1017,8 +1018,8 @@ export const ptBR: Pack = {
     'Mapa: as referências entre os itens desta pasta, somadas',
   'Summed references between the items of {folder}':
     'Referências somadas entre os itens de {folder}',
-  'References written in files of this folder: between its items (the arrows), to outside it (the box at the end) and inside one item (on its card); from outside: references written in other files to this folder or its items (the box at the start)':
-    'Referências escritas em arquivos desta pasta: entre os itens (as setas), para fora dela (o quadro do fim) e dentro de um item (no cartão dele); de fora: referências escritas em outros arquivos para esta pasta ou para os itens dela (o quadro do início)',
+  'Arrows: between items · box at the end: to outside · on a card: inside the item · box at the start: from other files':
+    'Setas: entre itens · quadro do fim: para fora · num cartão: dentro do item · quadro do início: de outros arquivos',
   '{count} from outside | {count} from outside': '{count} de fora | {count} de fora',
   '{count} between items | {count} between items': '{count} entre itens | {count} entre itens',
   '{count} outside | {count} outside': '{count} para fora | {count} para fora',
@@ -1040,12 +1041,10 @@ export const ptBR: Pack = {
   'Referenced in {steps} steps': 'Citados em {steps} passos',
   'Referenced in {from} to {to} steps': 'Citados em {from} a {to} passos',
   'symbolic link': 'link simbólico',
-  '{count} internal | {count} internal': '{count} interna | {count} internas',
+  '{count} inside | {count} inside': '{count} dentro | {count} dentro',
   '{count} to itself | {count} to itself': '{count} para si mesmo | {count} para si mesmo',
   'own {name}': '{name} próprio',
   'own {first} and {second}': '{first} e {second} próprios',
-  '{incoming} from other items · {outgoing} to other items':
-    '{incoming} de outros itens · {outgoing} para outros itens',
   '{count} written reference from files of {source} to files of {target} | {count} written references from files of {source} to files of {target}':
     '{count} referência escrita de arquivos de {source} para arquivos de {target} | {count} referências escritas de arquivos de {source} para arquivos de {target}',
   '{count} written reference from files of {source} to {target} | {count} written references from files of {source} to {target}':
@@ -1055,7 +1054,7 @@ export const ptBR: Pack = {
   '{count} written reference from {source} to {target} | {count} written references from {source} to {target}':
     '{count} referência escrita de {source} para {target} | {count} referências escritas de {source} para {target}',
   'This folder points to': 'Esta pasta aponta para',
-  'This folder (.)': 'Este diretório (.)',
+  'This folder (.)': 'Esta pasta (.)',
   'Elsewhere in this project': 'Em outro lugar deste projeto',
   'Another open project: {project}': 'Outro projeto aberto: {project}',
   'Other open projects': 'Outros projetos abertos',
@@ -1065,7 +1064,7 @@ export const ptBR: Pack = {
   'from {names}': 'de {names}',
   'from {first}, {second} and {count} more': 'de {first}, {second} e mais {count}',
   'Point to this folder': 'Apontam para esta pasta',
-  'To this folder (.)': 'Para este diretório (.)',
+  'To this folder (.)': 'Para esta pasta (.)',
   '+{count} other source | +{count} other sources':
     '+{count} outra origem | +{count} outras origens',
   'to {names}': 'para {names}',
@@ -1111,23 +1110,27 @@ export const ptBR: Pack = {
     '{count} arquivo fora desta pasta cita arquivos dela (distintos) | {count} arquivos fora desta pasta citam arquivos dela (distintos)',
 
   // Help › Atalhos (src/Help.tsx)
-  'Ctrl+O opens a saved project · Ctrl+K searches files · Ctrl+B or the button in the top bar shows or hides the explorer · Alt+←/→ goes back and forward. The More menu hides and shows the panels and switches the theme. The dividers accept dragging and arrow keys; double-click restores the size.':
-    'Ctrl+O abre um projeto salvo · Ctrl+K busca arquivos · Ctrl+B ou o botão da barra de cima mostra ou recolhe o explorador · Alt+←/→ volta e avança. O menu Mais recolhe e devolve os painéis e troca o tema. As divisórias aceitam arraste e as setas; clique duplo restaura o tamanho.',
+  'Ctrl+O opens a saved project · Ctrl+K searches files · Ctrl+B shows or hides the explorer · Alt+←/→ goes back and forward. The dividers accept dragging and arrow keys; double-click restores the size.':
+    'Ctrl+O abre um projeto salvo · Ctrl+K busca arquivos · Ctrl+B mostra ou recolhe o explorador · Alt+←/→ volta e avança. As divisórias aceitam arraste e as setas; clique duplo restaura o tamanho.',
 
   // Help › Estrutura e Mapa (src/Help.tsx)
-  'The Structure lists folders and files with the class, how many files each one references (points to), how many reference it (referenced by) and the observations; clicking a file opens the inspector. In the Map, double-click. The Map of a folder sums the references between its items; the number on an arrow opens the list.':
-    'A Estrutura lista pastas e arquivos com a classe, quantos arquivos cada um cita (aponta para), quantos o citam (citado por) e as observações; clicar num arquivo abre o inspetor. No Mapa, clique duas vezes. O Mapa de uma pasta soma as referências entre os itens dela; o número na seta abre a lista.',
-  'The house button shows <b>Home</b>: the list of projects. On a view, <b>–</b> hides it (the project stays open and scanned); <b>Close</b>, in the project menu of the tree, closes the project (it stays saved); <b>×</b>, on a row of Home or in Open project, forgets it: it leaves the app, after a confirmation.':
-    'O botão da casinha mostra o <b>Início</b>: a lista de projetos. Numa vista, <b>–</b> a oculta (o projeto continua aberto e lido); <b>Remover da tela</b>, no menu do projeto na árvore, fecha o projeto (ele continua salvo); <b>×</b>, numa linha do Início ou em Abrir projeto, o exclui do aplicativo, depois de uma confirmação.',
-  'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s; with two or more, each view has a header with Structure | Map, <b>Minimize</b> (kept in the Views strip) and <b>Close view</b> (subfolder or filter).':
-    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre uma vista ao lado da do pai; com duas ou mais, cada vista tem cabeçalho com Estrutura | Mapa, <b>Minimizar</b> (guarda nas abas de baixo) e <b>Fechar vista</b> (subpasta ou filtro).',
+  'The <b>Structure</b> lists folders and files with their class, how many files each one points to, how many reference it and the observations. A click on a file opens the inspector.':
+    'A <b>Estrutura</b> lista pastas e arquivos com a classe, quantos arquivos cada um cita, quantos o citam e as observações. Um clique num arquivo abre o inspetor.',
+  'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked: a click on the file shows its relations, and another opens the inspector.':
+    'O <b>Mapa</b> de uma pasta soma as referências entre os itens dela; o número na seta abre a lista. Num cartão, ↙ e ↗ são os números da Estrutura, e “dentro” conta as referências entre os arquivos dele. Com um arquivo selecionado, o Mapa mostra a pasta dele com o arquivo marcado: um clique no arquivo mostra as relações dele, e outro abre o inspetor.',
+  '<b>Legend</b> names the colors and the arrows of the map. <b>Conventions</b> draws dashed arrows from each instructions file to the files under its folder: a convention, not a written reference.':
+    '<b>Legenda</b> nomeia as cores e as setas do mapa. <b>Convenções</b> desenha setas tracejadas de cada arquivo de instruções para os arquivos sob a pasta dele: uma convenção, não uma referência escrita.',
+  'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.':
+    'O botão da casinha mostra o <b>Início</b>. Numa vista, <b>–</b> oculta o projeto; <b>Remover da tela</b>, no menu do projeto na árvore, o fecha; <b>×</b>, no Início ou em Abrir projeto, o exclui.',
+  'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.':
+    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre uma vista ao lado da do pai, com Estrutura | Mapa, <b>Minimizar</b> e <b>Fechar vista</b>.',
   // Top bar › Reler (src/App.tsx)
   'Reads the files on disk again; the app does not rescan by itself, except after saving a document in the editor.':
     'Lê de novo os arquivos do disco; o app não relê sozinho, salvo depois de gravar um documento pelo editor.',
 
   // Help (src/Help.tsx)
-  '<b>Edit</b> makes a Markdown file editable; the first time, it asks to turn editing on in the project, which the bottom bar turns off. <b>Save</b> (Ctrl+S) writes at once, never over a file changed on disk. <b>Show changes</b> marks added and removed lines. <b>Undo</b> reverts the last save.':
-    '<b>Editar</b> torna editável um arquivo Markdown; na primeira vez, pede para ligar a edição do projeto, que a barra inferior desliga. <b>Gravar</b> (Ctrl+S) grava na hora, nunca por cima de um arquivo mudado no disco. <b>Ver mudanças</b> marca as linhas incluídas e excluídas. <b>Desfazer</b> volta a última gravação.',
+  '<b>Edit</b> makes a Markdown file editable, after turning editing on in the project. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.':
+    '<b>Editar</b> torna editável um arquivo Markdown, depois de ligar a edição no projeto. <b>Gravar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
 
   // Window: top bar, strip, notices, bottom bar and its tools (src/App.tsx)
   'Trace between files': 'Caminho entre arquivos',
@@ -1172,10 +1175,10 @@ export const ptBR: Pack = {
   'Location': 'Localização',
   '{count} folder in between | {count} folders in between':
     '{count} pasta intermediária | {count} pastas intermediárias',
-  'Rescan projects': 'Reler diretórios',
+  'Rescan projects': 'Reler projetos',
   'Open, add or create a project': 'Abrir, adicionar ou criar um projeto',
   'No saved project yet: start with Add folder':
-    'Nenhum projeto salvo ainda: comece por Adicionar diretório',
+    'Nenhum projeto salvo ainda: comece por Adicionar pasta',
   'Dismiss error': 'Dispensar erro',
   'View limits': 'Ver limites',
   'Since the baseline: {changes}. Open Changes': 'Desde a referência: {changes}. Abrir Alterações',
@@ -1186,8 +1189,6 @@ export const ptBR: Pack = {
   'Dismiss the closed-project notice': 'Dispensar aviso de projeto removido',
   'Connecting…': 'Conectando…',
   'Explorer width': 'Largura do explorador',
-  'Add the folder of an agent (AGENTS.md, CLAUDE.md, skills, memory) to see the structure, the references and the observations.':
-    'Adicione a pasta de um agente (AGENTS.md, CLAUDE.md, skills, memória) para ver a estrutura, as referências e as observações.',
   'Bottom panel height': 'Altura do painel inferior',
   'Hide bottom panel': 'Recolher painel inferior',
   'Inspector width': 'Largura do inspetor',
@@ -1197,12 +1198,11 @@ export const ptBR: Pack = {
   'No change since the baseline scan': 'Nenhuma alteração desde a leitura de referência',
   'Create and manage filters': 'Criar e gerenciar filtros',
   'Conventions are set when editing the filter': 'Convenções são definidas ao editar o filtro',
-  'Include scope conventions in the folder map':
-    'Incluir convenções de escopo no mapa de diretórios',
+  'Include scope conventions in the folder map': 'Incluir convenções de escopo no mapa da pasta',
   'Conventions': 'Convenções',
   'Scanning…': 'Lendo arquivos…',
   'Files read for references, out of all those listed (without folders or symbolic links). In a scan cut by the item limit, the total adds the files left out':
-    'Arquivos lidos em busca de referências, de todos os listados (sem diretórios nem links simbólicos). Numa leitura cortada pelo limite de itens, o total soma os arquivos que ficaram de fora',
+    'Arquivos lidos em busca de referências, de todos os listados (sem pastas nem links simbólicos). Numa leitura cortada pelo limite de itens, o total soma os arquivos que ficaram de fora',
   '{total} target not found | {total} targets not found':
     '{total} citado não encontrado | {total} citados não encontrados',
   '(+{count} expected) | (+{count} expected)': '(+{count} esperado) | (+{count} esperados)',
@@ -1211,7 +1211,7 @@ export const ptBR: Pack = {
   'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.':
     'Abre na Auditoria as referências sem destino encontrado (ausentes, nomes sem arquivo e ambíguas), com arquivo e linha.',
   'All the relations of the scan: each reference counts, with its line, including repeats and self-references; relations declared in a manifest and scope conventions count here even with Conventions off':
-    'Todas as relações da leitura: cada citação conta, com sua linha, inclusive repetidas e autorreferências; relações declaradas em manifesto e convenções de escopo entram aqui mesmo com Convenções desligado',
+    'Todas as relações da leitura: cada referência conta, com sua linha, inclusive repetidas e autorreferências; relações declaradas em manifesto e convenções de escopo entram aqui mesmo com Convenções desligado',
 
   // Trace: the fields A and B, the result (src/App.tsx)
   'Source file A': 'Arquivo de origem A',
@@ -1219,7 +1219,7 @@ export const ptBR: Pack = {
   'Source: path of the file': 'Origem: caminho do arquivo',
   'Target: path of the file': 'Destino: caminho do arquivo',
   'Absolute path or relative to an open project, with or without its name at the start':
-    'Caminho absoluto ou relativo a um diretório aberto, com ou sem o nome dele no início',
+    'Caminho absoluto ou relativo a um projeto aberto, com ou sem o nome dele no início',
   '{count} files match this path. Choose one:':
     '{count} arquivos correspondem a este caminho. Escolha um:',
   'No file at this path.': 'Nenhum arquivo neste caminho.',
@@ -1228,35 +1228,34 @@ export const ptBR: Pack = {
   '[action] Trace': 'Traçar',
   'Trace found · {count} step | Trace found · {count} steps':
     'Caminho encontrado · {count} passo | Caminho encontrado · {count} passos',
-  'Structural relation in both directions': 'Conexão estrutural em ambos os sentidos',
-  'Closes the view of the trace; the other views come back as they were':
-    'Fecha a vista do caminho; as outras vistas voltam como estavam',
+  'Structural relation in both directions': 'Relação estrutural nos dois sentidos',
+  'Closes the view of the trace': 'Fecha a vista do caminho',
   'reverse direction': 'sentido inverso',
   'No trace following the arrows.': 'Nenhum caminho seguindo as setas.',
   'No trace found between these files in the open projects.':
-    'Nenhum caminho encontrado entre estes arquivos nos diretórios abertos.',
+    'Nenhum caminho encontrado entre estes arquivos nos projetos abertos.',
 
   // Inspector: a folder, a file, its tabs (src/App.tsx)
   'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.':
     'Só as linhas mostradas estão na página: a busca do navegador (Ctrl+F) e o copiar não alcançam as demais.',
   'Line {line} does not exist in the version of the file on disk, which ends at line {last}: it changed after the scan. Rescan the projects.':
-    'A linha {line} não existe na versão do arquivo no disco, que termina na linha {last}: ele mudou depois da leitura. Releia os diretórios.',
+    'A linha {line} não existe na versão do arquivo no disco, que termina na linha {last}: ele mudou depois da leitura. Releia os projetos.',
   'Show {count} earlier · {left} left': 'Mostrar {count} anteriores · faltam {left}',
   '(item limit: {fix}).': '(limite de itens: {fix}).',
   '({cause}: see the observation below).': '({cause}: veja a observação abaixo).',
   '({cause} and item limit: {fix}; see the observation below).':
     '({cause} e limite de itens: {fix}; veja a observação abaixo).',
-  'above the open project': 'acima do diretório aberto',
+  'above the open project': 'acima do projeto aberto',
   'name without a file': 'nome sem arquivo',
   'Where it points': 'Para onde aponta',
   'What points to it': 'Quem aponta para ele',
-  'Distinct targets (files or targets not found) and relations: each reference counts, with its line, including repeats in the same file.':
-    'Destinos distintos (arquivos ou citados não encontrados) e relações: cada citação conta, com sua linha, inclusive repetidas no mesmo arquivo.',
-  'Distinct files that reference this file and relations: each reference counts, with its line, including repeats in the same file.':
-    'Arquivos distintos que citam este arquivo e relações: cada citação conta, com sua linha, inclusive repetidas no mesmo arquivo.',
+  'Targets: files or targets not found, distinct. Relations: every reference.':
+    'Destinos: arquivos ou citados não encontrados, distintos. Relações: cada referência.',
+  'Files: those that reference this file, distinct. Relations: every reference.':
+    'Arquivos: os que citam este arquivo, distintos. Relações: cada referência.',
   '{count} target | {count} targets': '{count} destino | {count} destinos',
   'References of this file to itself: they appear in both lists, after the others.':
-    'Citações deste arquivo a ele mesmo: aparecem nas duas listas, depois das demais.',
+    'Referências deste arquivo a ele mesmo: aparecem nas duas listas, depois das demais.',
   '{count} self-reference | {count} self-references':
     '{count} autorreferência | {count} autorreferências',
   '{relation}: view the evidence': '{relation}: ver a evidência',
@@ -1276,16 +1275,14 @@ export const ptBR: Pack = {
   'Not read · {atLeast}{count} item on disk | Not read · {atLeast}{count} items on disk':
     'Não lida · {atLeast}{count} item no disco | Não lida · {atLeast}{count} itens no disco',
   '[folder] Not read': 'Não lida',
-  'open this folder as a project to read it': 'abra esta pasta como diretório para lê-la',
+  'open this folder as a project to read it': 'abra esta pasta como projeto para lê-la',
   'the reader could not read the folder or the names in it':
     'o leitor não conseguiu ler a pasta ou os nomes nela',
   'Partly read · {atLeast}{count} item left out | Partly read · {atLeast}{count} items left out':
     'Lida em parte · {atLeast}{count} item fora | Lida em parte · {atLeast}{count} itens fora',
   'open this folder as a project to read all of it':
-    'abra esta pasta como diretório para lê-la inteira',
+    'abra esta pasta como projeto para lê-la inteira',
   'name that is not valid UTF-8': 'nome que não é UTF-8 válido',
-  'No item available. See the Audit for the scan limits.':
-    'Nenhum item disponível. Consulte a auditoria para verificar limites de leitura.',
   '{count} line | {count} lines': '{count} linha | {count} linhas',
   'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it':
     'Identidade que o próprio arquivo declara no frontmatter; wikilinks [[nome]] sem pasta resolvem por ela',
@@ -1318,10 +1315,8 @@ export const ptBR: Pack = {
   'Show {count} more evidence item | Show {count} more evidence items':
     'Mostrar mais {count} evidência | Mostrar mais {count} evidências',
   'No relation found for this file.': 'Nenhuma relação encontrada para este arquivo.',
-  'Logical object · {type}': 'Objeto lógico · {type}',
-  'Relations come only from {extensions}; references in scripts (.py, .sh…) are not counted.':
-    'Relações vêm só de {extensions}; citações em scripts (.py, .sh…) não entram.',
-  'Saved in the app, outside the file.': 'Salvas no aplicativo, fora do arquivo.',
+  'Declared in agent-architecture.json · {type}': 'Declarado no agent-architecture.json · {type}',
+  'Relations come only from {extensions}.': 'Relações só de {extensions}.',
   'File note': 'Anotação do arquivo',
   'Responsibility, question, decision…': 'Responsabilidade, dúvida, decisão…',
   'Save note': 'Salvar anotação',
@@ -1333,32 +1328,34 @@ export const ptBR: Pack = {
 
   // Help: other sections (src/Help.tsx)
   'Open a project': 'Abrir um projeto',
-  'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it. <b>Open project</b> lists the saved projects: Open adds the project to the open ones; Switch closes the others.':
-    'No menu <b>Projetos</b>, <b>Adicionar diretório</b> salva uma pasta como projeto e a abre. <b>Abrir projeto</b> lista os projetos salvos: Abrir junta o projeto aos abertos; Trocar fecha os outros.',
+  'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it; <b>Open project</b> lists the saved projects.':
+    'No menu <b>Projetos</b>, <b>Adicionar pasta</b> salva uma pasta como projeto e a abre; <b>Abrir projeto</b> lista os projetos salvos.',
   'The app does not rescan by itself: after changing files in another program, use <b>Rescan</b>.':
     'O app não relê sozinho: depois de mudar arquivos em outro programa, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text of the selected file, with its observations above. Tabs: File, Relations (what it references and what references it), Evidence (the excerpt of each reference) and Notes (your notes, saved in the app). <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
-    'Mostra o texto do arquivo selecionado, com as observações dele acima. Abas: Arquivo, Relações (quem ele cita e quem o cita), Evidências (o trecho de cada referência) e Anotações (notas suas, salvas no app). <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  'Shows the text and the observations of the selected file. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
+    'Mostra o texto e as observações do arquivo selecionado. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
   'Audit': 'Auditoria',
   'Lists the observations of the open projects by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações dos projetos abertos por nível: Problemas, Avisos, Informativos e Todas. Sinais (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
-  'The line number opens the file at that line. The rest of the row opens the detail, with <b>Mark as expected</b>, which takes the observation out of the counts in this app only, and <b>Declare in project…</b>, which shows the excerpt to write in the agent-architecture.json of the project.':
-    'O número da linha abre o arquivo nessa linha. O resto da linha abre o detalhe, com <b>Marcar como esperada</b>, que tira a observação das contagens só neste app, e <b>Declarar no projeto…</b>, que mostra o trecho a escrever no agent-architecture.json do projeto.',
-  'Looks for the shortest path from A to B through the written references. The fields take the absolute path or the path relative to the project; Enter traces. “Both directions” also follows arrows backwards. <b>Clear trace</b> closes the view of the trace.':
-    'Procura o menor caminho de A até B pelas referências escritas. Os campos aceitam o caminho absoluto ou relativo ao projeto; Enter traça. “Ambos os sentidos” também percorre setas ao contrário. <b>Limpar caminho</b> fecha a vista do caminho.',
+  'Without a path: no reference leads to the file from the entry points. Orphan: no file references it; island: only files without a path do.':
+    'Sem caminho: nenhuma referência leva ao arquivo a partir dos pontos de entrada. Órfão: nenhum arquivo o cita; ilha: só arquivos sem caminho o citam.',
+  'The line number opens the file at that line; the rest of the row opens the detail, with <b>Mark as expected</b> (out of the counts, in this app only) and <b>Declare in project…</b> (the excerpt for agent-architecture.json).':
+    'O número da linha abre o arquivo nessa linha; o resto da linha abre o detalhe, com <b>Marcar como esperada</b> (fora das contagens, só neste app) e <b>Declarar no projeto…</b> (o trecho para o agent-architecture.json).',
+  'Looks for the shortest path from A to B through the written references; “Both directions” also follows arrows backwards.':
+    'Procura o menor caminho de A até B pelas referências escritas; “Ambos os sentidos” também percorre setas ao contrário.',
   'Changes': 'Alterações',
   'Compares the current scan with the baseline of each project: new or resolved files, relations and observations. The first scan is the baseline; it advances with <b>Update baseline</b>, stays valid after the server restarts and is erased when the project is forgotten.':
     'Compara a leitura atual com a referência de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura é a referência; ela avança com <b>Atualizar referência</b>, continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
   'Filters': 'Filtros',
-  'Above the tree, the class (All, Instructions, Memory, Skills, Manifests, Other) and With observations filter the tree and the Structure, without changing the map.':
-    'Acima da árvore, a classe (Todos, Instruções, Memória, Skills, Manifestos, Outros) e Com observações filtram a árvore e a Estrutura, sem mudar o mapa.',
+  'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The tab beside Files lists the skills and the objects declared in agent-architecture.json.':
+    'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba ao lado de Arquivos lista as skills e os objetos declarados no agent-architecture.json.',
   '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in a view of their own.':
     '<b>Filtros</b>, na barra de baixo, escolhe arquivos pelo caminho e mostra as relações deles ou os caminhos entre eles, em destaque no mapa ou numa vista própria.',
   'Create an architecture': 'Criar uma arquitetura',
-  '<b>New architecture</b> creates a new folder with files, types and relations, after you review each file, with editable default text; it never overwrites a folder.':
-    '<b>Nova arquitetura</b> cria uma pasta nova com nós, tipos e relações, depois de revisar cada arquivo, com texto padrão editável; nunca sobrescreve uma pasta.',
+  '<b>New architecture</b> creates a new folder with files, types and relations, after you review each file; it never overwrites a folder.':
+    '<b>Nova arquitetura</b> cria uma pasta nova com arquivos, tipos e relações, depois de você revisar cada arquivo; nunca sobrescreve uma pasta.',
   'Shortcuts': 'Atalhos',
   'Scan limits': 'Limites da leitura',
   '{items} items divided among the open projects, {file} MiB per file, {text} MiB of text per scan. Symbolic links are not followed.':
@@ -1379,19 +1376,19 @@ export const ptBR: Pack = {
     'Filho de {parent} · +{count} nível | Filho de {parent} · +{count} níveis',
   '{name} has its own {entry}': '{name} tem {entry} próprio',
   '{name} has its own {first} and {second}': '{name} tem {first} e {second} próprios',
-  'Folder panel: {path}': 'Painel do diretório {path}',
-  'Folder containment · {parent}': 'Contenção de diretório · {parent}',
-  'Folder details: {name}': 'Detalhes do diretório {name}',
-  'Path and subfolders': 'Caminho e subdiretórios',
+  'Folder panel: {path}': 'Painel da pasta {path}',
+  'Folder containment · {parent}': 'Contenção de pasta · {parent}',
+  'Folder details: {name}': 'Detalhes da pasta {name}',
+  'Path and subfolders': 'Caminho e subpastas',
   'Folder containment · {parent} ({containment}). It does not state a run-time dependency.':
-    'Contenção de diretório · {parent} ({containment}). Não afirma dependência de execução.',
-  'Subfolders with their own entry point:': 'Subdiretórios com entrada própria:',
+    'Contenção de pasta · {parent} ({containment}). Não afirma dependência de execução.',
+  'Subfolders with their own entry point:': 'Subpastas com entrada própria:',
   'Opened automatically: {reason} · Folder containment · {parent} ({containment})':
-    'Aberta automaticamente: {reason} · Contenção de diretório · {parent} ({containment})',
+    'Aberta automaticamente: {reason} · Contenção de pasta · {parent} ({containment})',
   'Opened automatically: {reason}': 'Aberta automaticamente: {reason}',
   'Opened automatically: <b>{reason}</b>': 'Aberta automaticamente: <b>{reason}</b>',
   '{count} reference between this folder and another | {count} references between this folder and others':
-    '{count} referência entre este diretório e outro | {count} referências entre este diretório e outros',
+    '{count} referência entre esta pasta e outra | {count} referências entre esta pasta e outras',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',
 
   // Grid of views: tabs, arrangement, minimizing (src/MapWorkspace.tsx)
@@ -1424,17 +1421,18 @@ export const ptBR: Pack = {
   'View {name}': 'Vista {name}',
 
   // Map of a file: cards, arrows, columns and the evidence of an arrow (src/Canvas.tsx)
-  'Reference to the current folder': 'Referência ao diretório atual',
-  'Reference to the open project': 'Referência à raiz aberta',
-  'Reference outside this folder': 'Referência fora deste diretório',
-  '{name} (project)': '{name} (raiz)',
+  'Reference to the current folder': 'Referência à pasta atual',
+  'Reference to the open project': 'Referência ao projeto aberto',
+  'Reference outside this folder': 'Referência fora desta pasta',
+  '{name} (project)': '{name} (projeto)',
   'Missing target': 'Destino ausente',
   'Not read': 'Não lido',
-  'Referenced folder': 'Diretório referenciado',
-  '↙ {incoming} incoming · ↗ {outgoing} outgoing':
-    '↙ {incoming} de entrada · ↗ {outgoing} de saída',
-  '↙ {incoming} incoming · ↗ {outgoing} outgoing · only the relations with this folder':
-    '↙ {incoming} de entrada · ↗ {outgoing} de saída · só as relações com este diretório',
+  'Referenced folder': 'Pasta citada',
+  'Files that reference it': 'Arquivos que o citam',
+  'Files it references': 'Arquivos que ele cita',
+  '“inside” on a card: references between its own files':
+    '“dentro” num cartão: referências entre os arquivos dele',
+  'Manifest: {files}': 'Manifesto: {files}',
   '{step} · reverse': '{step} · inverso',
   'Step {steps}. {count} relation from {source} to {target}. View the evidence | Step {steps}. {count} relations from {source} to {target}. View the evidence':
     'Passo {steps}. {count} relação de {source} para {target}. Ver evidências | Passo {steps}. {count} relações de {source} para {target}. Ver evidências',
@@ -1455,10 +1453,10 @@ export const ptBR: Pack = {
   'contains · +{count} level | contains · +{count} levels':
     'contém · +{count} nível | contém · +{count} níveis',
   'Architecture map': 'Mapa da arquitetura',
-  'Evidence of the arrow': 'Evidências da conexão',
+  'Evidence of the arrow': 'Evidências da seta',
   '{count} relation between these files | {count} relations between these files':
     '{count} relação entre estes arquivos | {count} relações entre estes arquivos',
-  'Close the evidence of the arrow': 'Fechar evidências da conexão',
+  'Close the evidence of the arrow': 'Fechar evidências da seta',
   '{relation} · line {line}': '{relation} · linha {line}',
 
   // Dividers of the panels (src/layout.tsx)
@@ -1484,7 +1482,7 @@ export const ptBR: Pack = {
   'Invalid session. Reopen the app.': 'Sessão inválida. Reabra o aplicativo.',
   'Checking the file on disk…': 'Conferindo o arquivo no disco…',
   'The folder of this project moved or no longer exists. Rescan the projects.':
-    'A pasta deste projeto mudou de lugar ou não existe mais. Releia os diretórios.',
+    'A pasta deste projeto mudou de lugar ou não existe mais. Releia os projetos.',
   'Reload from disk': 'Recarregar do disco',
 
   'Up to {count} Markdown file, which may hold instructions, commands or skills: what is saved in it applies to the agents and can make them run commands. | Up to {count} Markdown files, and some are instructions, commands or skills: what is saved in them applies to the agents and can make them run commands.':
@@ -1492,13 +1490,13 @@ export const ptBR: Pack = {
 
   // Editing › refusals of the server, by code: the Portuguese is the server's text for each code
   'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project. Open the project folder and turn editing on there.':
-    'A edição não pode ser ligada na raiz do sistema, no diretório pessoal nem numa pasta acima dele: ela alcançaria os documentos e as configurações de agentes de todos os projetos. Abra a pasta do projeto e ligue a edição nela.',
+    'A edição não pode ser ligada na raiz do sistema, na pasta pessoal nem numa pasta acima dela: ela alcançaria os documentos e as configurações de agentes de todos os projetos. Abra a pasta do projeto e ligue a edição nela.',
   'Editing is not on in the open project that contains this file.':
     'A edição não está ligada no projeto aberto que contém este arquivo.',
   'The project is not open or not available. Rescan the projects.':
-    'O projeto informado não está aberto ou não está disponível. Releia os diretórios.',
+    'O projeto informado não está aberto ou não está disponível. Releia os projetos.',
   'This path is not a file of the current scan of this project. Rescan the projects.':
-    'Este caminho não é um arquivo da leitura atual deste projeto. Releia o diretório.',
+    'Este caminho não é um arquivo da leitura atual deste projeto. Releia os projetos.',
   'Files of the app state are not editable.': 'Arquivos do estado do aplicativo não são editáveis.',
   'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Editing respects that list too. The protection applies to you here in the app too. Taking off the list the entry that protects this project allows editing, and also creation and state of any program in that path.':
     'Este caminho está protegido por AAE_PROTECTED_PATHS ou por protected-paths.txt. A edição também respeita essa lista. A proteção vale também para você aqui no aplicativo. Tirar da lista a entrada que protege este projeto libera a edição, e libera também criação e estado de qualquer programa nesse caminho.',
@@ -1507,7 +1505,7 @@ export const ptBR: Pack = {
   'The app edits only Markdown documents (.md and .markdown).':
     'O aplicativo edita só documentos Markdown (.md e .markdown).',
   'On disk, this path is not a regular file or goes through a symbolic link. Rescan the projects.':
-    'No disco, este caminho não é um arquivo regular ou passa por um link simbólico. Releia o diretório.',
+    'No disco, este caminho não é um arquivo regular ou passa por um link simbólico. Releia os projetos.',
   'The file has more than one name (a hard link); saving would split the names.':
     'O arquivo tem mais de um nome (link físico); gravar separaria os nomes.',
   'The file belongs to another user.': 'O arquivo pertence a outro usuário.',
@@ -1744,10 +1742,10 @@ export const ptBRServer: Pack = {
     'Concentração de referências: {count} destinos explícitos distintos (limiar: {threshold}). Revise a organização; quantidade não comprova ineficiência.',
   'Structural cycle: {count} files in a group with a way back through explicit references ({sample}). It does not prove repetition when an agent runs.':
     'Ciclo estrutural: {count} arquivo(s) em um grupo com retorno por referências explícitas ({sample}). Não comprova repetição na execução de um agente.',
-  'Open at most {max} folders per workspace.': 'Abra no máximo {max} diretórios por workspace.',
+  'Open at most {max} folders per workspace.': 'Abra no máximo {max} projetos por workspace.',
   'Folder with a name that is not valid UTF-8: {path}':
-    'Diretório com nome que não é UTF-8 válido: {path}',
-  'Not a folder: {path}': 'Não é um diretório: {path}',
+    'Pasta com nome que não é UTF-8 válido: {path}',
+  'Not a folder: {path}': 'Não é uma pasta: {path}',
   'A name that is not valid UTF-8, left out of the scan: {name}':
     'Nome que não é UTF-8 válido, deixado fora da leitura: {name}',
   'Symbolic link listed without following its target.':
@@ -1764,8 +1762,7 @@ export const ptBRServer: Pack = {
   'Invalid file URI: {raw}': 'URI de arquivo inválida: {raw}',
   'The reference contains an invalid NUL character.':
     'Referência contém um caractere NUL inválido.',
-  'Could not resolve the home folder: {raw}':
-    'Não foi possível resolver o diretório pessoal: {raw}',
+  'Could not resolve the home folder: {raw}': 'Não foi possível resolver a pasta pessoal: {raw}',
   'Ambiguous wiki reference: {raw}': 'Referência wiki ambígua: {raw}',
   'Ambiguous reference: {raw} ({total} candidates in the inventory; none was chosen).':
     'Referência ambígua: {raw} ({total} candidatos no inventário; nenhum foi escolhido).',
@@ -1789,7 +1786,7 @@ export const ptBRServer: Pack = {
     'Relacionamento com type inválido: deve ser texto.',
   'Invalid manifest: {reason}': 'Manifesto inválido: {reason}',
   'Convention: instructions file in an ancestor folder. It does not affirm the precedence of a runtime.':
-    'Convenção: arquivo de instruções em diretório ancestral. Não afirma precedência de um runtime.',
+    'Convenção: arquivo de instruções em pasta ancestral. Não afirma precedência de um runtime.',
   'No AGENTS.md or CLAUDE.md in {root}.': 'Nenhum AGENTS.md ou CLAUDE.md em {root}.',
   'Limit of {max} relations reached: relations beyond it left out of the scan: {omitted}; reachability, the signals and the resolution counts are computed without them.':
     'Limite de {max} relações atingido: {omitted} relação(ões) além dele ficaram fora da leitura, e a alcançabilidade, os sinais e as contagens de resolução são calculados sem elas.',
@@ -1932,7 +1929,7 @@ export const ptBRServer: Pack = {
   'Limit of {limit} marks in this project reached. Marks without a matching observation count too ({orphans} now) and can be removed in the Audit; remove marks before creating others.':
     'Limite de {limit} marcações neste projeto atingido. Marcações sem observação correspondente também contam ({orphans} agora) e podem ser removidas na Auditoria; remova marcações antes de criar outras.',
   'The project is not open: open the folder before marking observations.':
-    'Projeto não está aberto: abra o diretório antes de marcar observações.',
+    'Projeto não está aberto: abra a pasta antes de marcar observações.',
   'Malformed observation key.': 'Chave de observação mal formada.',
   'The expected option must be a boolean.': 'A opção expected deve ser booleana.',
   'The reason must be a text of up to {max} characters.':
@@ -1949,7 +1946,7 @@ export const ptBRServer: Pack = {
   'The protection applies to you here in the app too. Taking off the list the entry that protects this project allows editing, and also creation and state of any program in that path.':
     'A proteção vale também para você aqui no aplicativo. Tirar da lista a entrada que protege este projeto libera a edição, e libera também criação e estado de qualquer programa nesse caminho.',
   'The folder at this path is not the same as when editing was turned on in it. If this is the right project, turn editing on again.':
-    'O diretório neste caminho não é o mesmo de quando a edição foi ligada nele. Se este for o projeto certo, ligue a edição de novo.',
+    'A pasta neste caminho não é a mesma de quando a edição foi ligada nela. Se este for o projeto certo, ligue a edição de novo.',
   '{protected} Editing respects that list too.': '{protected} A edição também respeita essa lista.',
   'The text sent cannot be saved.': 'O texto enviado não pode ser gravado.',
   'save the file': 'gravar o arquivo',
@@ -1957,7 +1954,7 @@ export const ptBRServer: Pack = {
   'Could not {action} ({cause}). Nothing was saved.':
     'Não foi possível {action} ({cause}). Nada foi gravado.',
   'The project is not open. Rescan the projects.':
-    'O projeto informado não está aberto. Releia os diretórios.',
+    'O projeto informado não está aberto. Releia os projetos.',
   'The file is in a folder this project does not read.':
     'O arquivo está numa pasta que este projeto não lê.',
   'A file named {file} is never editable by the app, in any folder.':
@@ -1997,7 +1994,7 @@ export const ptBRServer: Pack = {
   'The system did not keep the mode or the extended attributes of the file. Nothing was saved.':
     'O sistema não manteve o modo ou os atributos estendidos do arquivo. Nada foi gravado.',
   'The folder of this project no longer exists at this path. Rescan the projects.':
-    'O diretório deste projeto não existe mais neste caminho. Releia os diretórios.',
+    'A pasta deste projeto não existe mais neste caminho. Releia os projetos.',
   'This file belongs to the open project {root}, which does not have editing on; editing turned on in {outer} does not apply to a project opened inside it.':
     'Este arquivo é do projeto aberto {root}, que não tem a edição ligada; a edição ligada em {outer} não vale para um projeto aberto dentro dele.',
   // Protected paths (server/protected.py)
@@ -2042,12 +2039,12 @@ export const ptBRServer: Pack = {
     '{count} permissões de edição inválidas no estado salvo foram ignoradas.',
   'Could not parse the saved state.': 'Não foi possível interpretar o estado salvo.',
   'Invalid saved state; no folder was restored.':
-    'Estado salvo inválido; nenhum diretório foi restaurado.',
-  'Invalid saved list of folders.': 'Lista de diretórios salva inválida.',
+    'Estado salvo inválido; nenhum projeto foi restaurado.',
+  'Invalid saved list of folders.': 'Lista de projetos salva inválida.',
   'Invalid saved path ignored.': 'Caminho salvo inválido ignorado.',
-  'Give a valid folder path.': 'Informe um caminho de diretório válido.',
-  'Invalid folder path.': 'Caminho de diretório inválido.',
-  'Folder unavailable: {path}': 'Diretório indisponível: {path}',
+  'Give a valid folder path.': 'Informe um caminho de pasta válido.',
+  'Invalid folder path.': 'Caminho de pasta inválido.',
+  'Folder unavailable: {path}': 'Pasta indisponível: {path}',
   'Limit of {max} open folders; project kept in the list: {path}':
     'Limite de {max} diretórios abertos; projeto preservado na lista: {path}',
   'The app state cannot be kept here. {reason}':
@@ -2068,7 +2065,7 @@ export const ptBRServer: Pack = {
     '{warning} Depois, a comparação volta à referência salva antes, com um aviso.',
   '{warning} Afterwards, the comparison goes back to the baseline saved before, without a warning: the reason could not be kept in the app state.':
     '{warning} Depois, a comparação volta à referência salva antes, sem aviso: o motivo não pôde ser guardado no estado do aplicativo.',
-  'Open a folder before setting the baseline.': 'Abra um diretório antes de definir a referência.',
+  'Open a folder before setting the baseline.': 'Abra um projeto antes de definir a referência.',
   'The option to replace the project must be a boolean.':
     'A opção de trocar de projeto deve ser booleana.',
   'The option to erase the notes must be a boolean.':
@@ -2085,15 +2082,15 @@ export const ptBRServer: Pack = {
     'Caminho de raiz inválido (use o caminho absoluto de uma raiz aberta): {path}',
   'The new order repeats a root.': 'A nova ordem repete uma raiz.',
   'The new order names a folder that is not open: {path}':
-    'A nova ordem cita um diretório que não está aberto: {path}',
+    'A nova ordem cita uma pasta que não está aberta: {path}',
   'The new order leaves out an open root: {path}': 'A nova ordem omite uma raiz aberta: {path}',
   'File outside the workspace.': 'Arquivo fora do workspace.',
   'A note must have up to 20,000 characters.': 'Anotação deve ter até 20.000 caracteres.',
   'Observation not found in the current scan of this project. Rescan the projects and try again.':
-    'Observação não encontrada na leitura atual deste projeto. Releia os diretórios e tente de novo.',
+    'Observação não encontrada na leitura atual deste projeto. Releia os projetos e tente de novo.',
   'This item is not an available local file.': 'Este elemento não é um arquivo local disponível.',
   'Target changed or outside the workspace. Rescan the folder.':
-    'Destino alterado ou fora do workspace. Releia o diretório.',
+    'Destino alterado ou fora do workspace. Releia a pasta.',
   'Binary file. The preview is available for text files.':
     'Arquivo binário. A prévia está disponível para arquivos de texto.',
   'entry file': 'arquivo de entrada',
@@ -2109,7 +2106,7 @@ export const ptBRServer: Pack = {
     'Descrição de {name}: não escreva caminho de arquivo; para ligar a outro arquivo, crie uma relação.',
   'JSON object expected.': 'Objeto JSON esperado.',
   'Folder name: use letters, numbers, hyphen or underscore (up to 80 characters).':
-    'Nome do diretório: use letras, números, hífen ou sublinhado (até 80 caracteres).',
+    'Nome da pasta: use letras, números, hífen ou sublinhado (até 80 caracteres).',
   'Invalid language of the starting text: use "en" or "pt".':
     'Idioma do texto inicial inválido: use "en" ou "pt".',
   'Create 1 to 40 primitive nodes.': 'Crie de 1 a 40 nós primitivos.',
@@ -2121,18 +2118,18 @@ export const ptBRServer: Pack = {
   'Use up to 200 relations.': 'Use até 200 relações.',
   'Relations must connect existing nodes.': 'As relações devem conectar nós existentes.',
   'Invalid relation type.': 'Tipo de relação inválido.',
-  'The parent folder does not exist.': 'O diretório pai não existe.',
+  'The parent folder does not exist.': 'A pasta pai não existe.',
   'The target changed during creation.': 'O destino mudou durante a criação.',
   'The target stopped being empty during creation.':
     'O destino deixou de estar vazio durante a criação.',
-  'The parent folder changed during creation.': 'O diretório pai mudou durante a criação.',
+  'The parent folder changed during creation.': 'A pasta pai mudou durante a criação.',
   // API: refusals and errors (server/main.py)
   'The path given does not exist.': 'O caminho informado não existe.',
   'A file or folder with that name already exists. Choose another name.':
-    'Já existe um arquivo ou diretório com esse nome. Escolha outro nome.',
+    'Já existe um arquivo ou pasta com esse nome. Escolha outro nome.',
   'No permission to access the path given.': 'Sem permissão para acessar o caminho informado.',
   'The path given is not a folder (or goes through a file).':
-    'O caminho informado não é um diretório (ou passa por um arquivo).',
+    'O caminho informado não é uma pasta (ou passa por um arquivo).',
   'There is no free space on the disk.': 'Não há espaço livre no disco.',
   'The file system is read-only.': 'O sistema de arquivos é somente leitura.',
   'A name of the path, or the whole path, is too long.':
@@ -2149,9 +2146,9 @@ export const ptBRServer: Pack = {
   'Invalid request: a field has an unexpected type or format.':
     'Requisição inválida: um campo tem tipo ou formato inesperado.',
   'Internal failure of the reader ({kind}); the scan was not completed. The folder was not changed; reopen the app and, if it persists, report the error.':
-    'Falha interna do leitor ({kind}); a leitura não foi concluída. O diretório não foi alterado; reabra o aplicativo e, se persistir, relate o erro.',
+    'Falha interna do leitor ({kind}); a leitura não foi concluída. A pasta não foi alterada; reabra o aplicativo e, se persistir, relate o erro.',
   'Unauthorized origin.': 'Origem não autorizada.',
-  'Give a folder.': 'Informe um diretório.',
+  'Give a folder.': 'Informe uma pasta.',
   'Route not found.': 'Rota não encontrada.',
   'Invalid path.': 'Caminho inválido.',
   'Invalid Content-Length header.': 'Cabeçalho Content-Length inválido.',
@@ -2162,7 +2159,7 @@ export const ptBRServer: Pack = {
   'The option to include conventions must be a boolean.':
     'A opção de incluir convenções deve ser booleana.',
   'Close a folder before creating another (limit of {max}).':
-    'Feche um diretório antes de criar outro (limite de {max}).',
+    'Feche um projeto antes de criar outro (limite de {max}).',
   'Folder created at {path}, but the project could not be opened or saved. The files were kept. Use “Add folder” to open that path after solving the error: {error}':
     'Diretório criado em {path}, mas não foi possível abrir ou salvar o projeto. Os arquivos foram preservados. Use “Adicionar diretório” para abrir esse caminho após resolver o erro: {error}',
 };

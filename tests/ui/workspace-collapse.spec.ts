@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { sessionHeaders, setAs, showMap } from './helpers';
+import { sessionHeaders, setAs, showFileMap } from './helpers';
 
 async function openFixture(page: Page) {
   const root = mkdtempSync(join(tmpdir(), 'aae-collapse-'));
@@ -23,15 +23,15 @@ async function openFixture(page: Page) {
   for (const item of previous.roots)
     await page.request.post('/api/close', { headers, data: { path: item.path } });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório', exact: true }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta', exact: true }).click();
   // Opening selects no file; these scenarios start from the map of AGENTS.md, chosen in the structure
-  // (which stays) and shown by the switch.
+  // (which stays): the switch shows its folder, and a click on the file its map.
   await expect(page.locator('.structure-view')).toBeVisible();
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('AGENTS.md');
-  await showMap(page);
+  await showFileMap(page);
   return { root, files };
 }
 

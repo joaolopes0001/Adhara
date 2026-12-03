@@ -123,7 +123,7 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
 
   // Objects: full relative path distinguishes the skill from its projection.
   await page.getByLabel('Limpar busca').click();
-  await page.locator('.explorer .small-tabs button', { hasText: 'Objetos' }).click();
+  await page.locator('.explorer .small-tabs button', { hasText: /^Skills/ }).click();
   await expect(page.locator('.object-list small')).toContainText([
     'Skill · .agents/skills/pecas/SKILL.md',
     'Skill · .claude/skills/pecas/SKILL.md',
@@ -315,7 +315,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     ),
   );
   const after = audit('depois.json');
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   const notice = page.locator('.change-notice');
   await expect(notice).toContainText('1 relação adicionada · 1 relação removida');
   await page
@@ -396,8 +396,8 @@ test('changes: a link swapped outside the interface is exactly one relation adde
 
   // Rereading again keeps the delta (fixed reference); with the tool open no extra notice is needed.
   const current = await page.locator('.changes-times > span').nth(1).textContent();
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Reler diretórios', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeEnabled();
   await expect(page.locator('.change-notice')).toHaveCount(0);
   await expect(relations.locator('.change-row')).toHaveCount(2);
   expect(current).toContain('Leitura atual:');

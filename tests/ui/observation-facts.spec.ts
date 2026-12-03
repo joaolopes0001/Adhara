@@ -106,7 +106,7 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
     'Não conclusivo: leitura parcial.',
   );
   await expect(orphan.locator('.diagnosis-inconclusive')).toHaveText(
-    /^Não conclusivo: a leitura deste diretório é parcial/,
+    /^Não conclusivo: a leitura deste projeto é parcial/,
   );
   await expect(orphan.locator('.diagnosis-searched')).toHaveText(
     /^Seguiu as referências a partir de 1 ponto de partida do projeto e não chegou aqui\.$/,
@@ -130,7 +130,7 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   // The Structure: anywhere on a file's line selects it, as its name does. The folder opens in the mode
   // of its view (the map of the file chosen by the search); its Estrutura is one switch away.
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Voltar ao diretório parcial' }).click();
+  await page.getByRole('button', { name: 'Voltar ao projeto parcial' }).click();
   await page.getByRole('button', { name: 'Estrutura de parcial', exact: true }).click();
   const fileLine = page.locator('.structure-row.is-file', {
     has: page.locator('.structure-open', { hasText: /^orfa\.md$/ }),
@@ -204,14 +204,14 @@ test('observation facts: where the reader looked, never a search it did not make
   // Control: a `./` mention whose first folder is not next to the file also tries the opened root.
   const both = await openOccurrence(page, './nada.md');
   await expect(both.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em docs/nada.md (a partir da pasta deste arquivo) e em nada.md (a partir do diretório aberto).',
+    'Procurou em docs/nada.md (a partir da pasta deste arquivo) e em nada.md (a partir do projeto aberto).',
   );
 
   // `docs/gerados` is only the placeholder of a missing destination (`[g](./gerados)`), not a folder: the
   // reader tried the opened root too, and the screen never says the folder is there.
   const placeholder = await openOccurrence(page, './gerados/saida.md');
   await expect(placeholder.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em docs/gerados/saida.md (a partir da pasta deste arquivo) e em gerados/saida.md (a partir do diretório aberto).',
+    'Procurou em docs/gerados/saida.md (a partir da pasta deste arquivo) e em gerados/saida.md (a partir do projeto aberto).',
   );
 
   // Twenty missing destinations: "Mostrar mais" goes past the second page to the last line, and the
@@ -283,7 +283,7 @@ test('observation facts: a destination above the opened folder names its reposit
   await selectFile(page, join(repository, 'pacote/AGENTS.md'));
   const above = await openOccurrence(page, 'acima/meu%20arquivo.md');
   await expect(above.locator('.diagnosis-searched')).toHaveText(
-    `Existe 1 nível acima do diretório aberto, em ../acima/meu arquivo.md, no repositório ${repository} (com .git); o leitor só conferiu a existência.`,
+    `Existe 1 nível acima do projeto aberto, em ../acima/meu arquivo.md, no repositório ${repository} (com .git); o leitor só conferiu a existência.`,
   );
   await close();
   close = await openOnly(page, [join(loose, 'pacote')]);
@@ -551,7 +551,7 @@ test('observation facts: a reading cut by the inventory limit (mocked): "./" pas
       .locator('.file-observation', { hasText: './sub/x.md' }),
   );
   await expect(full.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em b/sub/x.md (a partir da pasta deste arquivo) e em sub/x.md (a partir do diretório aberto).',
+    'Procurou em b/sub/x.md (a partir da pasta deste arquivo) e em sub/x.md (a partir do projeto aberto).',
   );
   // Candidates past the inventory are counted, as the reader says; the control has none.
   const hidden = await openAuditDetail(auditRow(page, /^alvo\.md/));
@@ -600,7 +600,7 @@ test('observation facts: the audit filter of a project without observations keep
   await auditTab(page, 'Informativos').click();
   const reread = async () => {
     const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-    await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
     await refreshed;
   };
   await reread();
@@ -651,7 +651,7 @@ test('observation facts: in Alterações, a new observation that is not conclusi
   writeFileSync(join(root, 'grande.md'), `# Grande\n${'texto de enchimento '.repeat(60000)}\n`);
   writeFileSync(join(root, 'orfa.md'), '# Órfã\n');
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;
   await page.getByRole('button', { name: 'Alterações', exact: true }).first().click();
   const rows = page.locator('.changes-section[aria-label="Observações"] .change-row');

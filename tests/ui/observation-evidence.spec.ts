@@ -90,7 +90,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
   const note = page.locator('.unresolved-note');
   // The footer counts distinct destinations; the list counts references, the ambiguous one without a destination.
   await expect(note).toHaveText(
-    'Resumo da leitura: 5 destinos distintos (3 não existem, 2 fora dos diretórios abertos). Auditoria: 6 referências (4 ausentes, 1 nome sem arquivo, 1 ambígua, sem destino escolhido).',
+    'Resumo da leitura: 5 destinos distintos (3 não existem, 2 fora dos projetos abertos). Auditoria: 6 referências (4 ausentes, 1 nome sem arquivo, 1 ambígua, sem destino escolhido).',
   );
   await expect(note).not.toContainText('unresolved-name');
 

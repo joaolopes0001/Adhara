@@ -25,7 +25,6 @@ import {
   projectPath,
   relationsAt,
   shortText,
-  signalCaveat,
 } from './observations';
 import { Diagnosis } from './Diagnosis';
 import {
@@ -394,10 +393,6 @@ export default function AuditPanel({
         ? codeInfo(view.type)
         : undefined;
   const meaning = single && groupMeaning(single, items as Issue[]);
-  // What each kind of signal does not prove, once above the list, for the kinds it shows.
-  const caveats = signalView
-    ? signalCodes.filter((code) => items.some((item) => item.code === code))
-    : [];
   const groups = useMemo(
     () => fileGroups(items, signalView, model.roots),
     [items, signalView, model.roots],
@@ -710,12 +705,11 @@ export default function AuditPanel({
       {meaning && <p className="audit-type-meaning">{meaning}</p>}
       {signalView && (
         <div className="audit-type-meaning">
-          <p>{t('Outside the observation count; they do not prove repetition at runtime.')}</p>
-          {caveats.map((code) => (
-            <p key={code}>
-              <strong>{signalTitle(code)}:</strong> {signalCaveat(code)?.toLowerCase()}
-            </p>
-          ))}
+          <p>
+            {t(
+              'Cycles, repeated references and high fan-out, outside the observation count; they do not prove a defect.',
+            )}
+          </p>
         </div>
       )}
       {!observed && !signalView ? (
@@ -1052,13 +1046,22 @@ export default function AuditPanel({
             {reach
               ? plural(
                   reach.starts.length,
-                  'No path: from {count} starting point ({causes}).',
-                  'No path: from {count} starting points ({causes}).',
+                  'No path from the {count} starting point: {causes}.',
+                  'No path from the {count} starting points: {causes}.',
                   {
                     causes: [
-                      reach.orphans && plural(reach.orphans, '{count} orphan', '{count} orphans'),
+                      reach.orphans &&
+                        plural(
+                          reach.orphans,
+                          '{count} file that no file references (orphan)',
+                          '{count} files that no file references (orphans)',
+                        ),
                       reach.islands &&
-                        plural(reach.islands, '{count} in an island', '{count} in islands'),
+                        plural(
+                          reach.islands,
+                          '{count} file referenced only by files without a path (island)',
+                          '{count} files referenced only by files without a path (islands)',
+                        ),
                       reach.exempt &&
                         plural(
                           reach.exempt,

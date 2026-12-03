@@ -441,7 +441,7 @@ class ApiTests(unittest.TestCase):
         status, refused = self.call('/api/open', {'path': f'{self.root}/AGENTS.md'})
         self.assertEqual((status, refused), (400, {'error': f'Not a folder: {self.root}/AGENTS.md',
                                                    'errorPhrase': {'phrase': 'Not a folder: {path}', 'params': {'path': f'{self.root}/AGENTS.md'}}}))
-        self.assertEqual(portuguese(refused['error'], refused['errorPhrase']), f'Não é um diretório: {self.root}/AGENTS.md')
+        self.assertEqual(portuguese(refused['error'], refused['errorPhrase']), f'Não é uma pasta: {self.root}/AGENTS.md')
         status, refused = self.call('/api/note', {'node': '/nowhere', 'body': 'x'})
         self.assertEqual((status, refused), (400, {'error': 'File outside the workspace.'}))
         self.assertEqual(portuguese(refused['error']), 'Arquivo fora do workspace.')
@@ -464,7 +464,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(snapshot['restoreErrorsPhrase'], [{'phrase': 'An invalid mark of an expected observation in the saved state was ignored.', 'params': {'count': 1}},
                                                          {'phrase': 'Folder unavailable: {path}', 'params': {'path': '/gone/{x}'}}])
         self.assertEqual([portuguese(text, phrase) for text, phrase in zip(snapshot['restoreErrors'], snapshot['restoreErrorsPhrase'])],
-                         ['Uma marcação de observação esperada inválida no estado salvo foi ignorada.', 'Diretório indisponível: /gone/{x}'])
+                         ['Uma marcação de observação esperada inválida no estado salvo foi ignorada.', 'Pasta indisponível: /gone/{x}'])
 
     def test_a_refusal_kept_by_an_earlier_server_keeps_its_reason_as_it_was_saved(self):
         # `referenceRefusals` of a state written before the phrases: the reason is the Portuguese of then, without a phrase.

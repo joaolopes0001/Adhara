@@ -53,7 +53,7 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     // The top button has a visible label and a tooltip saying the app does not reread by itself.
-    const top = page.getByRole('button', { name: 'Reler diretórios', exact: true });
+    const top = page.getByRole('button', { name: 'Reler projetos', exact: true });
     await expect(top).toContainText('Reler');
     await expect(top).toHaveAttribute('title', /não relê sozinho/);
 

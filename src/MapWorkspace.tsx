@@ -97,6 +97,7 @@ export default function MapWorkspace({
   paneMinHeight = 188,
   onRows,
   onMode,
+  onFileContext,
   onClearTrace,
   showConventions,
   activeFilter,
@@ -133,6 +134,8 @@ export default function MapWorkspace({
   /** The rows of views on the screen: the bottom panel gives way so that each keeps its least height. */
   onRows?: (rows: number) => void;
   onMode: (path: string, mode: ViewMode) => void;
+  /** The map of a view on the context of its selected file, instead of its folder. */
+  onFileContext: (path: string) => void;
   onClearTrace: () => void;
   showConventions: boolean;
   activeFilter?: MapFilter;
@@ -221,6 +224,7 @@ export default function MapWorkspace({
         onSelect={onSelect}
         onEdge={onEdge}
         onMode={(mode) => onMode(view.path, mode)}
+        onFileContext={() => onFileContext(view.path)}
         onClose={() => onClose(view.path)}
         showConventions={showConventions}
         parallel={views.length + openFilters.length > 1}

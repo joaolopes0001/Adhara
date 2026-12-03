@@ -254,15 +254,13 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   const paths = fixture();
   await only(page, []);
   await page.goto('/');
-  // Without projects, the screen of today: a sentence, Adicionar diretório (primary), Nova arquitetura.
-  await expect(page.locator('.welcome-content > p')).toHaveText(
-    'Adicione a pasta de um agente (AGENTS.md, CLAUDE.md, skills, memória) para ver a estrutura, as referências e as observações.',
-  );
+  // Without projects, the screen of today: a sentence, Adicionar pasta (primary), Nova arquitetura.
+  await expect(page.locator('.welcome-content > p')).toHaveText('Nenhum projeto salvo.');
   await expect(page.locator('.welcome-actions').getByRole('button')).toHaveText([
-    'Adicionar diretório',
+    'Adicionar pasta',
     'Nova arquitetura',
   ]);
-  await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar diretório');
+  await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar pasta');
   await expect(homeList(page)).toHaveCount(0);
   // With the explorer and the inspector open in the saved layout.
   await only(page, [paths.loja, paths.outro]);
@@ -634,7 +632,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(page.locator('[data-pane-id="trace"]')).toHaveCount(0);
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('');
   await expect(page.getByLabel('Arquivo de destino B')).toHaveValue('');
-  await expect(filterPane).toContainText('Arquivo fora dos diretórios abertos:');
+  await expect(filterPane).toContainText('Arquivo fora dos projetos abertos:');
   await expect(filterPane).toContainText(join(paths.loja, 'AGENTS.md'));
   await expect(page.locator('[data-pane-id$="/loja"]')).toHaveCount(0);
   // With Alterações open, another project goes: the tool stays, with the projects that are left.
@@ -661,7 +659,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
   await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
-  await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar diretório');
+  await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar pasta');
   await expect(homeList(page)).toHaveCount(0);
   await expect(page.locator('.error-banner')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -689,8 +687,8 @@ test('hide every view and bring them back, hide and read again, hide and forget 
   await expect(pane('outro')).toHaveAttribute('data-minimized', 'false');
   // Hidden and read again: it stays hidden, and its project is still read.
   await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
-  await expect(page.getByRole('button', { name: 'Reler diretórios' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
+  await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(pane('outro')).toHaveAttribute('data-minimized', 'true');
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
   await expectStatusMode(page, '2 projetos abertos');
@@ -731,9 +729,9 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
   await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
   await expect(row(page, paths.loja)).toHaveCount(0);
   // Added again: the saved note is back, the draft is not.
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByRole('textbox', { name: 'Caminho do diretório' }).fill(paths.loja);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(paths.loja);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await page
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'AGENTS.md' })
@@ -810,7 +808,7 @@ test('after forgetting, a restart of the server does not bring the project back;
     expect(restarted.savedCases).toEqual([]);
     expect(restarted.notes).toEqual({ [join(paths.loja, 'AGENTS.md')]: 'fica' });
     await page.goto(server.url);
-    await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar diretório');
+    await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar pasta');
     await expect(homeList(page)).toHaveCount(0);
   } finally {
     await stopServer(server.child);

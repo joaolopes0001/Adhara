@@ -223,13 +223,34 @@ export async function enterProject(page: Page, name?: string) {
 }
 
 /**
- * The map of the selection of the only view, by its Estrutura | Mapa switch in the top bar: a click on a
- * file in the Estrutura keeps the list (and opens the inspector), so its map is one switch away.
+ * The Map of the only view, by its Estrutura | Mapa switch in the top bar: the map of the folder the
+ * Estrutura shows, with the selected file's card marked when a file is selected.
  */
 export async function showMap(page: Page) {
   const button = page.locator('#top-view-mode').getByRole('button', { name: /^Mapa de / });
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * On the map of the folder of the selected file, the click on that file that shows its map: on its
+ * marked card, or on its line under the map when it has no card.
+ */
+export async function clickMarked(page: Page) {
+  const path = await page.locator('.breadcrumbs [aria-current="location"]').getAttribute('title');
+  const file = page
+    .locator('.folder-map .file-tile.item-tile.focused')
+    .or(page.locator(`.folder-map .folder-strip-item[title="${path}"]`))
+    .first();
+  await expect(file).toBeVisible();
+  await file.click();
+}
+
+/** The map of the selected file: the switch shows its folder, and a click on the file its map. */
+export async function showFileMap(page: Page) {
+  await showMap(page);
+  await clickMarked(page);
+  await expect(page.locator('.folder-map')).toHaveCount(0);
 }
 
 /**

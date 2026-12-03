@@ -87,6 +87,7 @@ import {
   viewMode,
   visit,
   within,
+  withFileContext,
   withMode,
 } from './scopeNavigation';
 import type { ViewMode, Visit } from './scopeNavigation';
@@ -790,6 +791,14 @@ export default function App() {
       ...previous,
       entries: previous.entries.map((entry, index) =>
         index === previous.index ? withMode(entry, path, mode) : entry,
+      ),
+    }));
+  }
+  function setFileContext(path: string) {
+    setNavigation((previous) => ({
+      ...previous,
+      entries: previous.entries.map((entry, index) =>
+        index === previous.index ? withFileContext(entry, path) : entry,
       ),
     }));
   }
@@ -1743,12 +1752,8 @@ export default function App() {
           className="count"
           title={
             isOutgoing
-              ? t(
-                  'Distinct targets (files or targets not found) and relations: each reference counts, with its line, including repeats in the same file.',
-                )
-              : t(
-                  'Distinct files that reference this file and relations: each reference counts, with its line, including repeats in the same file.',
-                )
+              ? t('Targets: files or targets not found, distinct. Relations: every reference.')
+              : t('Files: those that reference this file, distinct. Relations: every reference.')
           }
         >
           {isOutgoing
@@ -2585,6 +2590,7 @@ export default function App() {
                   paneMinHeight={leastPane}
                   onRows={setGridRows}
                   onMode={setViewMode}
+                  onFileContext={setFileContext}
                   onClearTrace={() => setTrace(null)}
                   showConventions={showConventions}
                   activeFilter={activeFilter}
@@ -2627,13 +2633,7 @@ export default function App() {
               ) : (
                 <div className="welcome">
                   <div className="welcome-content">
-                    {model && (
-                      <p>
-                        {t(
-                          'Add the folder of an agent (AGENTS.md, CLAUDE.md, skills, memory) to see the structure, the references and the observations.',
-                        )}
-                      </p>
-                    )}
+                    {model && <p>{t('No saved projects.')}</p>}
                     <div className="welcome-actions">
                       <button
                         className="primary"
@@ -2739,9 +2739,7 @@ export default function App() {
                               )}
                               <button
                                 className="trace-clear"
-                                title={t(
-                                  'Closes the view of the trace; the other views come back as they were',
-                                )}
+                                title={t('Closes the view of the trace')}
                                 onClick={() => setTrace(null)}
                               >
                                 {t('Clear trace')}
@@ -2925,9 +2923,9 @@ export default function App() {
                           })}
                         </button>
                       )}
-                      {!directoryChildren.length && (
-                        <p>{t('No item available. See the Audit for the scan limits.')}</p>
-                      )}
+                      {!directoryChildren.length &&
+                        node.listing !== 'unread' &&
+                        node.listing !== 'partial' && <p>{t('Empty folder.')}</p>}
                     </div>
                   ) : node ? (
                     <>
@@ -3338,20 +3336,24 @@ export default function App() {
                                   <Layers size={16} />
                                   <div>
                                     <strong>{o.name}</strong>
-                                    <small>{t('Logical object · {type}', { type: o.type })}</small>
+                                    <small>
+                                      {o.type === 'skill'
+                                        ? t('Skill')
+                                        : t('Declared in agent-architecture.json · {type}', {
+                                            type: o.type,
+                                          })}
+                                    </small>
                                   </div>
                                 </div>
                               ))}
                             <p className="relation-scope-note">
-                              {t(
-                                'Relations come only from {extensions}; references in scripts (.py, .sh…) are not counted.',
-                                { extensions: analyzedExtensions.join(', ') },
-                              )}
+                              {t('Relations come only from {extensions}.', {
+                                extensions: analyzedExtensions.join(', '),
+                              })}
                             </p>
                           </>
                         ) : (
                           <div className="note-editor">
-                            <p>{t('Saved in the app, outside the file.')}</p>
                             <textarea
                               aria-label={t('File note')}
                               placeholder={t('Responsibility, question, decision…')}
@@ -3445,13 +3447,10 @@ export default function App() {
                   <Icon size={15} />
                   <span>
                     {toolName(key, t)}
-                    {key === 'changes' && (changes > 0 || skipped) && (
+                    {/* A number only for a change; what was not compared is in the tooltip and the panel. */}
+                    {key === 'changes' && changes > 0 && (
                       <ToolCount>
-                        {skipped
-                          ? changes
-                            ? `${formatNumber(changes)}+`
-                            : '?'
-                          : formatNumber(changes)}
+                        {skipped ? `${formatNumber(changes)}+` : formatNumber(changes)}
                       </ToolCount>
                     )}
                     {key === 'audit' && auditCount.count > 0 && (

@@ -6,23 +6,33 @@ import { enterProject, sessionHeaders } from './helpers';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
 
 async function expectDialogTextContrast(page: Page) {
-  // The projects dialog has no subtitle: only the texts present are measured.
-  await expect(page.locator('.modal-footer > span')).toBeVisible();
-  for (const selector of ['.modal-head p', '.modal-footer > span']) {
+  // The projects dialog has no subtitle and no footer sentence (Trocar says what it does in its
+  // tooltip): the muted line under each project is measured.
+  await expect(page.locator('.modal-footer > span')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Trocar', exact: true })).toHaveAttribute(
+    'title',
+    'Trocar fecha os outros projetos.',
+  );
+  for (const selector of ['.modal-head p', '.saved-case small']) {
     if (!(await page.locator(selector).count())) continue;
-    const ratio = await page.locator(selector).evaluate((element) => {
-      const luminance = (color: string) =>
-        color
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map(Number)
-          .map((value) => value / 255)
-          .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-          .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-      const foreground = luminance(getComputedStyle(element).color);
-      const background = luminance(getComputedStyle(element.closest('.modal')!).backgroundColor);
-      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-    });
+    const ratio = await page
+      .locator(selector)
+      .first()
+      .evaluate((element) => {
+        const luminance = (color: string) =>
+          color
+            .match(/[\d.]+/g)!
+            .slice(0, 3)
+            .map(Number)
+            .map((value) => value / 255)
+            .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+            .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+        const foreground = luminance(getComputedStyle(element).color);
+        const background = luminance(getComputedStyle(element.closest('.modal')!).backgroundColor);
+        return (
+          (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+        );
+      });
     expect(ratio, `Contraste do texto ${selector}`).toBeGreaterThanOrEqual(4.5);
   }
 }
@@ -36,9 +46,9 @@ async function api(page: Page, operation: string, data?: object) {
   return response.json();
 }
 async function add(page: Page, path: string) {
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(path);
-  await page.getByRole('button', { name: 'Abrir este diretório', exact: true }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(path);
+  await page.getByRole('button', { name: 'Abrir esta pasta', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 async function choose(page: Page, path: string) {
@@ -75,13 +85,13 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await expect(page.locator('.save-status')).toContainText('Salvo');
     await page.getByLabel('Anotação do arquivo').fill('Rascunho do caso A');
     const rootA = page.locator('.root-section').filter({
-      has: page.getByRole('button', { name: 'Voltar ao diretório caso-a', exact: true }),
+      has: page.getByRole('button', { name: 'Voltar ao projeto caso-a', exact: true }),
     });
     await page.getByRole('button', { name: 'Recolher projeto caso-a', exact: true }).click();
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await expect(rootA.locator('.root-meta')).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('saved-cases-collapsed.png') });
-    await page.getByRole('button', { name: 'Voltar ao diretório caso-a', exact: true }).click();
+    await page.getByRole('button', { name: 'Voltar ao projeto caso-a', exact: true }).click();
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await add(page, b);
     await expect(page.locator('.root-section')).toHaveCount(2);
@@ -159,7 +169,7 @@ test('saved cases: unavailable directories, forget, theme and compact dialog', a
     await expect(page.getByRole('button', { name: 'Abrir', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Trocar', exact: true })).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: 'Adicionar diretório', exact: true }).last(),
+      page.getByRole('button', { name: 'Adicionar pasta', exact: true }).last(),
     ).toBeInViewport();
     await expectDialogTextContrast(page);
     await page.screenshot({ path: test.info().outputPath('saved-cases-compact-light.png') });

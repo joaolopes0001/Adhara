@@ -407,7 +407,7 @@ test('server text on the screen, in Portuguese: the pack words what it has, and 
 }) => {
   const errors = await open(page);
   const shown = await strip(page);
-  expect(shown).toContain(`Diretório indisponível: ${strangePath}`);
+  expect(shown).toContain(`Pasta indisponível: ${strangePath}`);
   expect(shown).toContain('Caminho salvo inválido ignorado.');
   expect(shown).toContain('A restore error of a newer server.');
   expect(await auditLines(page)).toEqual([
@@ -417,8 +417,8 @@ test('server text on the screen, in Portuguese: the pack words what it has, and 
     'Arquivo listado, mas não analisado: limite de tamanho de texto.',
   ]);
   // A refusal of the API, with its parameter whole.
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-  await expect(page.locator('.error-banner')).toContainText(`Não é um diretório: ${strangePath}`);
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await expect(page.locator('.error-banner')).toContainText(`Não é uma pasta: ${strangePath}`);
   expect(errors).toEqual([]);
 });
 

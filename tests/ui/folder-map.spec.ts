@@ -108,10 +108,10 @@ async function routeProblems(scope: Locator) {
   });
 }
 
-/** The numbers written on the cards ("2 internas"), summed. */
+/** The numbers written on the cards ("2 dentro"), summed. */
 async function internalOnCards(scope: Locator) {
   const facts = await scope.locator('.item-tile .item-facts').allTextContents();
-  return facts.reduce((sum, text) => sum + Number(/(\d+) internas?/.exec(text)?.[1] ?? 0), 0);
+  return facts.reduce((sum, text) => sum + Number(/(\d+) dentro/.exec(text)?.[1] ?? 0), 0);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -270,16 +270,19 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
 
   // A folder says how many files it has, its own instructions and its internal references; the sums.
   const facts = (relative: string) => card(view, at(relative)).locator('.item-facts');
-  await expect(facts('fluxos')).toHaveText('2 arquivos · 2 internas');
+  await expect(facts('fluxos')).toHaveText('2 arquivos · 2 dentro');
   await expect(facts('convencao')).toHaveText('2 arquivos · CLAUDE.md próprio');
-  await expect(facts('equipes')).toHaveText('2 arquivos · 1 interna');
+  await expect(facts('equipes')).toHaveText('2 arquivos · 1 dentro');
   await expect(facts('hub')).toHaveText('12 arquivos');
   await expect(facts('AGENTS.md')).toHaveText('Instruções');
+  // ↙ and ↗ are the Structure's numbers, in files: those outside fluxos that reference it (6 references
+  // from 2 files) and those its files reference. AGENTS.md points to 12: 9 files in the items (10
+  // references, fluxos/inicio.md twice) and the 3 targets of the box outside.
   await expect(card(view, at('fluxos')).locator('.tile-foot > span:last-child')).toHaveText(
-    '↙ 6 ↗ 1',
+    '↙ 2 ↗ 1',
   );
   await expect(card(view, at('AGENTS.md')).locator('.tile-foot > span:last-child')).toHaveText(
-    '↙ 0 ↗ 10',
+    '↙ 0 ↗ 12',
   );
   expect(await internalOnCards(view)).toBe(6);
 
@@ -396,13 +399,13 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   await expect(view.locator(`g.folder-arrow[data-source="${at('si.md')}"]`)).toHaveCount(0);
   await expect(card(view, at('si.md')).locator('.item-facts')).toHaveText('1 para si mesmo');
   await expect(view.locator(`.folder-strip-item[title="${at('interna')}"]`)).toHaveText(
-    'interna2 arquivos · 1 interna',
+    'interna2 arquivos · 1 dentro',
   );
   await expect(view.locator('.canvas-caption > span:last-child')).toContainText('dentro de itens');
 
-  // The folder itself goes outside as "Este diretório (.)".
+  // The folder itself goes outside as "Esta pasta (.)".
   await expect(view.locator('.outside-group[data-kind="self"]')).toHaveText(
-    'Este diretório (.) · 1de AGENTS.md',
+    'Esta pasta (.) · 1de AGENTS.md',
   );
 
   // A long name and a control character cut with an ellipsis; the whole name in the tooltip.
@@ -425,9 +428,7 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
 
   // In a subfolder: the folder itself and a file of the parent folder, each with its label.
   await card(view, at('sub')).click();
-  await expect(view.locator('.outside-group[data-kind="self"]')).toContainText(
-    'Este diretório (.)',
-  );
+  await expect(view.locator('.outside-group[data-kind="self"]')).toContainText('Esta pasta (.)');
   await expect(view.locator('.outside-group[data-kind="project"]')).toHaveText(
     'Em outro lugar deste projeto · 1../AGENTS.mdde s.md',
   );
@@ -571,7 +572,7 @@ test('conventions, filters and trace beside the folder map; the Estrutura sums f
     '18 itens · 42 referências (33 entre itens · 3 para fora · 6 dentro de pastas)',
   );
   await expect(card(view, at('equipes')).locator('.item-facts')).toHaveText(
-    '2 arquivos · 1 interna',
+    '2 arquivos · 1 dentro',
   );
 
   // Convenções adds the convention relations to the sums (dashed when they are all there is).

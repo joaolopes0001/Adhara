@@ -4,7 +4,14 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { closeAllProjects, contrast, readable, sessionHeaders, writeTree } from './helpers';
+import {
+  clickMarked,
+  closeAllProjects,
+  contrast,
+  readable,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
 // One click changes one thing. A click that changes what the center shows (a map that moves to the
@@ -52,9 +59,9 @@ async function start(page: Page, root: string, inspectorOpen = false) {
   }, inspectorOpen);
   await closeAllProjects(page, await sessionHeaders(page));
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório', exact: true }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta', exact: true }).click();
   await expect(mode(page, 'Estrutura')).toHaveAttribute('aria-pressed', 'true');
   await expect(location(page)).toHaveText(name);
 }
@@ -69,6 +76,9 @@ async function mapOf(page: Page, path: string) {
   if ((await location(page).textContent()) !== path.split('/').at(-1)) {
     await expandDocs(page);
     await treeItem(page, path).click();
+  } else {
+    // The Map shows the folder of the selected file, with it marked: a click on it shows its map.
+    await clickMarked(page);
   }
   await expect(page.locator('.file-tile.focused strong')).toHaveAttribute('title', path);
 }
@@ -458,7 +468,7 @@ test.describe('one change per click', () => {
     // An item of Alterações (a new observation), at its line with the destination marked.
     await close(page);
     writeFileSync(passos, '# Passos\nAgora [Novo](novo-ausente.md).\n');
-    await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
     await page
       .locator('.changes-section[aria-label="Observações"] .change-row', {
@@ -514,8 +524,8 @@ test.describe('one change per click', () => {
     await expect(location(page)).toHaveText('passos.md');
     await expect(mode(page, 'Estrutura')).toHaveAttribute('aria-pressed', 'true');
     // A reading keeps it.
-    await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Reler diretórios', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeEnabled();
     await expect(location(page)).toHaveText('passos.md');
     await expect(mode(page, 'Estrutura')).toHaveAttribute('aria-pressed', 'true');
     await expect(structureRow(page, 'passos.md')).toHaveClass(/is-selected/);
@@ -763,9 +773,11 @@ test.describe('one change per click', () => {
     await page.locator('.structure-open', { hasText: /^AGENTS\.md$/ }).click();
     await inspecting(page, 'AGENTS.md');
     await expect(mode(page, 'Estrutura')).toHaveAttribute('aria-pressed', 'true');
-    // The same in the map.
+    // The same in the map: it shows the folder of AGENTS.md, and a click on the file its map.
     await close(page);
     await mode(page, 'Mapa').click();
+    await clickMarked(page);
+    await expect(inspector(page)).toHaveCount(0);
     await tile(page, guia).click();
     await selectedWithoutInspector(page, 'guia.md');
     await tile(page, guia).click();
@@ -800,6 +812,8 @@ test.describe('one change per click', () => {
         await page.locator('.structure-open', { hasText: /^AGENTS\.md$/ }).click();
         await closeIfOpen(page);
         await mode(page, 'Mapa').click();
+        // The Map shows the folder of AGENTS.md; a click on the file shows its map.
+        await clickMarked(page);
         await framed(page, 'mapa de AGENTS.md');
         // Each second action has to come before the 240 ms of the map gliding to the first one. How
         // long two actions take is a fact about the machine, not about the application: a sequence
@@ -887,6 +901,8 @@ test.describe('one change per click', () => {
           await mode(page, 'Mapa').click();
           const elapsed = Date.now() - started;
           await at(page, target.id);
+          // Mapa shows the folder of the file; a click on the file brings its map back.
+          await clickMarked(page);
           await framed(page, 'cartão e Estrutura → Mapa');
           return elapsed;
         });

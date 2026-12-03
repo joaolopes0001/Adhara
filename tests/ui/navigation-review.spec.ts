@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, showMap } from './helpers';
+import { sessionHeaders, showFileMap } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 async function fixture(page: Page, dense = false) {
@@ -24,16 +24,16 @@ async function fixture(page: Page, dense = false) {
   for (const opened of previous.roots)
     await page.request.post('/api/close', { headers, data: { path: opened.path } });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   const parent = page.locator(`.scope-pane[data-scope="${root}"]`);
   // Opening selects no file; these scenarios start from the map of AGENTS.md, chosen in the structure
   // (which stays) and shown by the switch.
   await expect(parent.locator('.structure-view')).toBeVisible();
   await parent.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-  await showMap(page);
+  await showFileMap(page);
   await expect(parent.locator('.file-tile.focused')).toContainText('AGENTS.md');
   return { root, parent };
 }

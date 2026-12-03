@@ -63,7 +63,10 @@ test('language: the dialogs of opening and creating are in English in a new prof
   await expect(open.getByRole('button', { name: 'Add folder' })).toBeVisible();
   await expect(open.getByRole('button', { name: 'Switch', exact: true })).toBeVisible();
   await expect(open.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
-  await expect(open.getByText('Switch closes the other projects.')).toBeVisible();
+  await expect(open.getByRole('button', { name: 'Switch', exact: true })).toHaveAttribute(
+    'title',
+    'Switch closes the other projects.',
+  );
   await expect(open.getByRole('button', { name: 'Close dialog' })).toBeVisible();
   expect(await rawPhrases(page)).toEqual([]);
 
@@ -118,7 +121,7 @@ test('language: the explorer and the Structure view change language at once, wit
   const classes = explorer.getByRole('combobox', { name: 'File class' });
   await expect(explorer.getByRole('textbox', { name: 'Search files' })).toBeVisible();
   await expect(explorer.getByRole('button', { name: 'Files', exact: true })).toBeVisible();
-  await expect(explorer.getByRole('button', { name: /^Skills and objects/ })).toBeVisible();
+  await expect(explorer.getByRole('button', { name: /^Skills/ })).toBeVisible();
   await expect(classes.locator('option')).toHaveText([
     'All · 3',
     'Instructions · 1',

@@ -22,16 +22,16 @@ test('creation workflow: changing a proposal during slow review cannot authorize
   });
   await page.goto('/');
   await runProjectsAction(page, 'Nova arquitetura');
-  await page.getByLabel('Diretório pai').fill(parent);
-  await page.getByLabel('Nome do novo diretório').fill('orion-original');
+  await page.getByLabel('Pasta pai').fill(parent);
+  await page.getByLabel('Nome da nova pasta').fill('orion-original');
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await expect.poll(() => reviewed).toBe(true);
-  await page.getByLabel('Nome do novo diretório').fill('orion-revisado');
+  await page.getByLabel('Nome da nova pasta').fill('orion-revisado');
   await page.getByLabel('Nome do nó 1', { exact: true }).fill('auditor');
   release();
   await expect(page.getByRole('alert')).toContainText('Revise');
   await expect(page.getByRole('button', { name: 'Criar e abrir' })).toHaveCount(0);
-  await expect(page.getByLabel('Nome do novo diretório')).toHaveValue('orion-revisado');
+  await expect(page.getByLabel('Nome da nova pasta')).toHaveValue('orion-revisado');
   expect(readdirSync(parent)).toEqual([]);
   await page.unroute('**/api/blueprint');
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
@@ -68,8 +68,8 @@ test('creation workflow: removing the previously previewed file keeps the next r
   const parent = mkdtempSync(join(tmpdir(), 'aae-creation-revision-'));
   await page.goto('/');
   await runProjectsAction(page, 'Nova arquitetura');
-  await page.getByLabel('Diretório pai').fill(parent);
-  await page.getByLabel('Nome do novo diretório').fill('orion');
+  await page.getByLabel('Pasta pai').fill(parent);
+  await page.getByLabel('Nome da nova pasta').fill('orion');
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await page
     .locator('.blueprint nav')
@@ -106,8 +106,8 @@ test('creation workflow: the description becomes the Map line and an empty one b
   const parent = mkdtempSync(join(tmpdir(), 'aae-creation-description-'));
   await page.goto('/');
   await openCreation(page);
-  await page.getByLabel('Diretório pai').fill(parent);
-  await page.getByLabel('Nome do novo diretório').fill('orion');
+  await page.getByLabel('Pasta pai').fill(parent);
+  await page.getByLabel('Nome da nova pasta').fill('orion');
   await expect(page.getByLabel('Descrição do nó 1', { exact: true })).toHaveValue(
     'o que este agente faz e o que entrega; abra ao assumir este papel.',
   );
@@ -218,8 +218,8 @@ test('creation workflow: a refused description keeps the form and creates nothin
   const parent = mkdtempSync(join(tmpdir(), 'aae-creation-refused-'));
   await page.goto('/');
   await openCreation(page);
-  await page.getByLabel('Diretório pai').fill(parent);
-  await page.getByLabel('Nome do novo diretório').fill('orion');
+  await page.getByLabel('Pasta pai').fill(parent);
+  await page.getByLabel('Nome da nova pasta').fill('orion');
   const refused = 'leia `memory/x.md` antes';
   await page.getByLabel('Descrição do nó 2', { exact: true }).fill(refused);
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
@@ -227,7 +227,7 @@ test('creation workflow: a refused description keeps the form and creates nothin
   await expect(page.getByRole('alert')).toContainText('crase');
   await expect(page.getByRole('button', { name: 'Criar e abrir' })).toHaveCount(0);
   await expect(page.getByLabel('Descrição do nó 2', { exact: true })).toHaveValue(refused);
-  await expect(page.getByLabel('Nome do novo diretório')).toHaveValue('orion');
+  await expect(page.getByLabel('Nome da nova pasta')).toHaveValue('orion');
   expect(readdirSync(parent)).toEqual([]);
   // The field takes one line: a pasted line break does not reach the request.
   await page.getByLabel('Descrição do nó 2', { exact: true }).fill('');
@@ -479,7 +479,7 @@ test('creation workflow: the focus stays in the dialog through the review and ba
   // Back, by the keyboard: the focus goes to the first field of the form.
   await page.getByRole('button', { name: 'Voltar', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Diretório pai')).toBeFocused();
+  await expect(page.getByLabel('Pasta pai')).toBeFocused();
   await page.unroute('**/api/blueprint');
 });
 

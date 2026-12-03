@@ -32,7 +32,7 @@ async function openOnly(page: Page, root: string) {
   return async () => page.request.post('/api/close', { headers, data: { path: root } });
 }
 
-test('first use: without saved projects the welcome starts with "Adicionar diretório"; with them, the list', async ({
+test('first use: without saved projects the welcome starts with "Adicionar pasta"; with them, the list', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -49,21 +49,20 @@ test('first use: without saved projects the welcome starts with "Adicionar diret
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const welcome = page.locator('.welcome-actions');
-  await expect(welcome.locator('button.primary')).toHaveText('Adicionar diretório');
-  // First use: one sentence says what to add, no headline.
-  await expect(page.locator('.welcome-content > p')).toHaveText(
-    'Adicione a pasta de um agente (AGENTS.md, CLAUDE.md, skills, memória) para ver a estrutura, as referências e as observações.',
-  );
+  await expect(welcome.locator('button.primary')).toHaveText('Adicionar pasta');
+  // First use: one fact, no headline.
+  await expect(page.locator('.welcome-content > p')).toHaveText('Nenhum projeto salvo.');
   await expect(welcome.getByRole('button', { name: /Abrir projeto/ })).toHaveCount(0);
   await expect(welcome.getByRole('button', { name: 'Nova arquitetura' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('welcome-first-use-dark.png') });
   await welcome.locator('button.primary').click();
-  await expect(page.getByRole('dialog', { name: 'Adicionar diretório' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toContainText('A pasta fica salva como projeto');
+  await expect(page.getByRole('dialog', { name: 'Adicionar pasta' })).toBeVisible();
+  // The dialog has no sentence that explains it: its title and its field say what it does.
+  await expect(page.getByRole('dialog').locator('.modal-head p')).toHaveCount(0);
   await page.keyboard.press('Escape');
   // With nothing saved, "Abrir projeto" in the Projetos menu is disabled (an empty list would open)
   // and says why; choosing it does nothing; Ctrl+O still opens the list, which points to "Adicionar
-  // diretório".
+  // pasta".
   await menuButton(page, 'Projetos').click();
   const projectsMenu = page.getByRole('menu', { name: 'Projetos' });
   const openItem = projectsMenu.getByRole('menuitem', { name: /Abrir projeto/ });
@@ -86,7 +85,7 @@ test('first use: without saved projects the welcome starts with "Adicionar diret
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   // With saved projects the list is the content: each row opens its project, so the actions above it
   // only add a folder or create one, none of them filled, and "Abrir projeto" is not repeated.
-  await expect(welcome.getByRole('button')).toHaveText(['Adicionar diretório', 'Nova arquitetura']);
+  await expect(welcome.getByRole('button')).toHaveText(['Adicionar pasta', 'Nova arquitetura']);
   await expect(welcome.locator('button.primary')).toHaveCount(0);
   // The list of Home: the row of a saved project opens it by its name, and its × forgets it (after asking).
   const savedList = page.getByRole('region', { name: 'Projetos' });

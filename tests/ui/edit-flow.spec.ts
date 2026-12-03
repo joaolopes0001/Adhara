@@ -310,7 +310,7 @@ test('edit reading: after a slow reading a save says the reading is stale and of
       await new Promise((done) => setTimeout(done, 1300));
       await route.continue();
     });
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     await scanDone(page);
     await page.unrouteAll();
     await selectFile(page, guide);

@@ -8,7 +8,7 @@ import { contextualGraph, pathLayers } from '../../src/graphLayout';
 import { folderSums } from '../../src/folderMap';
 import type { Model, Relation } from '../../src/types';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { sessionHeaders } from './helpers';
+import { sessionHeaders, showFileMap } from './helpers';
 
 const edge = (
   source: string,
@@ -209,22 +209,22 @@ test('map first: directory identity, manual highlight, independent views, themes
   for (const opened of previous.roots)
     await page.request.post('/api/close', { data: { path: opened.path }, headers });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects no file: the view lists the folder; the file is chosen next.
   await expect(page.getByRole('region', { name: 'Estrutura de large-house' })).toBeVisible();
   await expect(page.locator('.bottom-panel')).toHaveCount(0);
   // The file chosen in the tree keeps the Estrutura; its map is one switch away.
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
-  await page.getByRole('button', { name: 'Mapa de large-house', exact: true }).click();
+  await showFileMap(page);
   const canvas = page.locator('.workspace-pane:not([aria-hidden="true"]) .canvas-wrap');
   const initialBox = (await canvas.boundingBox())!;
   expect(initialBox.y).toBeLessThanOrEqual(125);
   // The persistent view/tool dock takes space from the canvas.
   expect(initialBox.height).toBeGreaterThanOrEqual(page.viewportSize()!.height * 0.75);
-  await expect(page.locator('.file-tile.directory')).toContainText('Este diretório (.)');
-  await expect(page.locator('.file-tile.directory')).toContainText('Referência ao diretório atual');
+  await expect(page.locator('.file-tile.directory')).toContainText('Esta pasta (.)');
+  await expect(page.locator('.file-tile.directory')).toContainText('Referência à pasta atual');
   await expect(page.locator('.file-tile.directory .tile-path')).toHaveText(root);
   await expect(
     page.locator('.workspace-pane:not([aria-hidden="true"]) .react-flow__node-root'),
@@ -256,11 +256,11 @@ test('map first: directory identity, manual highlight, independent views, themes
     page.locator(
       `.workspace-pane:not([aria-hidden="true"]) .folder-strip-item[title="${join(root, 'child')}"]`,
     ),
-  ).toContainText('1 interna');
+  ).toContainText('1 dentro');
   // The reference of CLAUDE.md to the folder itself keeps its identity, outside the items.
   await expect(
     page.locator('.workspace-pane:not([aria-hidden="true"]) .outside-group[data-kind="self"]'),
-  ).toContainText('Este diretório (.)');
+  ).toContainText('Esta pasta (.)');
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('CLAUDE principal');
@@ -289,7 +289,7 @@ test('map first: directory identity, manual highlight, independent views, themes
     })
     .click();
   await expect(
-    pane.getByRole('region', { name: 'Evidências da conexão' }).locator('div > button'),
+    pane.getByRole('region', { name: 'Evidências da seta' }).locator('div > button'),
   ).toHaveCount(2);
   await pane.getByRole('button', { name: /linha 3/ }).click();
   await expect(page.locator('.inspector')).toContainText('[Bridge](bridge.md)');
@@ -361,7 +361,7 @@ test('map first: directory identity, manual highlight, independent views, themes
     expect(readFileSync(join(root, name), 'utf8')).toBe(body);
   // A file removed externally is reported after refresh; a saved path isn't silently replaced.
   unlinkSync(join(root, 'isolated.md'));
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page
     .locator('.saved-filters > div')
@@ -369,7 +369,7 @@ test('map first: directory identity, manual highlight, independent views, themes
     .getByRole('button', { name: 'Abrir vista' })
     .click();
   await pathsPane.locator('.filter-summary > summary').click();
-  await expect(pathsPane).toContainText(`Arquivo fora dos diretórios abertos: ${root}/isolated.md`);
+  await expect(pathsPane).toContainText(`Arquivo fora dos projetos abertos: ${root}/isolated.md`);
   expect(errors).toEqual([]);
 });
 

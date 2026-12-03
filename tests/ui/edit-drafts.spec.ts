@@ -68,7 +68,7 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     await selectFile(page, join(a, 'a.md'));
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nTexto de a, editado.\n');
     // A reading of the projects keeps the editor and its text.
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     await scanDone(page);
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nTexto de a, editado.\n');
 
@@ -77,7 +77,7 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     await startEditing(page, 'b.md');
     await editorText(page, 'b.md').fill('# B\n\nTexto de b, editado.\n');
     renameSync(join(a, 'b.md'), join(a, 'c.md'));
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
       'Edição ligada: loja · 2 não gravados',
     );

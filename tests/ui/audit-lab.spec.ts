@@ -60,9 +60,9 @@ test('fictional audit lab: real evidence, negative trace, ambiguous source and c
     await page.request.post('/api/close', { headers, data: { path: opened.path } });
   try {
     await page.goto('/');
-    await runProjectsAction(page, 'Adicionar diretório');
-    await page.getByLabel('Caminho do diretório').fill(root);
-    await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+    await runProjectsAction(page, 'Adicionar pasta');
+    await page.getByLabel('Caminho da pasta').fill(root);
+    await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
     // Opening selects no file (structure first): the view lists the folder.
     await expect(page.getByRole('region', { name: 'Estrutura de aurora' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

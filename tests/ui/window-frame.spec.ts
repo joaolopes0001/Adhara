@@ -223,14 +223,14 @@ test('frame: the Projetos and Mais menus open, move with the arrows, close with 
   await expect(projects).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.getByRole('menuitem')).toHaveText([
     /^Abrir projeto/,
-    'Adicionar diretório',
+    'Adicionar pasta',
     'Nova arquitetura',
   ]);
   // The shortcut is written next to its action.
   await expect(menu.getByRole('menuitem', { name: 'Abrir projeto' })).toContainText('Ctrl+O');
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Adicionar diretório' })).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Adicionar pasta' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect(menu.getByRole('menuitem', { name: 'Nova arquitetura' })).toBeFocused();
@@ -244,7 +244,7 @@ test('frame: the Projetos and Mais menus open, move with the arrows, close with 
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  for (const name of ['Abrir projeto', 'Adicionar diretório', 'Nova arquitetura']) {
+  for (const name of ['Abrir projeto', 'Adicionar pasta', 'Nova arquitetura']) {
     await projects.click();
     await menu.getByRole('menuitem', { name }).click();
     await expect(menu).toHaveCount(0);
@@ -396,7 +396,7 @@ test('frame: in a 749×396 window there is no horizontal scroll, and Reler, the 
   await noHorizontalScroll(page);
   const header = page.locator('.app-header');
   for (const control of [
-    header.getByRole('button', { name: 'Reler diretórios', exact: true }),
+    header.getByRole('button', { name: 'Reler projetos', exact: true }),
     menuButton(page, 'Projetos'),
     menuButton(page, 'Mais'),
     header.getByRole('button', { name: `Estrutura de ${name}`, exact: true }),
@@ -599,7 +599,7 @@ test('frame: the notice of a project removed from the screen never covers Reler 
   ]) {
     await resize(page, size);
     const header = page.locator('.app-header');
-    const reread = header.getByRole('button', { name: 'Reler diretórios', exact: true });
+    const reread = header.getByRole('button', { name: 'Reler projetos', exact: true });
     for (const control of [reread, menuButton(page, 'Projetos'), menuButton(page, 'Mais')])
       await expect(control).toBeInViewport({ ratio: 1 });
     const [a, b] = [(await notice.boundingBox())!, (await reread.boundingBox())!];
@@ -722,13 +722,13 @@ for (const size of [
       .click();
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     writeTree(root, { 'novo.md': '# Novo\n' });
-    await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
     await expect(page.locator('.change-notice').first()).toContainText('Desde a referência');
     await expect(page.locator('.removed-notice')).toBeVisible();
     // Every control of the bar, of the strip and of the notices is reached by the mouse at its middle.
     const controls = [
       strip.getByRole('button', { name: 'Ver limites' }),
-      page.getByRole('button', { name: 'Reler diretórios', exact: true }),
+      page.getByRole('button', { name: 'Reler projetos', exact: true }),
       menuButton(page, 'Projetos'),
       menuButton(page, 'Mais'),
       page.locator('.removed-notice').getByRole('button', { name: 'Reabrir' }),

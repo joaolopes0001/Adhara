@@ -1151,6 +1151,25 @@ test('folder boundary: distinct files outside each folder that it references, an
   expect(folderBoundary(m, '/r', false)).toEqual({ out: 1, into: 1 });
 });
 
+test('folder map cards: ↙ and ↗ count files, the numbers of the Structure, not the references summed by the arrows', () => {
+  const sums = folderSums(fixture(), '/r', false);
+  const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
+  // docs: AGENTS.md references it twice (one file); it references notes.md and other/x.md.
+  expect(item('/r/docs')).toMatchObject({ incoming: 2, referencedBy: 1, pointsTo: 2 });
+  // notes.md: three references from two files; the one to itself does not count.
+  expect(item('/r/notes.md')).toMatchObject({ incoming: 3, referencedBy: 2, pointsTo: 0 });
+  // AGENTS.md: two files of docs, notes.md, the folder itself and missing.md; y.md outside references it.
+  expect(item('/r/AGENTS.md')).toMatchObject({ outgoing: 4, referencedBy: 1, pointsTo: 5 });
+  // lonely: its file references its own folder, which does not cross the border.
+  expect(item('/r/lonely')).toMatchObject({ referencedBy: 0, pointsTo: 0 });
+  // In the map of docs, a.md references b.md inside docs and other/x.md: two files, as in the Structure.
+  const docs = folderSums(fixture(), '/r/docs', false);
+  expect(docs.items.find((entry) => entry.id === '/r/docs/a.md')).toMatchObject({
+    referencedBy: 1,
+    pointsTo: 2,
+  });
+});
+
 test('folder map cost: a reading of 100,000 relations sums and lays out the root in less than 300 ms', () => {
   // 20,000 files in 40 folders of 10 subfolders; 100,000 references between them (fixed pseudo-random).
   const nodes: FileNode[] = [

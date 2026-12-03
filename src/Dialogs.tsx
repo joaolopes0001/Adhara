@@ -145,11 +145,7 @@ export function OpenDialog({
     void browse(home);
   }, [home]);
   return (
-    <Modal
-      title={t('Add folder')}
-      subtitle={t('The folder is saved as a project and opens alongside the current ones.')}
-      onClose={onClose}
-    >
+    <Modal title={t('Add folder')} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -508,9 +504,12 @@ export function CasesDialog({
         </p>
       )}
       <footer className="modal-footer case-footer">
-        <span>{t('Switch closes the other projects.')}</span>
         <div>
-          <button disabled={busy || loading || !current?.available} onClick={() => void open(true)}>
+          <button
+            title={t('Switch closes the other projects.')}
+            disabled={busy || loading || !current?.available}
+            onClick={() => void open(true)}
+          >
             {t('Switch')}
           </button>
           <button

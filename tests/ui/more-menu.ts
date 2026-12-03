@@ -24,6 +24,6 @@ export async function runMenuAction(page: Page, menuName: MenuName, name: string
 /** Opens the "Mais" menu and runs one of its actions, named as the menu shows it. */
 export const runMoreAction = (page: Page, name: string) => runMenuAction(page, 'Mais', name);
 
-/** Opens the "Projetos" menu and runs one of its actions ("Abrir projeto", "Adicionar diretório"…). */
+/** Opens the "Projetos" menu and runs one of its actions ("Abrir projeto", "Adicionar pasta"…). */
 export const runProjectsAction = (page: Page, name: string) =>
   runMenuAction(page, 'Projetos', name);

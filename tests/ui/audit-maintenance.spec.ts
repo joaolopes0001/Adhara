@@ -36,16 +36,16 @@ test('maintenance audit: overlapping roots preserve ambiguity and stale paths ne
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   async function open(path: string) {
-    await runProjectsAction(page, 'Adicionar diretório');
-    await page.getByLabel('Caminho do diretório').fill(path);
-    await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+    await runProjectsAction(page, 'Adicionar pasta');
+    await page.getByLabel('Caminho da pasta').fill(path);
+    await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   async function refresh() {
     const response = page.waitForResponse((r) => r.url().endsWith('/api/refresh'));
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     expect((await response).status()).toBe(200);
-    await expect(page.getByRole('button', { name: 'Reler diretórios' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   }
   await open(root);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();

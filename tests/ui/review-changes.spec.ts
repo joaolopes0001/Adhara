@@ -91,7 +91,7 @@ test('review: a partial comparison in "Alterações" is said once, naming the pr
   const note = page.locator('.changes-content .changes-partial');
   await expect(note).toHaveCount(1);
   await expect(note).toHaveText(
-    'Leitura parcial em alfa e beta: observação ausente não prova resolução.',
+    'Leitura parcial em alfa e beta: “resolvida” pode querer dizer não lida.',
   );
   await expect(page.locator('.changes-content')).not.toContainText('inconclusiva');
   expect(errors).toEqual([]);

@@ -261,8 +261,8 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   const a = page.getByLabel('Arquivo de origem A'),
     b = page.getByLabel('Arquivo de destino B');
   const reread = async () => {
-    await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Reler diretórios', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeEnabled();
   };
   const showsEnd = () =>
     a.evaluate(

@@ -37,7 +37,16 @@ import { kinds, relations } from './types';
 import { contextualGraph, pathLayers, positionFiles, TILE_HEIGHT } from './graphLayout';
 import type { RelationBundle } from './graphLayout';
 import type { FilterResult } from './mapFilters';
-import { folderArrowFocus, folderFocus, folderLayout, folderSums, NARROW, WIDE } from './folderMap';
+import {
+  fileTallies,
+  folderArrowFocus,
+  folderBoundary,
+  folderFocus,
+  folderLayout,
+  folderSums,
+  NARROW,
+  WIDE,
+} from './folderMap';
 import type { FolderArrow, FolderItem, FolderSums, InboundGroup, OutsideGroup } from './folderMap';
 import {
   ArrowHead,
@@ -100,8 +109,9 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
   // The selected tile offers the inspector while it is closed; clicking the tile does the same.
   const inspector = useContext(InspectorContext);
   const offer = data.focused && !!inspector && !inspector.open && n.kind !== 'directory';
-  const { t, formatNumber } = useI18n();
-  if (data.item) return <ItemCard item={data.item} badge={badge} between={!data.grid} />;
+  const { t, plural, formatNumber } = useI18n();
+  if (data.item)
+    return <ItemCard item={data.item} badge={badge} between={!data.grid} marked={data.focused} />;
   return (
     <div
       className={`file-tile ${n.kind} ${n.status} ${data.focused ? 'focused' : ''} ${data.inTrace ? 'traced' : ''} ${data.dimmed ? 'filter-dimmed' : ''} ${data.matched ? 'filter-matched' : ''}`}
@@ -177,20 +187,7 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
           </span>
         ) : null}
         <span
-          title={
-            data.outside
-              ? t(
-                  '↙ {incoming} incoming · ↗ {outgoing} outgoing · only the relations with this folder',
-                  {
-                    incoming: data.incoming,
-                    outgoing: data.outgoing,
-                  },
-                )
-              : t('↙ {incoming} incoming · ↗ {outgoing} outgoing', {
-                  incoming: data.incoming,
-                  outgoing: data.outgoing,
-                })
-          }
+          title={`${plural(data.incoming, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(data.outgoing, 'points to {count} file', 'points to {count} files')}`}
         >
           ↙ {formatNumber(data.incoming)} <i /> ↗ {formatNumber(data.outgoing)}
         </span>
@@ -516,6 +513,7 @@ export default function Canvas({
   model,
   fullModel,
   selected,
+  marked,
   trace,
   onSelect,
   onEdge,
@@ -537,6 +535,8 @@ export default function Canvas({
   theme: 'dark' | 'light';
   model: Model;
   selected: string;
+  /** In the map of a folder: the file selected in it, whose card is marked (a click on it shows its map). */
+  marked?: string;
   trace: Trace | null;
   onSelect: (id: string) => void;
   onEdge: (id: string) => void;
@@ -742,7 +742,7 @@ export default function Canvas({
           note: false,
           incoming: item.incoming,
           outgoing: item.outgoing,
-          focused: false,
+          focused: card.id === marked,
           inTrace: false,
           ports: [],
           currentDirectory: false,
@@ -782,7 +782,7 @@ export default function Canvas({
         },
       });
     return nodes;
-  }, [folder, t, openGroup, openInbound]);
+  }, [folder, t, openGroup, openInbound, marked]);
   const folderEdges = useMemo(() => {
     if (!folder) return null;
     const { sums, layout: placed } = folder;
@@ -829,12 +829,15 @@ export default function Canvas({
     });
   }, [folder, pluralOf, openArrow, active.card, active.arrow, head]);
   const fileLayout = useMemo(() => {
-    const incoming = new Map<string, number>(),
-      outgoing = new Map<string, number>();
-    for (const e of graph.allowed) {
-      outgoing.set(e.source, (outgoing.get(e.source) || 0) + 1);
-      incoming.set(e.target, (incoming.get(e.target) || 0) + 1);
-    }
+    // ↙ and ↗ of a card: distinct files, over the whole scan, as the Structure counts them.
+    const tallies = fileTallies(sumsModel, showConventions);
+    const ends = (file: FileNode) =>
+      file.kind === 'directory'
+        ? folderBoundary(sumsModel, file.path, showConventions)
+        : {
+            into: tallies.incoming.get(file.id)?.size ?? 0,
+            out: tallies.outgoing.get(file.id)?.size ?? 0,
+          };
     const flowNodes: Node[] = [];
     const absolute = new Map<string, { x: number; y: number }>();
     let y = 0;
@@ -914,8 +917,8 @@ export default function Canvas({
           data: {
             file,
             note: !!model.notes[file.id],
-            incoming: incoming.get(file.id) || 0,
-            outgoing: outgoing.get(file.id) || 0,
+            incoming: ends(file).into,
+            outgoing: ends(file).out,
             focused: file.id === selected,
             inTrace: !!trace?.found && trace.nodes.includes(file.id),
             ports: [],
@@ -1025,6 +1028,8 @@ export default function Canvas({
     return { nodes: flowNodes, edges: flowEdges as Edge[] };
   }, [
     model,
+    sumsModel,
+    showConventions,
     graph,
     selected,
     graphFocus,
@@ -1310,7 +1315,7 @@ export default function Canvas({
           t('Summed references between the items of {folder}', { folder: name }),
           count,
           t(
-            'References written in files of this folder: between its items (the arrows), to outside it (the box at the end) and inside one item (on its card); from outside: references written in other files to this folder or its items (the box at the start)',
+            'Arrows: between items · box at the end: to outside · on a card: inside the item · box at the start: from other files',
           ),
           { note: folder.partial ? <PartialNote /> : undefined, drawn: placed.cards.length > 0 },
         )}
@@ -1378,12 +1383,16 @@ export default function Canvas({
           ? t('Elements and relations drawn in this view')
           : overviewPath && !selected && !trace
             ? t(
-                'Elements and relations drawn in this view; +{count}: items of this folder outside the map, listed in the inspector',
-                { count: graph.hidden },
+                'Elements and relations drawn in this view · +{count}: items of this folder in the inspector',
+                {
+                  count: graph.hidden,
+                },
               )
             : t(
-                'Elements and relations drawn in this view; +{count}: relations of the file in focus with elements outside the map, listed in the inspector',
-                { count: graph.hidden },
+                'Elements and relations drawn in this view · +{count}: relations of the file in the inspector',
+                {
+                  count: graph.hidden,
+                },
               ),
       )}
       <div className="map-area" ref={areaRef}>

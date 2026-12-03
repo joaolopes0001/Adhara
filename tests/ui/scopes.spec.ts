@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdtempSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, showMap } from './helpers';
+import { sessionHeaders, showFileMap } from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
 test.beforeEach(async ({ page }) => {
@@ -31,11 +31,11 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   for (const opened of previous.roots)
     await page.request.post('/api/close', { data: { path: opened.path }, headers });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
-  const parentPane = page.getByRole('region', { name: `Painel do diretório ${root}`, exact: true });
-  const childPane = page.getByRole('region', { name: `Painel do diretório ${child}`, exact: true });
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
+  const parentPane = page.getByRole('region', { name: `Painel da pasta ${root}`, exact: true });
+  const childPane = page.getByRole('region', { name: `Painel da pasta ${child}`, exact: true });
   await expect(parentPane).toBeVisible();
   // Opening selects no file; AGENTS.md is chosen in the structure (which stays) and its map is one switch
   // away. A single view has no header: the location of the top bar says what it shows.
@@ -44,7 +44,7 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   await expect(location).toHaveText('parent');
   await parentPane.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(location).toHaveText('AGENTS.md');
-  await showMap(page);
+  await showFileMap(page);
   // A reference into another scope also opens its parallel pane.
   await parentPane.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
@@ -66,18 +66,18 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   // Said by its words alone: no "i" before them.
   await expect(childPane.locator('.scope-reason svg')).toHaveCount(0);
   expect(await childPane.locator('.scope-reason').getAttribute('title')).toContain(
-    `Contenção de diretório · ${root} (Filho de parent · +1 nível)`,
+    `Contenção de pasta · ${root} (Filho de parent · +1 nível)`,
   );
   await expect(childPane.locator('.scope-parent')).toBeVisible();
   await expect(childPane.locator('.scope-parent')).toHaveText('Filho de parent · +1 nível');
   await expect(childPane.locator('.scope-parent')).toHaveAttribute(
     'title',
-    `Contenção de diretório · ${root}`,
+    `Contenção de pasta · ${root}`,
   );
   await expect(parentPane.locator('.scope-location')).toContainText('AGENTS.md');
-  await childPane.getByLabel('Detalhes do diretório research').click();
+  await childPane.getByLabel('Detalhes da pasta research').click();
   await expect(childPane.locator('.scope-header code')).toHaveText(child);
-  await childPane.getByLabel('Detalhes do diretório research').click();
+  await childPane.getByLabel('Detalhes da pasta research').click();
   const parentBox = await parentPane.boundingBox();
   const childBox = await childPane.boundingBox();
   expect(childBox!.x).toBeGreaterThan(parentBox!.x);
@@ -140,11 +140,11 @@ test('parallel directory scopes preserve parent context, paths, history and comp
     .click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   unlinkSync(join(child, 'CLAUDE.md'));
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
   writeFileSync(join(child, 'CLAUDE.md'), '# Restored child entry\n[Context](context.md)\n');
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
   expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(before);

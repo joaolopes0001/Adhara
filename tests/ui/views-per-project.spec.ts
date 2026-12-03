@@ -88,12 +88,12 @@ async function expectOneViewPerProject(page: Page, context: string) {
   return roots;
 }
 async function addDirectory(page: Page, path: string) {
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(path);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(path);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
-    page.getByRole('region', { name: `Painel do diretório ${path}`, exact: true }),
+    page.getByRole('region', { name: `Painel da pasta ${path}`, exact: true }),
   ).toBeVisible();
 }
 async function removeFromTree(page: Page, path: string) {
@@ -167,7 +167,7 @@ test('removing a project that is a folder of another open project does not bring
   await addDirectory(page, alfa);
   await addDirectory(page, beta);
   expect(await expectOneViewPerProject(page, 'alfa and beta')).toEqual([alfa, beta]);
-  const betaPane = page.getByRole('region', { name: `Painel do diretório ${beta}`, exact: true });
+  const betaPane = page.getByRole('region', { name: `Painel da pasta ${beta}`, exact: true });
   // A file of beta is selected when beta leaves the screen.
   await betaPane.locator('.structure-open', { hasText: 'notas.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('notas.md');
@@ -176,7 +176,7 @@ test('removing a project that is a folder of another open project does not bring
   expect(await expectOneViewPerProject(page, 'beta removed')).toEqual([alfa]);
   await expect(betaPane).toHaveCount(0);
   // Neither a new reading, nor going back, nor a reload brings it back.
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
   expect(await expectOneViewPerProject(page, 'reread')).toEqual([alfa]);
   for (let step = 0; step < 4; step++) {
     const back = page.getByRole('button', { name: 'Voltar seleção' });
@@ -252,7 +252,7 @@ test('random sequences of open, remove, minimize, reread and reload keep one vie
         if (await button.isVisible()) await button.click();
       } else if (action === 'reread') {
         log.push('reread');
-        await page.getByRole('button', { name: 'Reler diretórios' }).click();
+        await page.getByRole('button', { name: 'Reler projetos' }).click();
       } else {
         log.push('reload');
         await page.reload();

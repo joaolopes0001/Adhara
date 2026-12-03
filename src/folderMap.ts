@@ -71,6 +71,12 @@ export type FolderItem = {
   /** References arriving from other items and leaving to other items (the sums of its arrows). */
   incoming: number;
   outgoing: number;
+  /**
+   * Distinct files outside the item that reference it, and that its files reference: the ↙ and ↗ of its
+   * card, the same numbers as the Referenced by and Points to columns of the Structure.
+   */
+  referencedBy: number;
+  pointsTo: number;
   /** References from files of this item to the box "outside this folder". */
   outside: number;
   /** References from files outside the folder to files of this item (the box "from outside"). */
@@ -221,6 +227,8 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
       selfReferences: 0,
       incoming: 0,
       outgoing: 0,
+      referencedBy: 0,
+      pointsTo: 0,
       outside: 0,
       inbound: 0,
     });
@@ -397,6 +405,17 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
         basename(other),
       );
     else away('outside', edge, source.id, relativeTo(folder, node.path));
+  }
+  const tallies = fileTallies(model, conventions);
+  for (const item of items.values()) {
+    const edge = item.folder
+      ? folderBoundary(model, item.id, conventions)
+      : {
+          out: tallies.outgoing.get(item.id)?.size ?? 0,
+          into: tallies.incoming.get(item.id)?.size ?? 0,
+        };
+    item.referencedBy = edge.into;
+    item.pointsTo = edge.out;
   }
   const order = new Map([...items.keys()].map((id, i) => [id, i]));
   const rank = (id: string) => order.get(id) ?? -1;
@@ -2287,6 +2306,32 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   };
   focusCache.set(layout, focus);
   return layout;
+}
+
+/**
+ * For each file, the distinct files on the other end of its relations, as the Structure and the inspector
+ * count them: what it references and what references it, self-references apart.
+ */
+const talliesCache: Cache<{
+  outgoing: Map<string, Set<string>>;
+  incoming: Map<string, Set<string>>;
+}> = new WeakMap();
+export function fileTallies(model: Model, conventions: boolean) {
+  return cached(talliesCache, model, String(conventions), () => {
+    const outgoing = new Map<string, Set<string>>(),
+      incoming = new Map<string, Set<string>>();
+    const add = (map: Map<string, Set<string>>, key: string, value: string) => {
+      const set = map.get(key);
+      if (set) set.add(value);
+      else map.set(key, new Set([value]));
+    };
+    for (const edge of model.edges) {
+      if (edge.source === edge.target || (!conventions && edge.kind === 'scope')) continue;
+      add(outgoing, edge.source, edge.target);
+      add(incoming, edge.target, edge.source);
+    }
+    return { outgoing, incoming };
+  });
 }
 
 /**

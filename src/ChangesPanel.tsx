@@ -344,6 +344,11 @@ export default function ChangesPanel({
               'Set in this server session and saved in the app state: it stays valid after a restart.',
             );
   const nameOf = (path: string) => delta.roots.find((root) => root.path === path)?.name ?? path;
+  // The line per project only says what the header does not: it appears when the projects differ in the
+  // time shown or in the origin, and names the origin only when that differs.
+  const times = new Set(delta.roots.map((root) => readingTime(root.referenceAt)));
+  const origins = new Set(delta.roots.map((root) => originLabel(root)));
+  const perProject = times.size > 1 || origins.size > 1;
   const partialRoots = [
     ...new Set(
       findings.context
@@ -551,7 +556,7 @@ export default function ChangesPanel({
           <History size={13} />
           <span>
             {rich(
-              delta.reference.uniform
+              delta.reference.uniform || times.size === 1
                 ? '<strong>Baseline:</strong> scan from {time}'
                 : '<strong>Baseline:</strong> scan from {time} (the oldest)',
               {
@@ -608,21 +613,27 @@ export default function ChangesPanel({
           {t('Baseline updated: scan from {time}.', { time: readingTime(confirmation) })}
         </p>
       )}
-      {(multi || !delta.reference.uniform) && (
+      {perProject && (
         <p className="audit-note changes-roots">
           {delta.roots
             .map((root) =>
-              t('{name}: baseline from {time} ({origin})', {
-                name: root.name,
-                time: readingTime(root.referenceAt),
-                origin: originLabel(root),
-              }),
+              origins.size > 1
+                ? t('{name}: baseline from {time} ({origin})', {
+                    name: root.name,
+                    time: readingTime(root.referenceAt),
+                    origin: originLabel(root),
+                  })
+                : t('{name}: baseline from {time}', {
+                    name: root.name,
+                    time: readingTime(root.referenceAt),
+                  }),
             )
             .join(' · ')}
         </p>
       )}
+      {/* What was not compared is a state, not a warning: the usual text colour (SPECS, alerts). */}
       {describeContext(delta).map((sentence) => (
-        <p key={sentence} className="audit-note changes-warning changes-context" role="alert">
+        <p key={sentence} className="audit-note changes-context" role="note">
           <span>{sentence}</span>
         </p>
       ))}
@@ -671,10 +682,10 @@ export default function ChangesPanel({
         <p className="audit-note changes-warning changes-partial">
           <span>
             {multi
-              ? t('Partial scan in {projects}: a missing observation does not prove resolution.', {
+              ? t('Partial scan in {projects}: “resolved” may mean not read.', {
                   projects: joinList(partialRoots),
                 })
-              : t('Partial scan: a missing observation does not prove resolution.')}
+              : t('Partial scan: “resolved” may mean not read.')}
           </span>
         </p>
       )}

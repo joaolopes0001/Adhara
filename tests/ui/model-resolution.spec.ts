@@ -107,7 +107,9 @@ test('model resolution: root-relative and unique-name references are shown on th
   const incoming = page.locator('.relation-list').last();
   const fromEntry = incoming.locator('.relation-row', { hasText: 'team/AGENTS.md' });
   await expect(fromEntry).toContainText('AGENTS.md');
-  await expect(fromEntry.locator('.resolution-mark')).toContainText('resolvida pela raiz aberta');
+  await expect(fromEntry.locator('.resolution-mark')).toContainText(
+    'resolvida pelo projeto aberto',
+  );
   await expect(
     incoming.locator('.relation-row', { hasText: 'docs/guide.md' }).locator('.resolution-mark'),
   ).toContainText('resolvida por nome único');
@@ -303,8 +305,8 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
   ).toEqual(['', 'cycle', 'repeated-reference']);
   await expect(page.locator('.audit-line.signal')).toHaveCount(3);
-  await expect(page.locator('.audit-type-meaning')).toContainText(
-    'Fora da contagem de observações',
+  await expect(page.locator('.audit-type-meaning')).toHaveText(
+    'Ciclos, referências repetidas e muitas saídas, fora da contagem de observações; não provam defeito.',
   );
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 8');
   await signalType.selectOption('cycle');
@@ -415,7 +417,7 @@ test('audit panel: a model without signals, scope or the newer stats blocks stil
   await expect(auditTab(page, 'Sinais')).toHaveCount(0);
   // A refresh goes through the same entry point.
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;
   await showAudit(page, 'Todas');
   await expect(auditRows(page)).toHaveCount(2);

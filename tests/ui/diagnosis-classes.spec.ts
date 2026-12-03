@@ -276,7 +276,7 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   const name = auditRow(page, 'glossario');
   await openAuditDetail(name);
   await expect(name.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em glossario a partir da pasta deste arquivo, depois pelo diretório aberto e por nome ou sufixo único no projeto.',
+    'Procurou em glossario a partir da pasta deste arquivo, depois pelo projeto aberto e por nome ou sufixo único no projeto.',
   );
   // Codes stay out of the main text.
   await expect(name.locator('.diagnosis')).not.toContainText('unresolved-name');
@@ -336,7 +336,7 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
 
   // Estrutura of the project: the same marker in the reserved slot; a file with informative ones only
   // has none (they stay in the inspector, the Auditoria and the filter of the tree).
-  await explorer.getByRole('button', { name: 'Voltar ao diretório loja' }).click();
+  await explorer.getByRole('button', { name: 'Voltar ao projeto loja' }).click();
   const structure = page.getByRole('region', { name: 'Estrutura de loja' });
   const row = (name: string) =>
     structure.locator('.structure-row', {
@@ -524,8 +524,8 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Com observações · 3',
   );
   await expect(classes).toHaveValue('');
-  // The logical objects tab says what it lists.
-  await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText('Skills e objetos · 1');
+  // The tab of skills and declared objects says what it lists: here, skills only.
+  await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText('Skills · 1');
 
   // The class of each file in the tree, by icon (tooltip with the class name).
   const icon = (path: string) => explorer.getByTitle(path, { exact: true }).locator('.file-class');
@@ -545,7 +545,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Nenhum arquivo deste filtro neste projeto.',
   );
   // The Estrutura follows the same filter.
-  await explorer.getByRole('button', { name: 'Voltar ao diretório loja' }).click();
+  await explorer.getByRole('button', { name: 'Voltar ao projeto loja' }).click();
   const structure = page.getByRole('region', { name: 'Estrutura de loja' });
   await expect(structure.locator('.structure-open')).toHaveText(['memory']);
   // Its summary counts the files the filter keeps here and below, never "0 arquivos" above them.
@@ -614,6 +614,8 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Skill',
     'Manifesto',
     '→ Direção da referência',
+    '↙ Arquivos que o citam',
+    '↗ Arquivos que ele cita',
   ]);
   const background = (locator: Locator) =>
     locator.evaluate((element) => getComputedStyle(element).backgroundColor);

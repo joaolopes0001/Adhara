@@ -11,7 +11,7 @@ import {
 } from '../../src/graphLayout';
 import type { FileNode, Model, Relation, Trace } from '../../src/types';
 import { moreButton, runProjectsAction } from './more-menu';
-import { sessionHeaders, showMap } from './helpers';
+import { sessionHeaders, showFileMap } from './helpers';
 
 const file = (id: string): FileNode => ({
   id,
@@ -181,14 +181,14 @@ test('canvas browser: repeated references expose each original evidence and inve
   for (const opened of previous.roots)
     await page.request.post('/api/close', { data: { path: opened.path }, headers });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects no file; clicking AGENTS.md in the structure selects it (the list stays and the
   // inspector opens), and the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  await showMap(page);
+  await showFileMap(page);
   await expect
     .poll(() =>
       page
@@ -202,7 +202,7 @@ test('canvas browser: repeated references expose each original evidence and inve
   });
   await expect(badge).toBeVisible();
   await badge.click();
-  const picker = page.getByRole('region', { name: 'Evidências da conexão' });
+  const picker = page.getByRole('region', { name: 'Evidências da seta' });
   await expect(picker.locator('div > button')).toHaveCount(3);
   await picker.getByRole('button', { name: /linha 3/ }).click();
   await expect(picker).toHaveCount(0);
@@ -252,12 +252,12 @@ test('canvas browser: self reference bends outside its own file tile', async ({ 
   for (const opened of previous.roots)
     await page.request.post('/api/close', { data: { path: opened.path }, headers });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects no file; clicking AGENTS.md in the structure selects it, and the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-  await showMap(page);
+  await showFileMap(page);
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);
   const geometry = await page.locator('.react-flow__edge-path').evaluate((element) => {
     const path = element as SVGPathElement;

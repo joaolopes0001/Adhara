@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { basename, delimiter, dirname, join, relative, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
-import { enterProject, sessionHeaders, setAs, showMap } from './helpers';
+import { enterProject, sessionHeaders, setAs, showFileMap } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -61,9 +61,9 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
     },
   );
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByRole('textbox', { name: 'Caminho do diretório' }).fill(project);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(project);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects no file; clicking AGENTS.md in the structure selects it and opens the inspector (the
   // list stays); the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
@@ -71,7 +71,7 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-heading').first()).toContainText('Para onde aponta');
   await expect(page.locator('.relation-list').first()).toContainText('context.md');
-  await showMap(page);
+  await showFileMap(page);
   await expect(page.locator('.react-flow__node-file')).not.toHaveCount(0);
   await page.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
@@ -117,14 +117,14 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   );
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(page.locator('.audit-content')).toContainText('missing.md');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByRole('textbox', { name: 'Caminho do diretório' }).fill(join(project, 'memory'));
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(join(project, 'memory'));
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.locator('.root-meta').last()).toContainText('+1 nível');
   await expect(page.locator('.scope-parent', { hasText: 'research-agent' })).toBeVisible();
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(project);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(project);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Reopening an open root selects its folder, not a file.
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('research-agent');
   await page.locator('.tree-item', { hasText: 'context.md' }).last().click();
@@ -135,8 +135,8 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toBe(before);
 
   await runProjectsAction(page, 'Nova arquitetura');
-  await page.getByLabel('Diretório pai').fill(folder);
-  await page.getByLabel('Nome do novo diretório').fill('created-architecture');
+  await page.getByLabel('Pasta pai').fill(folder);
+  await page.getByLabel('Nome da nova pasta').fill('created-architecture');
   await page.getByRole('button', { name: 'Adicionar nó' }).click();
   await page.getByRole('textbox', { name: 'Nome do nó 4' }).fill('pesquisa');
   await page.getByLabel('Tipo do nó 4').selectOption('tool');
@@ -249,10 +249,10 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   for (const opened of (await workspace()).roots)
     await page.request.post('/api/close', { data: { path: opened.path }, headers });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByRole('textbox', { name: 'Caminho do diretório' }).fill(root);
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(root);
   const start = Date.now();
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect
     .poll(async () => (await workspace()).roots.some((r: { path: string }) => r.path === root), {
       timeout: 30000,
@@ -305,9 +305,9 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
         .map((item) => join(root, item.name))
         .sort()[0];
   if (child) {
-    await runProjectsAction(page, 'Adicionar diretório');
-    await page.getByRole('textbox', { name: 'Caminho do diretório' }).fill(child);
-    await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+    await runProjectsAction(page, 'Adicionar pasta');
+    await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(child);
+    await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
     await expect(page.locator('.root-meta').last()).toContainText(`${basename(root)} · +1 nível`, {
       timeout: 30000,
     });
@@ -418,7 +418,7 @@ test('search: a path cut at the start ends in an ellipsis and keeps its end, a s
     { path: 's/SKILL.md', form: 'block hidden ellipsis rtl', cut: false, start: true, end: false },
   ]);
   await page.getByLabel('Limpar busca').click();
-  await page.locator('.explorer .small-tabs button', { hasText: 'Skills e objetos' }).click();
+  await page.locator('.explorer .small-tabs button', { hasText: /^Skills/ }).click();
   const objects = await paths('.object-list .path-tail');
   expect(objects.map(({ form, cut, end }) => ({ form, cut, end }))).toContainEqual({
     form: found[0].form,

@@ -147,7 +147,7 @@ test('reader limits: cut folders, partial reading warning and the new observatio
     page.getByRole('button', { name: /Ver detalhe: Nome com vários arquivos possíveis/ }),
   ).toHaveCount(1);
   await expect(
-    page.getByRole('button', { name: /Ver detalhe: Destino acima do diretório aberto/ }),
+    page.getByRole('button', { name: /Ver detalhe: Destino acima do projeto aberto/ }),
   ).toHaveCount(1);
   // Relations cut by the cap, with a complete inventory: the same warning, which says what was cut.
   Object.assign(model.stats, {
@@ -155,7 +155,7 @@ test('reader limits: cut folders, partial reading warning and the new observatio
     relations: { complete: false, omitted: 7, max: 100000 },
   });
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;
   await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
   await expect(footer).not.toContainText('de 5 arquivos');
@@ -286,13 +286,13 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
   await expect(folder('b')).toHaveText('lida em parte · 24 itens fora');
   await expect(folder('b')).toHaveAttribute(
     'title',
-    '1 item. O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência. Abra-a como diretório para lê-la inteira.',
+    '1 item. O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência. Abra-a como projeto para lê-la inteira.',
   );
   await expect(folder('b')).not.toHaveAttribute('title', /UTF-8/);
   // `c`: both causes, and the guidance of the limit stays.
   await expect(folder('c')).toHaveAttribute('title', /limite de itens.*UTF-8/);
   await expect(folder('c')).toHaveAttribute('title', /conferidas só por existência/);
-  await expect(folder('c')).toHaveAttribute('title', /Abra-a como diretório para lê-la inteira/);
+  await expect(folder('c')).toHaveAttribute('title', /Abra-a como projeto para lê-la inteira/);
   // `d`: a minimum.
   await expect(folder('d')).toHaveText('lida em parte · pelo menos 1 item fora');
   await expect(folder('d')).toHaveAttribute('title', /O número é um mínimo/);
@@ -311,11 +311,11 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
   );
   await overview(
     'b',
-    'Lida em parte · 24 itens fora (limite de itens: abra esta pasta como diretório para lê-la inteira).',
+    'Lida em parte · 24 itens fora (limite de itens: abra esta pasta como projeto para lê-la inteira).',
   );
   await overview(
     'c',
-    'Lida em parte · 22 itens fora (nome que não é UTF-8 válido e limite de itens: abra esta pasta como diretório para lê-la inteira; veja a observação abaixo).',
+    'Lida em parte · 22 itens fora (nome que não é UTF-8 válido e limite de itens: abra esta pasta como projeto para lê-la inteira; veja a observação abaixo).',
   );
   await overview(
     'd',

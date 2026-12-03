@@ -443,7 +443,7 @@ test('edit conflict: after a reading, a draft whose file changed on disk says th
     await retype(page, '# Notas\n\nAinda não gravado.\n');
     writeFileSync(file, '# Notas\n\nMudou por fora.\n');
     // No save: only a reading of the projects.
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     await saysConflict(page);
     // Found by a reading, not by a save: no dialog opens by itself.
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -669,7 +669,7 @@ test('edit: a save or a conflict of another document from the list of unsaved do
     });
     await Promise.all([
       page.waitForResponse((response) => response.url().includes('/api/refresh')),
-      page.getByRole('button', { name: 'Reler diretórios' }).click(),
+      page.getByRole('button', { name: 'Reler projetos' }).click(),
     ]);
     await page.unroute('**/api/refresh');
 

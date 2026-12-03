@@ -132,7 +132,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     const orphans = audit.locator('details.audit-orphans');
     const reread = async () => {
       const reading = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-      await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+      await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
       expect((await reading).status()).toBe(200);
     };
 

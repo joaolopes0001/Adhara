@@ -111,17 +111,20 @@ export function inboundWord(t: T, kind: InboundKind, projects: string[] = []) {
 }
 
 /**
- * The second line of a card: what the Structure does not say (sums, internal references), and states.
- * `between` false (a map without arrows between the items): no ↙ and ↗, which would say 0 and 0.
+ * The second line of a card: its class or file count, internal references and states, then ↙ and ↗, the
+ * Structure's numbers. `between` false (a map without arrows between the items): no ↙ and ↗.
  */
 export function ItemCard({
   item,
   badge,
   between = true,
+  marked = false,
 }: {
   item: FolderItem;
   badge?: ReactNode;
   between?: boolean;
+  /** The file selected in the view: marked as a selected card is. */
+  marked?: boolean;
 }) {
   const { t, plural, formatNumber } = useI18n();
   const node = item.node;
@@ -153,7 +156,7 @@ export function ItemCard({
   if (item.internal)
     facts.push(
       item.folder || item.selfReferences < item.internal
-        ? plural(item.internal, '{count} internal', '{count} internal')
+        ? plural(item.internal, '{count} inside', '{count} inside')
         : plural(item.internal, '{count} to itself', '{count} to itself'),
     );
   if (item.ownEntries.length === 1) facts.push(t('own {name}', { name: item.ownEntries[0] }));
@@ -161,13 +164,13 @@ export function ItemCard({
     facts.push(
       t('own {first} and {second}', { first: item.ownEntries[0], second: item.ownEntries[1] }),
     );
-  const sums = t('{incoming} from other items · {outgoing} to other items', {
-    incoming: item.incoming,
-    outgoing: item.outgoing,
-  });
+  // The words of the Structure's columns, for the same numbers.
+  const sums = item.folder
+    ? `${plural(item.referencedBy, 'referenced by {count} file outside the folder', 'referenced by {count} files outside the folder')} · ${plural(item.pointsTo, 'references {count} file outside the folder', 'references {count} files outside the folder')}`
+    : `${plural(item.referencedBy, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(item.pointsTo, 'points to {count} file', 'points to {count} files')}`;
   return (
     <div
-      className={`file-tile item-tile ${node.kind} ${node.status}`}
+      className={`file-tile item-tile ${node.kind} ${node.status}${marked ? ' focused' : ''}`}
       title={`${node.path}\n${facts.join(' · ')}${between ? `\n${sums}` : ''}`}
     >
       <Handle type="source" id="out" position={Position.Right} />
@@ -187,7 +190,7 @@ export function ItemCard({
         <span className="item-facts">{facts.join(' · ')}</span>
         {between && (
           <span title={sums} aria-label={sums}>
-            ↙ {formatNumber(item.incoming)} <i /> ↗ {formatNumber(item.outgoing)}
+            ↙ {formatNumber(item.referencedBy)} <i /> ↗ {formatNumber(item.pointsTo)}
           </span>
         )}
       </div>
@@ -599,7 +602,7 @@ export function FolderStrip({
           ? t('symbolic link')
           : classWord(t, item.node.kind) || readingWord(t, item.node),
     ];
-    if (item.internal) parts.push(plural(item.internal, '{count} internal', '{count} internal'));
+    if (item.internal) parts.push(plural(item.internal, '{count} inside', '{count} inside'));
     return parts.filter(Boolean).join(' · ');
   };
   const button = (item: FolderItem) => (

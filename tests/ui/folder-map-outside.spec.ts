@@ -54,7 +54,7 @@ test('a folder whose single child holds every reference shows that child as a ca
   await expect(view.locator('.folder-map-empty')).toHaveCount(0);
   await expect(view.locator('.react-flow__node-file')).toHaveCount(1);
   const skills = card(view, join(root, '.agents/skills'));
-  await expect(skills.locator('.item-facts')).toHaveText('2 files · 2 internal');
+  await expect(skills.locator('.item-facts')).toHaveText('2 files · 2 inside');
   // No arrow can reach it from another item: the card has no ↙ ↗, the sentence says why.
   await expect(skills.locator('.tile-foot')).not.toContainText('↙');
   await expect(view.locator('.folder-lane')).toHaveText(

@@ -14,6 +14,7 @@ import {
   readable,
   selectFile,
   sessionHeaders,
+  showFileMap,
   showMap,
   statusRow,
   statusTrigger,
@@ -295,7 +296,7 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
     );
     await expect(page.locator('.explorer .tree-file-row svg').first()).toBeVisible();
     // Its tile in the map of the file has no badge; the inspector above still lists them.
-    await showMap(page);
+    await showFileMap(page);
     const tile = page.locator('.react-flow__node-file', {
       has: page.locator(`strong[title="${join(root, 'so-info.md')}"]`),
     });
@@ -339,7 +340,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
         body: JSON.stringify({ error: 'Falha simulada ao reler.' }),
       }),
     );
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     const strip = page.locator('.error-banner');
     await expect(strip.locator('.strip-text.tone-problem')).toHaveText('Falha simulada ao reler.');
     expect(await colorOf(strip.locator('.strip-text'))).toBe(await toneColor(page, 'problem'));
@@ -389,16 +390,26 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     expect(await colorOf(title.locator('.tone-chip'))).toBe(await toneColor(page, 'problem'));
     await noAlertIcon([title]);
 
-    // Changes: the projects open are not those of the baseline, which it says in the warning tone.
-    await page.getByRole('button', { name: 'Reler diretórios' }).click();
+    // Changes: the projects open are not those of the baseline. What was not compared is a state, said in
+    // the text colour, not in the warning tone.
+    await page.getByRole('button', { name: 'Reler projetos' }).click();
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
-    const warnings = page.locator('.changes-content .changes-warning');
-    await expect(warnings.first()).toBeVisible();
-    for (const warning of await warnings.all()) {
-      expect(await colorOf(warning)).toBe(await toneColor(page, 'warning'));
-      expect(await readable(warning)).toBeGreaterThanOrEqual(4.5);
+    const notes = page.locator('.changes-content .changes-context');
+    await expect(notes.first()).toBeVisible();
+    await expect(page.locator('.changes-content .changes-warning')).toHaveCount(0);
+    const text = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--text)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const note of await notes.all()) {
+      expect(await colorOf(note)).toBe(text);
+      expect(await readable(note)).toBeGreaterThanOrEqual(4.5);
     }
-    await noAlertIcon([warnings]);
+    await noAlertIcon([notes]);
 
     // The editor refuses a file with two names: its sentence in the problem tone, no icon.
     await page.request.post('/api/edit/enable', { headers, data: { root } });

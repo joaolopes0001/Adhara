@@ -8,7 +8,7 @@ import {
   expectStatusMode,
   readable,
   sessionHeaders,
-  showMap,
+  showFileMap,
   writeTree,
 } from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
@@ -102,7 +102,7 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   // With two views, the view of an opened root ends in Minimizar, with no ×: never "Fechar vista" nor
   // Excluir (on Home and in Abrir projeto), and "Remover da tela" lives in the tree. Going to beta from
   // the tree brings its view beside alfa's, which Home showed alone.
-  await page.getByRole('button', { name: 'Voltar ao diretório beta', exact: true }).click();
+  await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
   const betaPane = page.locator(`[data-pane-id="scope:${beta}"]`);
   await expect(betaPane.getByRole('button', { name: 'Minimizar vista beta' })).toBeVisible();
   await expect(betaPane.getByRole('button', { name: /^Fechar/ })).toHaveCount(0);
@@ -310,7 +310,7 @@ test('projects: a selected file deleted on disk gives way to its folder after "R
   // Deleted, and no longer cited (a cited file would stay as a missing destination).
   rmSync(join(alfa, 'docs/x.md'));
   writeFileSync(join(alfa, 'AGENTS.md'), '# Alfa\n');
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   // The view of alfa shows the folder of the deleted file; beta keeps its view and is not selected.
   await expect(alfaPane.getByRole('region', { name: 'Estrutura de docs' })).toBeVisible();
   await expect(betaPane).toBeVisible();
@@ -333,7 +333,7 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
   // Home lists the projects, without the tree: into the first one.
   await enterProject(page);
   for (const name of ['alfa', 'beta', 'gama'])
-    await page.getByRole('button', { name: `Voltar ao diretório ${name}`, exact: true }).click();
+    await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
   // A child folder view (beta/servico, with its own CLAUDE.md) stays next to its project.
   await page.getByRole('button', { name: 'Expandir pasta servico', exact: true }).click();
   await page.locator('.tree-item', { hasText: /^runbook\.md$/ }).click();
@@ -570,9 +570,9 @@ test('map: a small view says when part of the map lies outside it, and "Enquadra
   await page.goto('/');
   // From Home, the list of projects, by the row of the project.
   await enterProject(page);
-  // AGENTS.md chosen in the structure (which stays), its map shown by the switch.
+  // AGENTS.md chosen in the structure (which stays); the switch shows its folder, a click on it its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-  await showMap(page);
+  await showFileMap(page);
   const pane = page.locator('.scope-pane');
   await expect(pane.locator('.react-flow__node-file')).toHaveCount(11);
   // A wide view frames every column; this map is taller than the view, so it says so.

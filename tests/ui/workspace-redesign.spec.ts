@@ -42,9 +42,9 @@ async function openFixture(page: Page) {
   for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
   await resetWorkspace(page);
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   return { root, files };
 }
 

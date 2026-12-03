@@ -27,6 +27,8 @@ export function ViewModeToggle({
   const name = view.path.split('/').at(-1) || view.path;
   const mode = viewMode(model, view);
   const directory = model.nodes.find((n) => n.id === view.selected)?.kind === 'directory';
+  // The Map shows the context of the file only when it is already on it; the switch opens the folder.
+  const fileContext = !directory && mode === 'map' && !view.folderMap;
   return (
     <span
       className="view-mode"
@@ -47,9 +49,9 @@ export function ViewModeToggle({
         aria-label={t('Map of {name}', { name })}
         aria-pressed={mode === 'map'}
         title={
-          directory
-            ? t('Map: the references between the items of this folder, summed')
-            : t('Map: references of the selected file')
+          fileContext
+            ? t('Map: references of the selected file')
+            : t('Map: the references between the items of this folder, summed')
         }
         onClick={() => onMode('map')}
       >
@@ -69,6 +71,7 @@ export function ScopePane({
   onSelect,
   onEdge,
   onMode,
+  onFileContext,
   onClose,
   showConventions,
   parallel,
@@ -85,6 +88,8 @@ export function ScopePane({
   onEdge: (id: string) => void;
   /** Switches this view between the folder structure and the map, without a new history entry. */
   onMode: (mode: ViewMode) => void;
+  /** The map of this view on the context of its selected file, instead of its folder. */
+  onFileContext: () => void;
   /** Closes only this view; its directory stays open. */
   onClose: () => void;
   showConventions: boolean;
@@ -106,6 +111,8 @@ export function ScopePane({
   const node = model.nodes.find((n) => n.id === view.selected);
   const name = view.path.split('/').at(-1) || view.path;
   const mode = viewMode(model, view);
+  // The Map of a folder: a folder selected, or a file whose view was switched to Map (its folder).
+  const folderShown = node?.kind === 'directory' || !!view.folderMap;
   const parent = paths.filter((path) => path !== view.path && within(view.path, path)).at(-1);
   const levels = parent ? view.path.slice(parent.length).split('/').filter(Boolean).length : 0;
   const containment = parent
@@ -139,7 +146,7 @@ export function ScopePane({
       path = dirname(path);
     return path && within(path, view.path) ? path : view.path;
   }, [model.nodes, node?.kind, view.selected, view.path]);
-  const { scoped, crossing } = useMemo(() => {
+  const scoped = useMemo(() => {
     const nodes = model.nodes.filter(
       (item) =>
         scopeFor(item.path, paths) === view.path ||
@@ -153,10 +160,6 @@ export function ScopePane({
     const boundary = model.nodes
       .filter((node) => boundaryIds.has(node.id))
       .map((node) => ({ ...node, root: null, relative: node.path }));
-    const crossing = model.edges.filter(
-      (edge) =>
-        ids.has(edge.source) !== ids.has(edge.target) && (showConventions || edge.kind !== 'scope'),
-    );
     const scoped: Model = {
       ...model,
       nodes: [
@@ -178,8 +181,25 @@ export function ScopePane({
         },
       ],
     };
-    return { scoped, crossing };
-  }, [model, paths, view.path, view.selected, node?.kind, showConventions]);
+    return scoped;
+  }, [model, paths, view.path, view.selected, node?.kind]);
+  // The references that cross the edge of the folder on the screen (the Structure's folder), at any depth.
+  const crossing = useMemo(
+    () =>
+      model.edges.filter(
+        (edge) =>
+          within(edge.source, folder) !== within(edge.target, folder) &&
+          (showConventions || edge.kind !== 'scope'),
+      ),
+    [model.edges, folder, showConventions],
+  );
+  /** The whole path of an end, from its open project (`acme/teams/billing/AGENTS.md`), never cut to a name. */
+  const place = (path: string) => {
+    const root = model.roots
+      .filter((item) => within(path, item.path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    return root ? `${root.name}/${path.slice(root.path.length + 1)}`.replace(/\/$/, '') : path;
+  };
   const children = paths.filter(
     (path) =>
       path !== view.path &&
@@ -287,18 +307,24 @@ export function ScopePane({
         <Canvas
           contextPath={view.path}
           fullModel={model}
-          overviewPath={node?.kind === 'directory' ? view.selected : view.path}
+          overviewPath={folderShown ? folder : view.path}
           theme={theme}
           model={scoped}
-          selected={node?.kind === 'directory' ? '' : view.selected}
+          selected={folderShown ? '' : view.selected}
+          marked={folderShown && node?.kind !== 'directory' ? view.selected : undefined}
           trace={null}
-          onSelect={(id) => onSelect(id, 'map')}
+          // On the map of the folder of the selected file, a click on that file (card or strip) shows its map.
+          onSelect={(id) =>
+            view.folderMap && node?.kind !== 'directory' && id === view.selected
+              ? onFileContext()
+              : onSelect(id, 'map')
+          }
           onEdge={inspect}
           showConventions={showConventions}
         />
       )}
       {/* The map of a folder shows its own references that leave it (and the line under it). */}
-      {crossing.length > 0 && !(mode === 'map' && node?.kind === 'directory') && (
+      {crossing.length > 0 && !(mode === 'map' && folderShown) && (
         <div className="scope-crossing">
           <button
             className="scope-crossing-toggle"
@@ -317,8 +343,12 @@ export function ScopePane({
             <div className="scope-crossing-list">
               {crossing.slice(0, limit).map((edge) => (
                 <div key={edge.id}>
-                  <button title={edge.source} onClick={() => onSelect(edge.source)}>
-                    {edge.source.slice(dirname(edge.source).lastIndexOf('/') + 1)}
+                  <button
+                    className="path-tail"
+                    title={edge.source}
+                    onClick={() => onSelect(edge.source)}
+                  >
+                    <bdi>{place(edge.source)}</bdi>
                   </button>
                   <button
                     aria-label={t('View the evidence of the reference {id}', { id: edge.id })}
@@ -326,8 +356,12 @@ export function ScopePane({
                   >
                     →
                   </button>
-                  <button title={edge.target} onClick={() => onSelect(edge.target)}>
-                    {edge.target.slice(dirname(edge.target).lastIndexOf('/') + 1)}
+                  <button
+                    className="path-tail"
+                    title={edge.target}
+                    onClick={() => onSelect(edge.target)}
+                  >
+                    <bdi>{place(edge.target)}</bdi>
                   </button>
                 </div>
               ))}

@@ -104,12 +104,11 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(page.locator('.relation-scope-note')).toContainText(
     '.md, .markdown, .txt, .json, .yaml, .yml, .toml',
   );
-  await expect(page.locator('.relation-scope-note')).toContainText('scripts (.py, .sh…)');
-  // The map badge counts relations, self-reference included in both directions; the counting rule
-  // itself is said once, in the status bar, not on every card.
+  // The map badge says what the inspector and the Structure say: the files that reference it and its
+  // targets, distinct, without the self-reference.
   const badge = page.locator('.file-tile.focused .tile-foot > span').last();
-  await expect(badge).toHaveText(/↙ 4\s*↗ 2/);
-  await expect(badge).toHaveAttribute('title', '↙ 4 de entrada · ↗ 2 de saída');
+  await expect(badge).toHaveText(/↙ 2\s*↗ 1/);
+  await expect(badge).toHaveAttribute('title', 'citado por 2 arquivos · aponta para 1 arquivo');
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],

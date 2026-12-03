@@ -87,7 +87,7 @@ async function folderMap(page: Page, root: string) {
   const name = root.split('/').at(-1)!;
   const before = await page.locator('.explorer').isVisible();
   await explorer(page, true);
-  await page.getByRole('button', { name: `Voltar ao diretório ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
   await explorer(page, before && page.viewportSize()!.width > 1023);
   await page.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();
   await expect(page.locator('.folder-map')).toBeVisible();
@@ -666,7 +666,7 @@ test('negative: a folder map with a partial reading keeps the warning whole in i
     await page.setViewportSize(size);
     await page.goto('/');
     await explorer(page, true);
-    await page.getByRole('button', { name: 'Voltar ao diretório parcial', exact: true }).click();
+    await page.getByRole('button', { name: 'Voltar ao projeto parcial', exact: true }).click();
     if (size.width <= 1023) await explorer(page, false);
     await page
       .getByRole('button', { name: 'Mapa de aae-map-composition-partial', exact: true })
@@ -717,7 +717,7 @@ test('negative: a filter in front with Convenções on, two views, a view minimi
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await explorer(page, true);
-    await page.getByRole('button', { name: 'Voltar ao diretório alfa', exact: true }).click();
+    await page.getByRole('button', { name: 'Voltar ao projeto alfa', exact: true }).click();
     if (size.width <= 1023) await explorer(page, false);
     for (const name of ['alfa', 'beta'])
       await page.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();

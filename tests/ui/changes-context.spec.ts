@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, readable, sessionHeaders, writeTree } from './helpers';
+import { closeAllProjects, readable, sessionHeaders, toneColor, writeTree } from './helpers';
 
 // "Alterações" compares relations and observations only with a baseline read with the same open projects, in the
 // same order. Opening a second project leaves those of the first not compared, with the reason in one line; updating
@@ -38,14 +38,19 @@ test('changes context: another open project leaves relations and observations no
 
     await open(second);
     await page.reload();
-    // Nothing changed on disk, but the comparison is not "no change": the dock says it is unknown.
-    await expect(tool.locator('.dock-count')).toHaveText('?');
+    // Nothing changed on disk: the dock has no number; the tooltip and the panel say what was not compared.
+    await expect(tool.locator('.dock-count')).toHaveCount(0);
+    await expect(tool).toHaveAttribute('title', /não comparadas/);
     if ((await tool.getAttribute('aria-expanded')) !== 'true') await tool.click();
     const note = page.locator('.changes-context');
     await expect(note).toHaveText(
       'Relações e observações de primeiro não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a referência.',
     );
     expect(await readable(note.locator('span'))).toBeGreaterThanOrEqual(4.5);
+    // A state, not a warning: never the warning tone.
+    expect(await note.evaluate((element) => getComputedStyle(element).color)).not.toBe(
+      await toneColor(page, 'warning'),
+    );
     await expect(panel).not.toContainText('Nenhuma alteração.');
     await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toContainText(
       'não comparadas em primeiro',

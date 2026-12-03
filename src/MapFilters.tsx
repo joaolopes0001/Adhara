@@ -288,8 +288,6 @@ export function FilterDialog({
       </div>
       <footer className="modal-footer">
         <span>
-          {t('Filters are saved in this browser.')}
-          <br />
           {draft.kind === 'paths' && draft.files.length < 2
             ? t('Select at least two files.')
             : plural(draft.files.length, '{count} file selected', '{count} files selected')}

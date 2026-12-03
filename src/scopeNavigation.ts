@@ -6,7 +6,12 @@ import type { Model } from './types';
  * (only a view that never received a selection of the user has no mode of its own).
  */
 export type ViewMode = 'structure' | 'map';
-export type ScopeView = { path: string; selected: string; mode?: ViewMode };
+/**
+ * `folderMap`: the Map shows the folder of the selected file (the folder its Structure shows), with the
+ * file's card marked, instead of the file's context. Set by the switch to Map; a selection made on the
+ * map, or a click on the marked card, shows the context.
+ */
+export type ScopeView = { path: string; selected: string; mode?: ViewMode; folderMap?: true };
 export type Visit = { selected: string; views: ScopeView[] };
 export const within = (path: string, directory: string) =>
   path === directory || path.startsWith(directory.endsWith('/') ? directory : directory + '/');
@@ -90,10 +95,28 @@ export function activeMode(model: Model | undefined, entry: Visit): ViewMode | u
   const view = entry.views.find((item) => item.path === scope);
   return view && viewMode(model, view);
 }
-/** The same history entry with one view switched between structure and map (no new entry). */
+/**
+ * The same history entry with one view switched between structure and map (no new entry). The Map opens on
+ * the folder the Structure was showing, also when a file is selected in it.
+ */
 export function withMode(entry: Visit, path: string, mode: ViewMode): Visit {
   return {
     ...entry,
-    views: entry.views.map((view) => (view.path === path ? { ...view, mode } : view)),
+    views: entry.views.map((view) => {
+      if (view.path !== path) return view;
+      const { folderMap: _shown, ...rest } = view;
+      return mode === 'map' ? { ...rest, mode, folderMap: true } : { ...rest, mode };
+    }),
+  };
+}
+/** The same history entry with the map of one view on the context of its selected file (no new entry). */
+export function withFileContext(entry: Visit, path: string): Visit {
+  return {
+    ...entry,
+    views: entry.views.map((view) => {
+      if (view.path !== path) return view;
+      const { folderMap: _shown, ...rest } = view;
+      return rest;
+    }),
   };
 }

@@ -127,7 +127,7 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   const expected = page.locator('details.audit-expected:not(.audit-orphans)');
   await expect(expected.locator('summary')).toContainText('Esperadas (1)');
   // The mark is kept by key: after Reler it still holds.
-  await page.getByRole('button', { name: 'Reler diretórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(auditTab(page, 'Avisos')).toHaveText('Avisos 1');
   await expect(expected.locator('summary')).toContainText('Esperadas (1)');
   await selectFile(page, join(root, 'c/c.md'));

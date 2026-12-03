@@ -25,10 +25,10 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
     await page.request.post('/api/close', { headers, data: { path: root.path } });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await runProjectsAction(page, 'Adicionar diretório');
+  await runProjectsAction(page, 'Adicionar pasta');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByLabel('Caminho do diretório').fill(folder);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await page.getByLabel('Caminho da pasta').fill(folder);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects the folder, not a file; AGENTS.md is chosen in its structure,
   // which adds the folder as one more step of the history.
   await expect(page.locator('.inspector h2')).toHaveText(basename(folder));
@@ -47,7 +47,7 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await expect(page.locator('.directory-overview')).toContainText('memory');
   await page.locator('.directory-child').filter({ hasText: 'memory' }).click();
   await expect(page.locator('.directory-overview h2')).toHaveText('memory');
-  await page.getByRole('button', { name: 'Diretório pai', exact: true }).click();
+  await page.getByRole('button', { name: 'Pasta pai', exact: true }).click();
   await page.locator('.directory-child').filter({ hasText: 'AGENTS.md' }).click();
   await page.getByRole('button', { name: 'Anotações', exact: true }).click();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Rascunho preservado');

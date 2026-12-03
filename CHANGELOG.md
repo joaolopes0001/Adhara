@@ -2,6 +2,17 @@
 
 Visible changes to Adhara, one entry per version, with the date. What has not been released yet goes under an **Unreleased** section at the top, which becomes the entry of the next version.
 
+## Unreleased
+
+- **Map and Structure:** ↙ and ↗ on the cards of a map now count files, the same numbers as **Referenced by** and **Points to** in the Structure; a folder that said ↙ 16 on the map and 13 in the Structure says 13 in both. The arrows still sum the references between the items. The **Legend** says what ↙ and ↗ are, and on the map of a folder what “inside” means; the card word “internal” became “inside”.
+- **Map after a file:** with a file chosen in the Structure, **Map** opens on the folder the Structure shows, with the file's card marked, instead of jumping to the file's context. A click on the marked card shows the file's map.
+- **References between folders:** the line at the foot of a view counts the references of the folder on the screen, not of the view's project, disappears when there are none, and gives each path whole, from the project's name.
+- **Changes:** the button shows a number only when something changed; it no longer shows “?” when projects were not compared. The sentence that says what was not compared is in the text color: it is a state, not a warning.
+- **Help:** shorter, in the words of the screen (↙ and ↗, “inside”, Legend, Conventions, orphan, island, Signals, Manifests), with the version of the app instead of a fixed “v1.0”. The sentence “In the Map, double-click.” is gone: a click on a file shows its relations, and another opens the inspector.
+- **Audit:** “How these numbers are counted” says what an orphan and an island are where it counts them (“4 files that no file references (orphans)”).
+- **Fewer sentences on screen:** Home without projects says “No saved projects.”; **Add folder** has no subtitle; “Switch closes the other projects.” is the tooltip of **Switch**; Notes and Filters no longer say where they are saved; an empty folder in the inspector says “Empty folder.”; the Relations tab lists the types it reads without the sentence about scripts; Signals says in one sentence what they are; tooltips of **Clear trace**, the counts of Relations and of the map, and **Fit** are shorter. The Skills tab says **Skills** when every object is a skill, and the card of a skill in Relations says **Skill** instead of “Logical object · skill”.
+- **Portuguese:** the interface calls “projeto” what was opened and “pasta” the rest (“Adicionar pasta”, “Reler projetos”, “Voltar ao projeto”), and “relação” what the app counts (“Relações dos arquivos”, “Evidências da seta”), as the glossary says. Server sentences that a saved baseline of an earlier version keeps in Portuguese keep their words.
+
 ## 2.0.1
 
 2026-11-30

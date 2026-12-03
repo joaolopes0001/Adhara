@@ -30,9 +30,9 @@ async function laboratory(page: Page) {
   for (const previous of model.roots)
     await page.request.post('/api/close', { headers, data: { path: previous.path } });
   await page.goto('/');
-  await runProjectsAction(page, 'Adicionar diretório');
-  await page.getByLabel('Caminho do diretório').fill(root);
-  await page.getByRole('button', { name: 'Abrir este diretório' }).click();
+  await runProjectsAction(page, 'Adicionar pasta');
+  await page.getByLabel('Caminho da pasta').fill(root);
+  await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   // Opening selects no file (structure first); these scenarios start from AGENTS.md, chosen here.
   await expect(page.getByRole('region', { name: 'Estrutura de agente-atlas' })).toBeVisible();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
@@ -165,7 +165,7 @@ test('audit workflow: stale reads and failed refresh do not replace selection or
   await page.route('**/api/refresh', (route) =>
     route.fulfill({ status: 503, json: { error: 'Releitura indisponível' } }),
   );
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
   await expect(page.getByText('Releitura indisponível', { exact: true })).toBeVisible();
   await expect(page.locator('.inspector h2')).toHaveText('policy.md');
   await expect(page.locator('.source-code')).toContainText('Exigir evidências');
@@ -175,8 +175,8 @@ test('audit workflow: stale reads and failed refresh do not replace selection or
     'Rascunho preservado durante indisponibilidade',
   );
   await page.unroute('**/api/refresh');
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
-  await expect(page.getByRole('button', { name: 'Reler diretórios' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
+  await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(page.getByText('Releitura indisponível', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue(
     'Rascunho preservado durante indisponibilidade',
@@ -283,7 +283,7 @@ test('audit workflow: refresh snapshot captured before save cannot erase a confi
     await route.fulfill({ response: snapshot });
     delivered.release();
   });
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
   await captured.promise;
   await page.getByLabel('Anotação do arquivo').fill('Salva depois do snapshot de releitura');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
@@ -291,7 +291,7 @@ test('audit workflow: refresh snapshot captured before save cannot erase a confi
   expect(await lab.saved()).toBe('Salva depois do snapshot de releitura');
   pending.release();
   await delivered.promise;
-  await expect(page.getByRole('button', { name: 'Reler diretórios' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue(
     'Salva depois do snapshot de releitura',
   );
@@ -301,7 +301,7 @@ test('audit workflow: refresh snapshot captured before save cannot erase a confi
     headers: lab.headers,
     data: { node: join(lab.root, 'AGENTS.md'), body: 'Alteração legítima externa posterior' },
   });
-  await page.getByRole('button', { name: 'Reler diretórios' }).click();
+  await page.getByRole('button', { name: 'Reler projetos' }).click();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue(
     'Alteração legítima externa posterior',
   );

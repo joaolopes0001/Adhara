@@ -525,7 +525,7 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('A pasta do projeto mudou');
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
-      'A pasta deste projeto mudou de lugar ou não existe mais. Releia os diretórios.',
+      'A pasta deste projeto mudou de lugar ou não existe mais. Releia os projetos.',
     );
     await expect(outcome(page).getByRole('button', { name: 'Permitir e gravar' })).toHaveCount(0);
     renameSync(`${root}-movido`, root);

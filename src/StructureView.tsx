@@ -8,7 +8,7 @@ import { ItemDecorationsContext } from './itemDecorations';
 import { plural, t, useI18n } from './i18n';
 import { listingCauses, omittedAtLeast } from './partialReading';
 import { ClassIcon } from './fileClasses';
-import { folderBoundary } from './folderMap';
+import { fileTallies, folderBoundary } from './folderMap';
 import './structure.css';
 
 const PAGE = 200;
@@ -244,22 +244,8 @@ export default function StructureView({
       );
     return map;
   }, [model.nodes]);
-  // Distinct files on the other end, as the inspector counts them; self-references apart.
-  const tallies = useMemo(() => {
-    const outgoing = new Map<string, Set<string>>(),
-      incoming = new Map<string, Set<string>>();
-    const add = (map: Map<string, Set<string>>, key: string, value: string) => {
-      const set = map.get(key);
-      if (set) set.add(value);
-      else map.set(key, new Set([value]));
-    };
-    for (const edge of model.edges) {
-      if (edge.source === edge.target || (!showConventions && edge.kind === 'scope')) continue;
-      add(outgoing, edge.source, edge.target);
-      add(incoming, edge.target, edge.source);
-    }
-    return { outgoing, incoming };
-  }, [model.edges, showConventions]);
+  // Distinct files on the other end, as the inspector and the cards of a map count them.
+  const tallies = fileTallies(model, showConventions);
   // A filter keeps the folders on the way to every kept file.
   const keptFolders = useMemo(() => {
     if (!include) return null;

@@ -230,6 +230,8 @@ export default function Explorer({
     } else latest.current.select(node.id);
   }, []);
   const [tab, setTab] = useState('files');
+  // Declared objects are rare: with skills only, the tab says so.
+  const onlySkills = model.objects.every((object) => object.type === 'skill');
   // Order of the opened projects. While a new order is being saved the list already shows it; a server
   // error brings the previous order back, with the message next to the list.
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
@@ -516,13 +518,16 @@ export default function Explorer({
         </button>
         <button
           className={tab === 'objects' ? 'active' : ''}
-          title={t(
-            'Logical objects: skills (folders with SKILL.md) and objects declared in agent-architecture.json',
-          )}
+          title={
+            onlySkills
+              ? t('Folders with SKILL.md')
+              : t('Skills (folders with SKILL.md) and objects declared in agent-architecture.json')
+          }
           onClick={() => setTab('objects')}
         >
           <span>
-            {t('Skills and objects')} · {formatNumber(model.objects.length)}
+            {onlySkills ? t('Skills') : t('Skills and objects')} ·{' '}
+            {formatNumber(model.objects.length)}
           </span>
         </button>
       </div>

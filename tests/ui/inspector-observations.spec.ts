@@ -204,7 +204,7 @@ test('inspector observations: candidates counted by the total, line addresses an
   const dot = occurrence(block, './nada.md');
   await dot.locator('.file-observation-open').click();
   await expect(dot.locator('.diagnosis-searched')).toHaveText(
-    'Procurou em docs/nada.md (a partir da pasta deste arquivo) e em nada.md (a partir do diretório aberto).',
+    'Procurou em docs/nada.md (a partir da pasta deste arquivo) e em nada.md (a partir do projeto aberto).',
   );
 
   // (d) Only informative observations: the group starts collapsed, no icon, nothing in a tone's colour.

@@ -222,9 +222,10 @@ test('23 arrows between seven items: no number over another number or over a car
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(0);
   // The legend says what the width of an arrow is and names the library that draws the map.
   await map.locator('.canvas-legend summary').click();
-  await expect(map.locator('.canvas-legend > div > small')).toHaveText(
+  await expect(map.locator('.canvas-legend > div > small')).toHaveText([
     'Seta mais grossa: mais referências',
-  );
+    '“dentro” num cartão: referências entre os arquivos dele',
+  ]);
   await expect(map.locator('.canvas-legend > div > a')).toHaveText('React Flow');
 });
 

@@ -1,6 +1,7 @@
 import type { Model } from './types';
 import { Modal } from './Dialogs';
 import { useI18n } from './i18n';
+import { version } from '../package.json';
 
 /** The Help dialog: how to use each part of the window, and the limits of the reading in force. */
 export function HelpDialog({
@@ -12,19 +13,19 @@ export function HelpDialog({
 }) {
   const { t, rich } = useI18n();
   return (
-    <Modal title={t('Help')} subtitle="v1.0" onClose={onClose}>
+    <Modal title={t('Help')} subtitle={`v${version}`} onClose={onClose}>
       <div className="help-content">
         <details>
           <summary>{t('Open a project')}</summary>
           <p>
             {rich(
-              'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it. <b>Open project</b> lists the saved projects: Open adds the project to the open ones; Switch closes the others.',
+              'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it; <b>Open project</b> lists the saved projects.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>
             {rich(
-              'The house button shows <b>Home</b>: the list of projects. On a view, <b>–</b> hides it (the project stays open and scanned); <b>Close</b>, in the project menu of the tree, closes the project (it stays saved); <b>×</b>, on a row of Home or in Open project, forgets it: it leaves the app, after a confirmation.',
+              'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -38,13 +39,26 @@ export function HelpDialog({
         <details>
           <summary>{t('Structure and Map')}</summary>
           <p>
-            {t(
-              'The Structure lists folders and files with the class, how many files each one references (points to), how many reference it (referenced by) and the observations; clicking a file opens the inspector. In the Map, double-click. The Map of a folder sums the references between its items; the number on an arrow opens the list.',
+            {rich(
+              'The <b>Structure</b> lists folders and files with their class, how many files each one points to, how many reference it and the observations. A click on a file opens the inspector.',
+              { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>
             {rich(
-              'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s; with two or more, each view has a header with Structure | Map, <b>Minimize</b> (kept in the Views strip) and <b>Close view</b> (subfolder or filter).',
+              'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked: a click on the file shows its relations, and another opens the inspector.',
+              { b: (chunks) => <strong>{chunks}</strong> },
+            )}
+          </p>
+          <p>
+            {rich(
+              '<b>Legend</b> names the colors and the arrows of the map. <b>Conventions</b> draws dashed arrows from each instructions file to the files under its folder: a convention, not a written reference.',
+              { b: (chunks) => <strong>{chunks}</strong> },
+            )}
+          </p>
+          <p>
+            {rich(
+              'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -53,13 +67,13 @@ export function HelpDialog({
           <summary>{t('Inspector')}</summary>
           <p>
             {rich(
-              'Shows the text of the selected file, with its observations above. Tabs: File, Relations (what it references and what references it), Evidence (the excerpt of each reference) and Notes (your notes, saved in the app). <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
+              'Shows the text and the observations of the selected file. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>
             {rich(
-              '<b>Edit</b> makes a Markdown file editable; the first time, it asks to turn editing on in the project, which the bottom bar turns off. <b>Save</b> (Ctrl+S) writes at once, never over a file changed on disk. <b>Show changes</b> marks added and removed lines. <b>Undo</b> reverts the last save.',
+              '<b>Edit</b> makes a Markdown file editable, after turning editing on in the project. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -72,8 +86,13 @@ export function HelpDialog({
             )}
           </p>
           <p>
+            {t(
+              'Without a path: no reference leads to the file from the entry points. Orphan: no file references it; island: only files without a path do.',
+            )}
+          </p>
+          <p>
             {rich(
-              'The line number opens the file at that line. The rest of the row opens the detail, with <b>Mark as expected</b>, which takes the observation out of the counts in this app only, and <b>Declare in project…</b>, which shows the excerpt to write in the agent-architecture.json of the project.',
+              'The line number opens the file at that line; the rest of the row opens the detail, with <b>Mark as expected</b> (out of the counts, in this app only) and <b>Declare in project…</b> (the excerpt for agent-architecture.json).',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -81,9 +100,8 @@ export function HelpDialog({
         <details>
           <summary>{t('Trace')}</summary>
           <p>
-            {rich(
-              'Looks for the shortest path from A to B through the written references. The fields take the absolute path or the path relative to the project; Enter traces. “Both directions” also follows arrows backwards. <b>Clear trace</b> closes the view of the trace.',
-              { b: (chunks) => <strong>{chunks}</strong> },
+            {t(
+              'Looks for the shortest path from A to B through the written references; “Both directions” also follows arrows backwards.',
             )}
           </p>
         </details>
@@ -100,7 +118,7 @@ export function HelpDialog({
           <summary>{t('Filters')}</summary>
           <p>
             {t(
-              'Above the tree, the class (All, Instructions, Memory, Skills, Manifests, Other) and With observations filter the tree and the Structure, without changing the map.',
+              'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The tab beside Files lists the skills and the objects declared in agent-architecture.json.',
             )}
           </p>
           <p>
@@ -114,7 +132,7 @@ export function HelpDialog({
           <summary>{t('Create an architecture')}</summary>
           <p>
             {rich(
-              '<b>New architecture</b> creates a new folder with files, types and relations, after you review each file, with editable default text; it never overwrites a folder.',
+              '<b>New architecture</b> creates a new folder with files, types and relations, after you review each file; it never overwrites a folder.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -123,7 +141,7 @@ export function HelpDialog({
           <summary>{t('Shortcuts')}</summary>
           <p>
             {t(
-              'Ctrl+O opens a saved project · Ctrl+K searches files · Ctrl+B or the button in the top bar shows or hides the explorer · Alt+←/→ goes back and forward. The More menu hides and shows the panels and switches the theme. The dividers accept dragging and arrow keys; double-click restores the size.',
+              'Ctrl+O opens a saved project · Ctrl+K searches files · Ctrl+B shows or hides the explorer · Alt+←/→ goes back and forward. The dividers accept dragging and arrow keys; double-click restores the size.',
             )}
           </p>
         </details>

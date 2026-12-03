@@ -217,6 +217,9 @@ html .changes-confirmation {
 html .changes-content .changes-warning {
   color: var(--tone-warning);
 }
+html .changes-content .changes-context {
+  color: var(--text);
+}
 html .changes-content .changes-empty {
   min-height: 90px;
   justify-content: flex-start;
