@@ -181,24 +181,79 @@ def hook_commands(data, locations):
 
 # What a hook command runs: its first token, or the script an interpreter (or a runner such as npx) is given.
 INTERPRETER = re.compile(r'(?:python[\d.]*|pypy[\d.]*|node|nodejs|bash|sh|zsh|dash|ksh|fish|deno|bun|bunx|ruby|perl|php|'
-                         r'uv|uvx|npx|pnpm|yarn|tsx|ts-node|pwsh|powershell|env|exec|command|nohup|time)')
+                         r'uv|uvx|npx|pnpx|pnpm|yarn|tsx|ts-node|pwsh|powershell)')
+# Runners whose first operand is a package to fetch (`npx @biomejs/biome`), never a file of the project;
+# `pnpm dlx` and `yarn dlx` too.
+PACKAGE_RUNNER = {'npx', 'pnpx', 'bunx', 'uvx'}
+# Commands that run the command after them, each with the options that take a value; `timeout` also
+# takes its duration before the command.
+WRAPPER = {'env': {'-u', '--unset', '-C', '--chdir'}, 'exec': {'-a'}, 'time': {'-f', '--format', '-o', '--output'},
+           'nohup': set(), 'nice': {'-n', '--adjustment'}, 'timeout': {'-s', '--signal', '-k', '--kill-after'},
+           'sudo': {'-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '--close-from',
+                    '-D', '--chdir', '-r', '--role', '-t', '--type', '-T', '--command-timeout', '-U', '--other-user'},
+           'command': set()}
+ASSIGNMENT = re.compile(r'[A-Za-z_]\w*=')
 SCRIPT = ('.py', '.sh', '.bash', '.zsh', '.fish', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.rb', '.pl', '.php', '.ps1')
-# Code given inline to an interpreter: what follows is code, not a file.
-INLINE_CODE = {'-c', '-e', '--eval', '--command'}
+SHELL = {'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'}
+SHORT_OPTIONS = re.compile(r'-[A-Za-z]+')
 OPERATOR = re.compile(r'[();<>|&]+')
 PROJECT_DIR = re.compile(r'\$(?:\{CLAUDE_PROJECT_DIR\}|CLAUDE_PROJECT_DIR(?!\w))')
 PLUGIN_ROOT = re.compile(r'\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT(?!\w))')
 
 
+def inline_code(name, token):
+    """Whether `token` gives the interpreter `name` its code inline, so that what follows is code, not a file:
+    `-c` of a shell or of Python, also among other short options (`bash -lc`, `python3 -Bc`); `-e` of the others
+    (`node -e`, `perl -ne`; for a shell, `-e` only stops at the first error), `-p` of Node, `-r` of PHP;
+    `-Command` of PowerShell; `--eval` and `--command`."""
+    if token in {'--eval', '--command', '--print'}:
+        return True
+    if name in {'pwsh', 'powershell'}:
+        return token.lower() in {'-c', '-command', '-e', '-ec', '-encodedcommand'}
+    if not SHORT_OPTIONS.fullmatch(token):
+        return False
+    letters = token[1:]
+    if name in SHELL or name.startswith(('python', 'pypy')):
+        return 'c' in letters
+    return 'e' in letters or (name in {'node', 'nodejs', 'bun'} and letters == 'p') or (name == 'php' and 'r' in letters)
+
+
+def program(tokens):
+    """Index of the program a command runs: past the `VAR=value` assignments and the wrappers (`env`,
+    `nice -n 10`, `timeout 5`, `sudo -u root`…) with their options."""
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if ASSIGNMENT.match(token):
+            index += 1
+            continue
+        wrapper = WRAPPER.get(os.path.basename(token))
+        if wrapper is None:
+            return index
+        index += 1
+        duration = os.path.basename(token) == 'timeout'
+        while index < len(tokens) and (tokens[index].startswith('-') or duration):
+            if not tokens[index].startswith('-'):
+                duration = False  # the duration of `timeout`
+            elif tokens[index] in wrapper:
+                index += 1  # the option's value
+            index += 1
+    return index
+
+
 def hook_target(command, project, plugin=None):
     """What a hook command names as a file: ('target', token, path, direct) or (why, token, None, False).
 
-    The command is split as POSIX shell up to the first operator. `$CLAUDE_PROJECT_DIR` is the project folder,
-    `${CLAUDE_PLUGIN_ROOT}` the plugin root (in a plugin hook); a relative path is from the project folder (the
-    working directory of the session). The target is the first token with a `/` or a script extension; a first
-    token without either that is not an interpreter is a program on the PATH. `direct`: the target is the
-    command itself, so it needs the execute bit. Why there is no target: `variable` (another variable),
-    `shell` (the text does not split as shell) or `none`.
+    The command is split as POSIX shell up to the first operator, and the program is the first token past
+    the assignments and the wrappers (`program`). `$CLAUDE_PROJECT_DIR` is the project folder in the project's
+    settings; in a plugin hook it is the user's project, which the reader does not know, and only
+    `${CLAUDE_PLUGIN_ROOT}`, the plugin root, is expanded. A relative path is from the project folder (the
+    working directory of the session), so in a plugin hook it is not known either. A program with a `/` or a script extension is the target itself
+    (`direct`: it needs the execute bit); one that is not an interpreter is a program on the PATH. After an
+    interpreter, the target is the first argument with a script extension or, with none, the first with a
+    `/`; options, a package (`@scope/pkg`, `npm:x`, `jsr:@std/x`, the operand of npx, `pnpm dlx`…) and what
+    follows inline code (`inline_code`) are not. Why there is no target: `variable` (another variable or a command
+    substitution), `shell` (the text does not split as shell) or `none`.
     """
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
@@ -206,28 +261,61 @@ def hook_target(command, project, plugin=None):
         tokens = list(lexer)
     except ValueError:
         return 'shell', None, None, False
-    first = True
-    for token in tokens:
-        if OPERATOR.fullmatch(token):
-            break
-        if not first and token in INLINE_CODE:
-            break
-        expanded = PROJECT_DIR.sub(lambda _: project, token)
-        if plugin is not None:
-            expanded = PLUGIN_ROOT.sub(lambda _: plugin, expanded)
-        if '$' in expanded:
+    tokens = tokens[:next((index for index, token in enumerate(tokens) if OPERATOR.fullmatch(token)), len(tokens))]
+
+    def expand(token):
+        expanded = PLUGIN_ROOT.sub(lambda _: plugin, token) if plugin is not None else PROJECT_DIR.sub(lambda _: project, token)
+        return expanded, '$' in expanded or '`' in expanded
+
+    def found(token, expanded, direct):
+        if plugin is not None and not PLUGIN_ROOT.search(token) and not expanded.startswith(('/', '~')):
+            # The shell of a plugin hook runs in the project of whoever uses the plugin, which is not known.
             return 'variable', token, None, False
-        if first and INTERPRETER.fullmatch(os.path.basename(expanded)):
-            first = False
-            continue
-        if not first and expanded.startswith('-'):
-            continue
+        path = expanded if expanded.startswith(('/', '~')) else posixpath.normpath(posixpath.join(project, expanded))
+        return 'target', token, path, direct
+
+    start = program(tokens)
+    if start == len(tokens):
+        return 'none', None, None, False
+    expanded, opaque = expand(tokens[start])
+    if opaque:
+        return 'variable', tokens[start], None, False
+    name = os.path.basename(expanded)
+    if not INTERPRETER.fullmatch(name):
         if '/' in expanded or expanded.endswith(SCRIPT):
-            path = expanded if expanded.startswith(('/', '~')) else posixpath.normpath(posixpath.join(project, expanded))
-            return 'target', token, path, first
-        if first:
-            return 'none', None, None, False  # a program on the PATH (`prettier --write`): no file of the project
-    return 'none', None, None, False
+            return found(tokens[start], expanded, True)
+        return 'none', None, None, False  # a program on the PATH (`prettier --write`): no file of the project
+    package = name in PACKAGE_RUNNER
+    script = slashed = variable = None
+    operands = 0
+    for token in tokens[start + 1:]:
+        if inline_code(name, token):
+            break
+        if token.startswith('-'):
+            continue
+        operands += 1
+        if operands == 1 and name in {'pnpm', 'yarn'} and token == 'dlx':
+            package = True
+            continue
+        if package:
+            package = False
+            continue  # the package the runner fetches
+        expanded, opaque = expand(token)
+        if not opaque and (token.startswith('@') or ':' in token):
+            continue  # a package, not a file
+        candidate = (token, expanded, opaque)
+        if expanded.endswith(SCRIPT):
+            script = script or candidate
+        elif '/' in expanded:
+            slashed = slashed or candidate
+        elif opaque:
+            variable = variable or token  # `$(…)` splits into `$` and an operator
+    chosen = script or slashed
+    if chosen is None:
+        return ('variable', variable, None, False) if variable else ('none', None, None, False)
+    if chosen[2]:
+        return 'variable', chosen[0], None, False
+    return found(chosen[0], chosen[1], False)
 
 
 def hook_evidence(event, matcher, command):
@@ -241,15 +329,27 @@ IMPORT_HOPS = 4
 ALWAYS = ('claude-code', 'agents-md')
 
 
+def loaded_import(edge):
+    """Whether Claude Code loads the target of an `import` relation: it resolves `@path` from the importing
+    file only, so a target the reader found by another step (the root, a unique name or suffix…) is not
+    loaded. An unresolved target counts when it is the path written from that file (outside the open
+    projects, not inventoried), not when it is one the probe found above the root."""
+    if edge['resolvedBy'] is not None:
+        return edge['resolvedBy'] == 'file'
+    written = os.path.expanduser(edge['raw'])
+    return edge['target'] == os.path.abspath(os.path.join(os.path.dirname(edge['source']), written))
+
+
 def always_loaded(model):
     """What each detected harness loads always, from a scanned model: {harness: {table, files, complete}}.
 
     files: [{node, source: convention|import, rule | via}], each file once. Under `claude-code`, the files of
-    the always rules plus the closure of their `@` imports (relations `import`, written outside code) up to
-    IMPORT_HOPS; under `agents-md`, the root AGENTS.md. `complete` is false when a size or a part of the
-    closure is not known: an import target outside the reading or not inventoried, a file of the closure not
-    analysed, a rule whose frontmatter was not read, relations cut by the limit. A missing import target is
-    left out, as the harness leaves it. Only the bases at the model's roots count: a part of a model (one root
+    the always rules plus the closure of their `@` imports (relations `import`, written outside code, that
+    the harness loads: `loaded_import`) up to IMPORT_HOPS; under `agents-md`, the root AGENTS.md. `complete`
+    is false when a size or a part of the closure is not known: an import target outside the reading or not
+    inventoried, a file of the closure not analysed, a rule whose frontmatter was not read, relations cut by
+    the limit. A missing import target, or one found only by another step, is left out, as the harness
+    leaves it. Only the bases at the model's roots count: a part of a model (one root
     of several, in the reading of changes) keeps the stats of the whole.
     """
     conventions = model['stats'].get('conventions') or {}
@@ -260,7 +360,7 @@ def always_loaded(model):
     detected = [item['harness'] for item in conventions.get('detected', []) if item['base'] in roots]
     imports = {}
     for edge in model['edges']:
-        if edge['kind'] == 'import':
+        if edge['kind'] == 'import' and loaded_import(edge):
             imports.setdefault(edge['source'], []).append(edge['target'])
     result = {}
     for name in ALWAYS:

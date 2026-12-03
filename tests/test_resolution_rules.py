@@ -138,6 +138,12 @@ class WorkingDirectory(Case):
         before = {f['target'] + f['syntax']: f for f in audit.audit(self.scan(alone))['findings'] if f['code'] == 'broken'}
         after = next(f for f in audit.audit(model)['findings'] if f['code'] == 'outside-root')
         self.assertEqual(after['legacyId'], before['../shared/X.mdpath']['id'])
+        # The link after the mention keeps, in the checkout, the id it has in the loose copy: no new finding.
+        checkout, copy = audit.run([str(root)]), audit.run([str(alone)])
+        self.assertEqual(sorted((f['code'], f['line']) for f in checkout['findings'] if f.get('target') == '../shared/X.md'),
+                         [('broken', 5), ('outside-root', 3)])
+        comparison = audit.compare_audits(copy, checkout, ['any'])
+        self.assertEqual((comparison['status'], comparison['new'], comparison['resolved'], len(comparison['reclassified'])), ('pass', [], [], 1))
 
     def test_a_parent_mention_inside_another_open_root_resolves(self):
         repository = make(self.base / 'repo', {'shared/X.md': '# X\n', 'AGENTS.md': '# repo\n'})
@@ -189,10 +195,11 @@ class LinkWithoutExtension(Case):
                          ['../docs/agent-loop', './agent-loop', 'agent-loop', 'agent-loop', 'agent-loop'])
 
     def test_a_name_with_an_extension_and_a_wikilink_keep_their_rules(self):
-        root = make(self.base / 'kept', {'AGENTS.md': '[v](./v1.2) [[agent-loop]] [t](./notes.txt)\n', 'agent-loop.md': '# a\n', 'v1.2.md': '# v\n', 'notes.txt.md': '# n\n'})
+        root = make(self.base / 'kept', {'AGENTS.md': '[v](./v1.2) [[agent-loop]] [t](./notes.txt) [e](docs/trail.)\n', 'agent-loop.md': '# a\n',
+                                         'v1.2.md': '# v\n', 'notes.txt.md': '# n\n', 'docs/trail..md': '# t\n'})
         model = self.scan(root)
         self.assertEqual(self.edges(model, root)[('AGENTS.md', 'agent-loop')], ('agent-loop.md', 'file'))
-        self.assertEqual(self.codes(model), [('broken', './notes.txt'), ('broken', './v1.2')])
+        self.assertEqual(self.codes(model), [('broken', './notes.txt'), ('broken', './v1.2'), ('broken', 'docs/trail.')])
 
 
 class LinkTextOverTwoLines(Case):
@@ -226,6 +233,8 @@ class LinkTextOverTwoLines(Case):
             'setext =': 'Setext [open\n===\nx](s1.md)\n',
             'setext -': 'Setext [open\n---\nx](s2.md)\n',
             'indented code': 'Before.\n\n    indented [code\npara](i1.md)\n',
+            'indented second line': 'see [the long\n    text](i2.md)\n',
+            'indented second line with a tab': 'see [the long\n\ttext](i3.md)\n',
             'three lines': 'A [long\nlink text\nhere](x.md)\n',
             'blank line': 'A [open\n\ntext](x.md)\n',
             'fence': '```md\nA [open\ntext](x.md)\n```\n',

@@ -75,7 +75,7 @@ CODES = {
     'manifest-unchecked': ('info', 'With linkedRelationships: relation not checked against the links, on its line (target, reason: source-not-read, unresolved-end, unresolved-ends, '
                                    'not-a-file, manifest-end, unresolved-link, ambiguous-link, unread-folder-link, unextracted-link; from, to when resolved, manifest).'),
     'symlink': ('info', 'Symbolic link listed without following the target.'),
-    'hook-not-executable': ('warning', 'Hook script called directly (not through an interpreter) without the execute bit (target, event).'),
+    'hook-not-executable': ('warning', "Hook script called directly (not through an interpreter) without its owner's execute bit (target, event)."),
     'hook-local-only': ('info', 'Hook only in .claude/settings.local.json, which is not shared (target: the command, event).'),
     'hook-external': ('info', 'Hook script outside the project folder: not read, and not shipped with the project (target, event).'),
 }
@@ -102,7 +102,7 @@ LIMITATIONS = [
     'Breadth-first inventory: past the limit, a names-only index checks existence; a target found there is unscanned (metrics.resolution.unscanned), never broken. With the index exhausted too, an absence becomes unverified (info). metrics.inventory says what was left out, by top-level folder.',
     'A missing target without an anchor, or a ../ mention read from the opened root, is looked for (existence only) up to 3 ancestors above the opened root, stopping at the first with .git: found there, it becomes outside-root (warning), not broken.',
     'unreachable is a candidate for review (info): no path by explicit reference from the entries considered; the file can still be found by search. The files a harness loads by its own conventions (conventions) are starting points too; declare the other entries and implicit loads of the runtime with --scope.',
-    'Harness conventions (conventions, tables claude-code, claude-plugin and agents-md) come from the documentation of each harness, by existence of the files; they do not observe what a harness version loads.',
+    'Harness conventions (conventions, tables claude-code, claude-plugin and agents-md) come from the documentation of each harness, by existence of the files; they do not observe what a harness version loads. byHarness sums only the @ imports the reader extracts (.md, .txt, .json): an @README or an @x.yaml stays out.',
     'A declared scope is a statement of the author: absorptions are counted (declared-external, scope.patterns) and dead patterns reported, but not verified.',
     'Structural signals (cycles, repetitions, concentration of references) are metrics in metrics.structure, not findings nor proof that operation got worse.',
     'Mass is cost in bytes delivered (and the risk of a cut by the ceiling of the runtime loader); it is not a token count.',
@@ -390,7 +390,7 @@ def _identity(findings, multi):
     """Stable id: no absolute path, line number or message; ordinal by line within a key.
 
     An unverified or outside-root finding also gets `legacyId`: the id it would have as
-    broken or unresolved-name, ordered among the findings that have that code.
+    broken or unresolved-name, ordered among the findings that have that code or would have it.
     """
     groups, legacy = {}, {}
     for position, item in enumerate(findings):
@@ -411,12 +411,13 @@ def _identity(findings, multi):
     for key, members in groups.items():
         for ordinal, (_, _, item) in enumerate(sorted(members, key=lambda member: member[:2])):
             item['id'] = suite_contract._hash([*key, ordinal])[:16]
+    # A broken or unresolved-name takes its ordinal in the same count: in a loose copy the mention and the link
+    # to `../x` are two broken, and in the checkout, where the mention is outside-root, the link keeps its id.
     for key, members in legacy.items():
         if key[0] not in {'broken', 'unresolved-name'}:
             continue
         for ordinal, (_, _, item) in enumerate(sorted(members, key=lambda member: member[:2])):
-            if _legacy_code(item):
-                item['legacyId'] = suite_contract._hash([*key, ordinal])[:16]
+            item['legacyId' if _legacy_code(item) else 'id'] = suite_contract._hash([*key, ordinal])[:16]
 
 
 def _public(item, multi):

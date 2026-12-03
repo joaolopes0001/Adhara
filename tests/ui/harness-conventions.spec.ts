@@ -89,9 +89,7 @@ test('harness conventions: the Agents class, the convention label in the inspect
     'Carregado quando invocado ou quando um arquivo que ele cobre é lido',
   );
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
-  await expect(page.locator('.inspector .logical-object')).toHaveText(
-    'revisorObjeto lógico · Agente',
-  );
+  await expect(page.locator('.inspector .logical-object')).toHaveText('revisorAgente');
 
   // The memory loaded at the start of every session.
   await classes.selectOption('entry');

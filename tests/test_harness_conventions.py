@@ -220,16 +220,27 @@ class PluginTests(Tree):
                 self.assertIsNone(plain['stats']['reachability'])
                 self.assertIn('no-entry', [issue['code'] for issue in plain['issues']])
 
+    def test_the_project_folder_of_a_plugin_hook_is_unknown(self):
+        files = {**self.PLUGIN, 'hooks/hooks.json': hooks(('PostToolUse', 'Write', '${CLAUDE_PLUGIN_ROOT}/scripts/check.sh'),
+                                                         ('Stop', None, '"$CLAUDE_PROJECT_DIR"/scripts/lint.sh'))}
+        root = self.tree(files, executable={'scripts/check.sh'})
+        model = scan([str(root)])
+        hook = [os.path.relpath(edge['target'], root) for edge in model['edges'] if edge['kind'] == 'hook']
+        self.assertEqual(hook, ['scripts/check.sh'])
+        self.assertEqual([issue['code'] for issue in model['issues'] if issue['code'] in {'broken', 'hook-external'}], [])
+        self.assertEqual(model['stats']['ignored']['variable'], 1)
+
 
 class ImportTests(Tree):
     def test_import_only_outside_code_and_the_token_ends_after_the_extension(self):
         text = ('Prose @docs/a.md and `cat @docs/b.md` and `@AGENTS.md`.\n'
-                'Not imports: @x/y.mdx, npx -y @pkg.md@latest, @c.md-old\n'
+                'Not imports: @x/y.mdx, npx -y @pkg.md@latest, @c.md-old, @d.md.bak, @d.md/b\n'
+                'At the end of a sentence: @e.md.\n'
                 '```text\n@docs/fenced.md\n```\n'
                 '~~~\n@docs/tilde.md\n~~~\n')
         found = sorted((raw, syntax, fence or '') for raw, syntax, _, _, fence, _ in extract(text, '.md'))
         self.assertEqual(found, [('AGENTS.md', 'path', ''), ('docs/a.md', 'import', ''), ('docs/b.md', 'path', ''),
-                                 ('docs/fenced.md', 'path', 'other'), ('docs/tilde.md', 'path', 'shell')])
+                                 ('docs/fenced.md', 'path', 'other'), ('docs/tilde.md', 'path', 'shell'), ('e.md', 'import', '')])
 
     def test_always_loaded_by_claude_code_follows_the_imports_up_to_four_hops(self):
         chain = {f'docs/h{index}.md': f'# H{index}\n@h{index + 1}.md\n' for index in range(1, 6)}
@@ -251,6 +262,23 @@ class ImportTests(Tree):
         (self.folder / 'outside.md').write_text('# Outside\n', encoding='utf-8')
         claude = self.audit(root)['metrics']['mass']['alwaysLoaded']['byHarness']['claude-code']
         self.assertEqual(claude.get('complete'), False)
+
+    def test_the_closure_follows_only_the_path_each_import_writes(self):
+        # Claude Code reads `@notes.md` next to the file that imports it: what the reader finds by its other
+        # steps (the root, a unique name or suffix, the probe above the root) is not loaded.
+        (self.folder / 'repo' / '.git').mkdir(parents=True)
+        (self.folder / 'repo' / 'above.md').write_text('# Above\n', encoding='utf-8')
+        root = self.tree({'CLAUDE.md': '# Root\n@notes.md\n@guides/style.md\n@docs/a.md\n@above.md\n', 'docs/notes.md': '# Notes\n',
+                          'docs/guides/style.md': '# Style\n', 'docs/a.md': '# A\n@docs/b.md\n@c.md\n', 'docs/b.md': '# B\n', 'c.md': '# C\n'},
+                         name='repo/project')
+        report = self.audit(root)
+        self.assertEqual({key: value for key, value in report['metrics']['resolution'].items() if value},
+                         {'file': 1, 'root': 2, 'basename': 1, 'suffix': 1, 'unresolved': 1})
+        self.assertIn('outside-root', report['summary']['byCode'])
+        claude = report['metrics']['mass']['alwaysLoaded']['byHarness']['claude-code']
+        self.assertEqual([(item['path'], item['source']) for item in claude['files']], [('CLAUDE.md', 'convention'), ('docs/a.md', 'import')])
+        self.assertEqual(claude['bytes'], os.path.getsize(root / 'CLAUDE.md') + os.path.getsize(root / 'docs/a.md'))
+        self.assertNotIn('complete', claude)
 
 
 class HookTests(Tree):
@@ -313,8 +341,76 @@ class HookTests(Tree):
                  ('${CLAUDE_PLUGIN_ROOT}/s.sh', ('target', '${CLAUDE_PLUGIN_ROOT}/s.sh', '/plug/s.sh', True))]
         for command, expected in cases:
             with self.subTest(command=command):
-                self.assertEqual(harness.hook_target(command, '/p', '/plug'), expected)
+                plugin = '/plug' if 'CLAUDE_PLUGIN_ROOT' in command else None
+                self.assertEqual(harness.hook_target(command, '/p', plugin), expected)
         self.assertEqual(harness.hook_target('${CLAUDE_PLUGIN_ROOT}/s.sh', '/p')[0], 'variable')
+        # In a plugin, $CLAUDE_PROJECT_DIR is the user's project, which the reader does not know.
+        self.assertEqual(harness.hook_target('$CLAUDE_PROJECT_DIR/s.sh', '/plug', '/plug')[0], 'variable')
+
+    def test_a_package_is_no_target_and_the_script_wins_over_an_option_value(self):
+        none = ('none', None, None, False)
+        cases = [('npx @biomejs/biome check --apply', none), ('npx -y @anthropic-ai/tool@latest run', none), ('pnpm dlx @scope/pkg', none),
+                 ('yarn dlx @yarnpkg/doctor', none), ('bunx eslint-config/check', none), ('pnpx @scope/pkg lint', none),
+                 ('uvx --from ./tools/pkg ruff', none), ('deno run -A jsr:@std/http/file-server', none), ('deno run npm:cowsay', none),
+                 ('node --loader ts-node/esm .claude/hooks/ok.ts', ('target', '.claude/hooks/ok.ts', '/p/.claude/hooks/ok.ts', False)),
+                 ('node --loader ts-node/esm', ('target', 'ts-node/esm', '/p/ts-node/esm', False)),
+                 ('npx tsx --tsconfig cfg/ts.json scripts/x.ts', ('target', 'scripts/x.ts', '/p/scripts/x.ts', False))]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(harness.hook_target(command, '/p'), expected)
+
+    def test_inline_code_names_no_file_and_a_shell_dash_e_is_not_code(self):
+        none = ('none', None, None, False)
+        cases = [('bash -lc "python3 .claude/hooks/x.py"', none), ('sh -ec "./run.sh"', none), ('python3 -Bc "import x"', none),
+                 ('perl -ne "print" data/in.txt', none), ('node -p "require(\'./x.js\')"', none), ('pwsh -Command ./x.ps1', none),
+                 ('bash -e .claude/hooks/run.sh', ('target', '.claude/hooks/run.sh', '/p/.claude/hooks/run.sh', False)),
+                 ('pwsh -File .claude/hooks/x.ps1', ('target', '.claude/hooks/x.ps1', '/p/.claude/hooks/x.ps1', False))]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(harness.hook_target(command, '/p'), expected)
+
+    def test_a_relative_path_in_a_plugin_hook_is_unknown(self):
+        for command in ('./scripts/x.sh', 'bash scripts/x.sh', 'python3 hooks/x.py'):
+            with self.subTest(command=command):
+                self.assertEqual(harness.hook_target(command, '/p', plugin='/p/plugins/lint')[0], 'variable')
+        self.assertEqual(harness.hook_target('bash ${CLAUDE_PLUGIN_ROOT}/scripts/x.sh', '/p', plugin='/p/plugins/lint'),
+                         ('target', '${CLAUDE_PLUGIN_ROOT}/scripts/x.sh', '/p/plugins/lint/scripts/x.sh', False))
+
+    def test_assignments_and_wrappers_lead_to_the_program(self):
+        script = ('target', 'a.py', '/p/a.py', False)
+        direct = ('target', './run.sh', '/p/run.sh', True)
+        cases = [('FOO=1 BAR=$HOME python3 a.py', script), ('env -u X FOO=1 python3 a.py', script), ('/usr/bin/env python3 a.py', script),
+                 ('timeout 5 python3 a.py', script), ('timeout -s KILL --preserve-status 5s python3 a.py', script),
+                 ('nice -n 10 ./run.sh', direct), ('nice -n10 ./run.sh', direct), ('sudo -u root -E VAR=1 ./run.sh', direct),
+                 ('exec -a name ./run.sh', direct), ('command ./run.sh', direct), ('nohup time -p ./run.sh', direct),
+                 ('timeout 5', ('none', None, None, False)), ('sudo prettier --write .', ('none', None, None, False)),
+                 ('python3 `pwd`/a.py', ('variable', '`pwd`/a.py', None, False)), ('`which python3` a.py', ('variable', '`which', None, False)),
+                 ('python3 $(pwd)/a.py', ('variable', '$', None, False))]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual(harness.hook_target(command, '/p'), expected)
+
+    def test_wrapped_scripts_keep_their_checks_and_an_invalid_command_keeps_its_text(self):
+        commands = hooks(('Stop', None, 'nice -n 10 .claude/hooks/group-only.sh'), ('Stop', None, 'sudo .claude/hooks/runs.sh'),
+                         ('Stop', None, 'timeout 5 .claude/hooks/plain.sh'), ('Stop', None, 'FOO=1 python3 .claude/hooks/missing.py'),
+                         ('Stop', None, 'npx @biomejs/biome check --apply'), ('Stop', None, 'python3 `pwd`/.claude/hooks/runs.sh'),
+                         ('Stop', None, 'python3 .claude/hooks/z\x00z.py'))
+        files = {'CLAUDE.md': '# Project\n', '.claude/settings.json': commands, '.claude/hooks/group-only.sh': '',
+                 '.claude/hooks/runs.sh': '', '.claude/hooks/plain.sh': ''}
+        roots = [self.tree(files, name=name, executable={'.claude/hooks/runs.sh'}) for name in ('one', 'two')]
+        for root in roots:
+            os.chmod(root / '.claude/hooks/group-only.sh', 0o654)  # the group and others may run it, not its owner
+        model = scan([str(roots[0])])
+        self.assertEqual(self.found(model, 'hook-not-executable', roots[0]), [('.claude/settings.json', '.claude/hooks/group-only.sh'),
+                                                                               ('.claude/settings.json', '.claude/hooks/plain.sh')])
+        self.assertEqual(self.found(model, 'broken', roots[0]), [('.claude/settings.json', '.claude/hooks/missing.py')])
+        self.assertEqual(model['stats']['ignored']['variable'], 1)
+        # The written command, never the absolute path of the machine: the same id in a copy of the tree.
+        reports = [self.audit(root) for root in roots]
+        invalid = [[(finding['id'], finding['target']) for finding in report['findings'] if finding['code'] == 'invalid-reference'] for report in reports]
+        self.assertEqual(invalid[0], invalid[1])
+        self.assertEqual([target for _, target in invalid[0]], ['.claude/hooks/z\x00z.py'])
+        self.assertEqual(audit.compare_audits(reports[0], reports[1], ['any'])['status'], 'pass')
 
 
 class ReportTests(Tree):

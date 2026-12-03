@@ -166,8 +166,9 @@ def excerpt(stripped, at, size):
     return ('…' if start > 0 else '') + stripped[start:end] + ('…' if end < len(stripped) else '')
 
 
-# `@path` import: the token ends after the extension (`@x/y.mdx` and `@pkg.md@latest` are not `x/y.md` or `pkg.md`).
-IMPORT = re.compile(r'(?:^|\s)@((?:[\w.~/-]+/)?[\w.-]+\.(?:md|txt|json))(?![\w@-])')
+# `@path` import: the token ends after the extension (`@x/y.mdx`, `@pkg.md@latest`, `@a.md.bak` and `@a.md/b` are
+# not `x/y.md`, `pkg.md` or `a.md`); a period that ends the sentence (`@a.md.`) is not part of it.
+IMPORT = re.compile(r'(?:^|\s)@((?:[\w.~/-]+/)?[\w.-]+\.(?:md|txt|json))(?![\w@/-]|\.[\w/-])')
 # A reference definition line: `[label]: destination`, then nothing or what starts as a title
 # (`"`, `'` or `(`, which may hold escapes or go on to the next line). Running text after the
 # destination (`[guide]: read it first.`) makes it prose, not a definition.
@@ -367,12 +368,13 @@ def parsed_json(text):
 
 
 def executable(path):
-    """Whether a regular file has an execute bit (for anyone), by lstat: metadata only, never content."""
+    """Whether a regular file has its owner's execute bit, by lstat: metadata only, never content. The owner's
+    bit is the one that counts for the user who runs the hook (`0654` does not run for its owner)."""
     try:
         mode = os.lstat(path).st_mode
     except OSError:
         return True  # not known: no finding
-    return not stat.S_ISREG(mode) or bool(mode & 0o111)
+    return not stat.S_ISREG(mode) or bool(mode & stat.S_IXUSR)
 
 
 def within(path: Path, parent: Path) -> bool:
@@ -652,8 +654,8 @@ def wrapped_links(lines, contexts):
             continue
         if '|' in outside_code(first) or '|' in outside_code(second):
             continue  # a table row
-        indent = len(first.expandtabs(4)) - len(first.expandtabs(4).lstrip(' '))
-        if indent >= 4 and not listed[index]:
+        if any(len(text.expandtabs(4)) - len(text.expandtabs(4).lstrip(' ')) >= 4 and not listed[at]
+               for at, text in ((index, first), (index + 1, second))):
             continue  # indented code
         if THEMATIC_BREAK.match(first) or SETEXT_UNDERLINE.match(first):
             continue
@@ -1880,11 +1882,13 @@ def read(roots, scope, conventions=True):
             hidden_counts[key] = (candidates, sum(candidate not in inventoried_paths for candidate in candidates))
         return hidden_counts[key][1]
 
-    def resolve(source, raw, typ, line=None, evidence=None, quiet=False, start=None):
+    def resolve(source, raw, typ, line=None, evidence=None, quiet=False, start=None, as_written=None):
         """Return (target, resolvedBy, declaration, outcome, candidates, form, extra) or None when ignored.
 
         `start`: the folder a relative reference starts from, when it is not the source's own (the path
-        fields of a plugin manifest start from the plugin root).
+        fields of a plugin manifest start from the plugin root). `as_written`: the reference as the file writes
+        it, when `raw` is a path the caller derived from it (a hook script with the project folder
+        expanded); an invalid reference reports it, never the absolute path.
 
         outcome: resolved | unscanned | external | declared | missing | unverified |
         outside-root | ambiguous | convention-name (ignored by `usable`). form: path | name | word (see NAME_FORMS). extra:
@@ -1896,17 +1900,18 @@ def read(roots, scope, conventions=True):
         raw = raw.strip()
         if too_long(raw):
             return None  # Counted as `too-long` by the caller; never resolved.
+        shown = raw if as_written is None else as_written.strip()
 
         def invalid(message):
             if quiet:
                 return  # the JSON reference pass already reported this value
-            anchored_ = raw.startswith(('file:', '/', './', '../', '~'))
-            written = 'path' if anchored_ or '/' in raw else 'name' if EXTENSION.search(raw.split('#')[0]) else 'word'
-            issue('invalid-reference', message, source, line, target=printable(raw),
-                  **({'evidence': printable(evidence)} if evidence is not None else {}), syntax=typ, form=written)
+            anchored_ = shown.startswith(('file:', '/', './', '../', '~'))
+            form_ = 'path' if anchored_ or '/' in shown else 'name' if EXTENSION.search(shown.split('#')[0]) else 'word'
+            issue('invalid-reference', message, source, line, target=printable(shown),
+                  **({'evidence': printable(evidence)} if evidence is not None else {}), syntax=typ, form=form_)
         if not utf8(raw):
             # Only a JSON escape (`\udcff`) gives such a text: no file can have that name.
-            invalid(say('Reference with a character that is not valid UTF-8: {raw}', raw=printable(raw)))
+            invalid(say('Reference with a character that is not valid UTF-8: {raw}', raw=printable(shown)))
             return None
         # Markdown destinations use URI syntax: //host/path is a network URL.
         if typ in {'markdown', 'markdown-reference'} and raw.startswith('//'):
@@ -1927,7 +1932,7 @@ def read(roots, scope, conventions=True):
         try:
             clean = unquote(urlsplit(address).path) if address.startswith('file:') else unquote(address.split('#')[0].split('?')[0])
         except ValueError:
-            invalid(say('Invalid file URI: {raw}', raw=raw))
+            invalid(say('Invalid file URI: {raw}', raw=shown))
             return None
         if not clean or any(c in clean for c in ('*', '{', '}', '<', '>')):
             return None
@@ -1956,7 +1961,7 @@ def read(roots, scope, conventions=True):
         try:
             p = Path(clean).expanduser()
         except RuntimeError:
-            invalid(say('Could not resolve the home folder: {raw}', raw=raw))
+            invalid(say('Could not resolve the home folder: {raw}', raw=shown))
             return None
         anchored = raw.startswith('file:') or p.is_absolute() or clean.startswith(('./', '../'))
         if not p.is_absolute():
@@ -2009,7 +2014,8 @@ def read(roots, scope, conventions=True):
             status = placeholder_status(p)
             # A link without an extension names the Markdown file of that name in that very place, never a
             # folder's index nor a file found elsewhere: only one of the two extensions, and nothing without it.
-            if status == 'missing' and group == 'link' and p.name and not clean.endswith('/') and not EXTENSION.search(p.name):
+            # A name with a dot (`v1.2`, `trail.`) gets none.
+            if status == 'missing' and group == 'link' and p.name and not clean.endswith('/') and '.' not in p.name:
                 written = [option for option in (str(p) + '.md', str(p) + '.markdown')
                            if known(option) or (not lookup['complete'] and placeholder_status(Path(option)) == 'unscanned')]
                 if len(written) == 1:
@@ -2228,7 +2234,7 @@ def read(roots, scope, conventions=True):
                 ignored[why] += 1
             if why != 'target':
                 continue
-            result = resolve(source, path, 'hook', line, evidence)
+            result = resolve(source, path, 'hook', line, evidence, as_written=token)
             if result is None or result[3] == 'ambiguous':
                 if result is None:
                     ignored['too-long'] += too_long(path)
