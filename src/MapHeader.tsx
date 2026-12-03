@@ -192,6 +192,34 @@ export function MapHeader({
       document.removeEventListener('keydown', escape, true);
     };
   }, [legendOpen]);
+  // Opened to the left of its button, the legend of a narrow view would pass the edge of the view: it moves
+  // right, and wraps its lines when the view is narrower than it; in a low view, it scrolls.
+  useLayoutEffect(() => {
+    const box = legend.current?.querySelector<HTMLElement>(':scope > div');
+    const head = legend.current?.closest<HTMLElement>('.map-head');
+    if (!legendOpen || !box || !head) return;
+    box.style.right = '';
+    box.style.maxWidth = '';
+    box.style.whiteSpace = '';
+    box.style.maxHeight = '';
+    box.style.overflowY = '';
+    const bounds = head.getBoundingClientRect();
+    const room = bounds.width - 16;
+    if (box.offsetWidth > room) {
+      box.style.maxWidth = `${room}px`;
+      box.style.whiteSpace = 'normal';
+    }
+    const over = bounds.left + 8 - box.getBoundingClientRect().left;
+    if (over > 0) box.style.right = `${-over}px`;
+    const pane = legend.current?.closest<HTMLElement>('.scope-pane');
+    if (pane) {
+      const height = pane.getBoundingClientRect().bottom - 8 - box.getBoundingClientRect().top;
+      if (box.offsetHeight > height) {
+        box.style.maxHeight = `${Math.max(height, 80)}px`;
+        box.style.overflowY = 'auto';
+      }
+    }
+  }, [legendOpen]);
   const away = (key: Leaving) => hidden.includes(key);
   const slot = (key: Leaving) =>
     away(key) ? { 'data-key': key, 'data-hidden': '', 'aria-hidden': true } : { 'data-key': key };

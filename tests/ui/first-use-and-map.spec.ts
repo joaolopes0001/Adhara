@@ -193,6 +193,16 @@ test('map: the legend opens in every view, also with several views and in a narr
   await expect(page.locator('.canvas-legend-label')).toBeVisible();
   await page.setViewportSize({ width: 749, height: 396 });
   await expect(page.locator('.canvas-legend summary')).toBeVisible();
+  // In the narrow window, the opened legend stays inside the view.
+  await page.locator('.canvas-legend summary').click();
+  const [box, view] = await Promise.all([
+    page.locator('.canvas-legend > div').boundingBox(),
+    page.locator('.scope-pane').boundingBox(),
+  ]);
+  expect(box!.x).toBeGreaterThanOrEqual(view!.x);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(view!.x + view!.width + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(view!.y + view!.height + 1);
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: test.info().outputPath('legend-compact-dark.png') });
   expect(errors).toEqual([]);
   await close();
