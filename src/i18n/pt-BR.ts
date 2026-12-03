@@ -1381,8 +1381,8 @@ export const ptBR: Pack = {
     'O app não relê sozinho: depois de mudar arquivos em outro programa, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text and the observations of the selected file. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
-    'Mostra o texto e as observações do arquivo selecionado. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  'Shows the text and observations of the selected file; “By … convention” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
+    'Mostra o texto e as observações do arquivo selecionado; “Pela convenção do …” sob o nome: o harness o carrega sozinho. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
   'Audit': 'Auditoria',
   'Lists the observations of the open projects by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações dos projetos abertos por nível: Problemas, Avisos, Informativos e Todas. Sinais (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
