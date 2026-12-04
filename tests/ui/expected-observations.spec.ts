@@ -17,8 +17,8 @@ import {
 } from './helpers';
 
 /**
- * The Summary's targets not found, with what its row says beside the number; then back to the Audit, which
- * the Summary takes the place of in the tools panel, with its files open.
+ * The Summary's targets not found, with what its row says beside the number; then the Audit, which stays in
+ * the tools panel under the Summary's box, with its files open.
  */
 async function expectUnresolved(page: Page, count: string, detail: string) {
   await openSummary(page, 'references');
@@ -26,7 +26,8 @@ async function expectUnresolved(page: Page, count: string, detail: string) {
   await expect(row.locator('.summary-number')).toHaveText(count);
   await expect(row.locator('.summary-detail')).toHaveText(detail);
   await closeSummary(page);
-  await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+  if (!(await page.locator('.audit-content').isVisible()))
+    await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.audit-content')).toBeVisible();
   await openAllAuditFiles(page);
 }
