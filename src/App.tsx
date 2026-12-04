@@ -670,10 +670,11 @@ export default function App() {
   // screen, the panel applies the opening rule again as it mounts.
   const auditViewModel = useRef<Model | undefined>(undefined);
   const [auditProject, setAuditProject] = useState(allProjects);
-  // The Summary: its tab, its project ('' for every open project), the box of the top bar when that is the
-  // variant (summaryVariant.ts), and whether its tab takes the focus when it draws.
+  // The Summary: its tab, the project chosen in its selector (null while it follows the active view), the
+  // box of the top bar when that is the variant (summaryVariant.ts), and whether its tab takes the focus
+  // when it draws.
   const [summaryTab, setSummaryTab] = useState<SummaryTab>('scan');
-  const [summaryProject, setSummaryProject] = useState(allProjects);
+  const [summaryChoice, setSummaryChoice] = useState<string | null>(null);
   const [summaryBox, setSummaryBox] = useState(false);
   const [summaryFocus, setSummaryFocus] = useState(false);
   const summaryButton = useRef<HTMLButtonElement>(null);
@@ -878,6 +879,18 @@ export default function App() {
       : node.kind === 'directory'
         ? node.id
         : dirname(node.id);
+  // The project of the Summary ('' for every open project): the one chosen in its selector, while it is
+  // open; otherwise the project of the active view (every project on Home, with several open).
+  const summaryRoots = model?.roots ?? [];
+  const summaryProject =
+    summaryChoice !== null &&
+    (summaryChoice === allProjects || summaryRoots.some((root) => root.path === summaryChoice))
+      ? summaryChoice
+      : atHome && summaryRoots.length > 1
+        ? allProjects
+        : (projectOf(summaryRoots, summaryFolder || selected)?.path ??
+          summaryRoots[0]?.path ??
+          allProjects);
   const changes = deltaCount(model?.delta);
   // Relations and observations of some project not compared: the count is a lower bound, never "no change".
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
@@ -1713,15 +1726,10 @@ export default function App() {
     setAuditProject(project);
     openTool('audit');
   }
-  /** The Summary on a tab, on the project of the active view (every project on Home, with several open). */
+  /** The Summary on a tab, following the project of the active view until one is chosen in its selector. */
   function openSummary(tab: SummaryTab = summaryTab) {
-    const roots = model?.roots ?? [];
     setSummaryTab(tab);
-    setSummaryProject(
-      atHome && roots.length > 1
-        ? allProjects
-        : (projectOf(roots, summaryFolder || selected)?.path ?? roots[0]?.path ?? allProjects),
-    );
+    setSummaryChoice(null);
     setSummaryFocus(true);
     if (summaryVariant === 'a') setSummaryBox(true);
     else openTool('summary');
@@ -2444,7 +2452,7 @@ export default function App() {
               <SummaryContent
                 model={model}
                 project={summaryProject}
-                setProject={setSummaryProject}
+                setProject={setSummaryChoice}
                 folder={summaryFolder}
                 tab={summaryTab}
                 setTab={setSummaryTab}
@@ -2873,7 +2881,7 @@ export default function App() {
                       <SummaryContent
                         model={model}
                         project={summaryProject}
-                        setProject={setSummaryProject}
+                        setProject={setSummaryChoice}
                         folder={summaryFolder}
                         tab={summaryTab}
                         setTab={setSummaryTab}

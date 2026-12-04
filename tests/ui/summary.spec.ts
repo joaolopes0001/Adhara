@@ -272,7 +272,7 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   expect(errors).toEqual([]);
 });
 
-test('Summary: it opens on the project of the active view, with the folder of the view in References; the Structure keeps its counts (the lab)', async ({
+test('Summary: it follows the project of the active view until one is chosen, with the folder of the view in References when it is of that project; the Structure keeps its counts (the lab)', async ({
   page,
 }) => {
   const close = await openOnly(page, lab());
@@ -328,6 +328,38 @@ test('Summary: it opens on the project of the active view, with the folder of th
   expect(Number((await summaryTotal(page, 'files').textContent())!.replace(/\D/g, ''))).toBe(
     model.stats.files,
   );
+  await closeSummary(page);
+
+  // Open, it follows the view to another project: the title, the selector and the folder of the view are of
+  // one project at a time.
+  const shared = model.roots.find((root: { name: string }) => root.name === 'compartilhado').path;
+  await openSummary(page, 'references');
+  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
+  await enterProject(page, 'compartilhado');
+  await expect(page.getByRole('region', { name: 'Resumo · compartilhado' })).toBeVisible();
+  await expect(content.getByLabel('Projeto do resumo')).toHaveValue(shared);
+  await expect(content.locator('.summary-heading').nth(1)).toContainText('compartilhado');
+  // A project chosen in the selector stays while the Summary is open; the folder of a view in another
+  // project has no block there.
+  await content.getByLabel('Projeto do resumo').selectOption(aurora);
+  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await expect(content.locator('[data-block="project-references"]')).toContainText('aurora');
+  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
+  await enterProject(page, 'aurora');
+  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await expect(content.locator('[data-block="folder-references"]')).toContainText('aurora');
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
+  await enterProject(page, 'compartilhado');
+  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
+  // Opened again, it follows the view.
+  await closeSummary(page);
+  await openSummary(page, 'references');
+  await expect(page.getByRole('region', { name: 'Resumo · compartilhado' })).toBeVisible();
   await close();
 });
 

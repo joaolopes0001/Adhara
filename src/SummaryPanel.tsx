@@ -5,7 +5,7 @@ import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 import { settledDestinations } from './expected';
 import { inboundWord, outsideWord } from './FolderMap';
-import { issueInfo, nodeIndex } from './observations';
+import { issueInfo, nodeIndex, projectOf } from './observations';
 import type { PartialCause } from './partialReading';
 import {
   everyProject,
@@ -180,7 +180,7 @@ export function SummaryContent({
   /** An opened root, or `everyProject`. */
   project: string;
   setProject: (value: string) => void;
-  /** The folder of the active view ('' on Home). */
+  /** The folder of the active view ('' on Home); its block shows only when it is of `project`. */
   folder: string;
   tab: SummaryTab;
   setTab: (value: SummaryTab) => void;
@@ -661,8 +661,12 @@ export function SummaryContent({
         rows={project}
       />,
     ];
+    // The folder of the view, when it is of the project shown.
     const folderNode = folder ? nodes.get(folder) : undefined;
-    if (folderNode?.kind === 'directory') {
+    if (
+      folderNode?.kind === 'directory' &&
+      (!only || projectOf(model.roots, folder)?.path === only.path)
+    ) {
       const { sums, folders, files, symlinks } = folderFacts(model, folder);
       const { totals } = sums;
       const count = (place: string, relations: Relation[]) =>
