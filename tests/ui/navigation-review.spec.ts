@@ -108,7 +108,10 @@ test('navigation review: dense parallel canvas discloses omitted relations', asy
   await expect(counter).toHaveText('+9 no inspetor');
   await expect(counter).not.toHaveAttribute('data-hidden', '');
   await expect(counter).toBeVisible();
-  await expect(counter).toHaveAttribute('title', /\+9: relações do arquivo no inspetor$/);
+  await expect(counter).toHaveAttribute(
+    'title',
+    '+9 fora do mapa: relações do arquivo no inspetor',
+  );
   await expect(
     parent
       .locator('.map-head')

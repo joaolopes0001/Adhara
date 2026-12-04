@@ -473,7 +473,7 @@ export default function Explorer({
     unresolved = matches.filter(isUnresolved);
   return (
     // No title row nor footer: collapsing is in the top bar, the "More" menu and Ctrl+B; the files read
-    // are counted in the bottom bar.
+    // are counted in the Summary.
     <aside
       hidden={hidden}
       className={`explorer${leaving ? ' is-leaving' : ''}`}

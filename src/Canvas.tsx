@@ -1363,18 +1363,12 @@ export default function Canvas({
         graph.hidden === 0
           ? ''
           : overviewPath && !selected && !trace
-            ? t(
-                'Elements and relations drawn in this view · +{count}: items of this folder in the inspector',
-                {
-                  count: graph.hidden,
-                },
-              )
-            : t(
-                'Elements and relations drawn in this view · +{count}: relations of the file in the inspector',
-                {
-                  count: graph.hidden,
-                },
-              ),
+            ? t('+{count} not on the map: items of this folder in the inspector', {
+                count: graph.hidden,
+              })
+            : t('+{count} not on the map: relations of the file in the inspector', {
+                count: graph.hidden,
+              }),
       )}
       <div className="map-area" ref={areaRef}>
         {flow}

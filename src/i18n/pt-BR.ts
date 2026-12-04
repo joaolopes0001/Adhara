@@ -1016,10 +1016,10 @@ export const ptBR: Pack = {
   'Only the filter': 'Somente o filtro',
   'Filter highlighted · other relations dimmed': 'Filtro em destaque · demais relações atenuadas',
   '+{count} in the inspector': '+{count} no inspetor',
-  'Elements and relations drawn in this view · +{count}: items of this folder in the inspector':
-    'Elementos e relações desenhados nesta vista · +{count}: itens desta pasta no inspetor',
-  'Elements and relations drawn in this view · +{count}: relations of the file in the inspector':
-    'Elementos e relações desenhados nesta vista · +{count}: relações do arquivo no inspetor',
+  '+{count} not on the map: items of this folder in the inspector':
+    '+{count} fora do mapa: itens desta pasta no inspetor',
+  '+{count} not on the map: relations of the file in the inspector':
+    '+{count} fora do mapa: relações do arquivo no inspetor',
   'Map legend': 'Legenda do mapa',
   'Legend': 'Legenda',
   'Reference direction': 'Direção da referência',
