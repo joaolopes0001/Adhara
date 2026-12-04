@@ -288,6 +288,7 @@ export function loadedGroups(model: Model, project = everyProject): LoadedGroup[
         a.base.localeCompare(b.base),
     );
   return detected.map(({ harness, base }) => {
+    const home = projectOf(model.roots, base)?.path;
     const loaded: AlwaysLoaded | undefined = model.alwaysLoaded?.[base]?.[harness];
     const files = (loaded?.files ?? []).map((item) => ({
       node: item.node,
@@ -306,11 +307,15 @@ export function loadedGroups(model: Model, project = everyProject): LoadedGroup[
               bytes: files.reduce((sum, item) => sum + (item.bytes ?? 0), 0),
               complete: (loaded?.complete ?? true) && files.every((item) => item.bytes !== null),
             },
+      // Only the files of the harness's project, as the Scan counts them: a nested project's are in its own.
       onDemand: (conventions.rules ?? [])
         .filter(
           (rule) => rule.harness === harness && rule.base === base && rule.loads === 'trigger',
         )
-        .map((rule) => ({ rule: rule.rule, files: rule.files }))
+        .map((rule) => ({
+          rule: rule.rule,
+          files: rule.files.filter((file) => projectOf(model.roots, file)?.path === home),
+        }))
         .filter((rule) => rule.files.length > 0),
     };
   });
@@ -352,7 +357,8 @@ export function ownInstructions(model: Model, project = everyProject) {
 export function placeOf(model: Model, path: string, project = everyProject) {
   const root = projectOf(model.roots, path);
   if (!root) return path;
-  const relative = path === root.path ? '.' : path.slice(root.path.length + 1);
+  if (path === root.path) return root.name;
+  const relative = path.slice(root.path.length + 1);
   return project && root.path === project ? relative : `${root.name}/${relative}`;
 }
 

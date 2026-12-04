@@ -50,6 +50,17 @@ const edge = (
 const issue = (code: string, extra: Partial<Issue>): Issue =>
   ({ id: `${code}#${++line}`, code, message: code, line: null, ...extra }) as Issue;
 
+const rule = (harness: string, base: string, name: string, loads: string, files: string[]) => ({
+  harness,
+  table: `${harness}@1`,
+  base,
+  root: base,
+  rule: name,
+  loads,
+  patterns: [],
+  files,
+});
+
 const settings = '/r/.claude/settings.json';
 const local = '/r/.claude/settings.local.json';
 
@@ -127,16 +138,7 @@ function fixture(): Model {
     issue('unreadable', { node: '/r/bad.md' }),
     issue('unreadable', { node: '/r/docs' }),
   ];
-  const rule = (harness: string, base: string, name: string, loads: string, files: string[]) => ({
-    harness,
-    table: `${harness}@1`,
-    base,
-    root: base,
-    rule: name,
-    loads,
-    patterns: [],
-    files,
-  });
+
   return {
     roots: ['/r', '/o'].map((path) => ({
       path,
@@ -373,6 +375,24 @@ test('summary logic: what each harness loads, always with the sizes and on deman
   expect(loadedGroups(model, '/r')).toEqual([]);
 });
 
+test('summary logic: what a harness loads on demand from a nested project is in that project, as in the Scan', () => {
+  const model = fixture();
+  model.roots.push({ ...model.roots[0], path: '/r/n', name: 'n', parent: '/r', level: 1 });
+  model.stats.conventions!.rules!.push(
+    rule('claude-code', '/r', 'nested-memory', 'trigger', ['/r/docs/CLAUDE.md', '/r/n/CLAUDE.md']),
+  );
+  const [claude] = loadedGroups(model, '/r');
+  expect(claude.onDemand).toEqual([
+    { rule: 'skills', files: ['/r/.claude/skills/s/SKILL.md'] },
+    { rule: 'nested-memory', files: ['/r/docs/CLAUDE.md'] },
+  ]);
+  // Also with every project shown: each block keeps the files of its own project.
+  expect(loadedGroups(model, everyProject)[0].onDemand.at(-1)).toEqual({
+    rule: 'nested-memory',
+    files: ['/r/docs/CLAUDE.md'],
+  });
+});
+
 test('summary logic: the items of a folder by kind', () => {
   const { folders, files, symlinks, sums } = folderFacts(fixture(), '/r');
   // docs/ and .claude/; the symlink apart; nine files (the missing targets are not items).
@@ -401,6 +421,8 @@ test('summary logic: a path from its project, with the name of another one', () 
   expect(placeOf(model, '/r/docs/d.md', '/r')).toBe('docs/d.md');
   expect(placeOf(model, '/o/AGENTS.md', '/r')).toBe('o/AGENTS.md');
   expect(placeOf(model, '/r/docs/d.md', everyProject)).toBe('r/docs/d.md');
-  expect(placeOf(model, '/r', '/r')).toBe('.');
+  // A project's root, its own or another, by its name: never "." nor "o/.".
+  expect(placeOf(model, '/r', '/r')).toBe('r');
+  expect(placeOf(model, '/o', '/r')).toBe('o');
   expect(placeOf(model, '/elsewhere/x.md', '/r')).toBe('/elsewhere/x.md');
 });
