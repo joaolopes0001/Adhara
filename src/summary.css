@@ -185,8 +185,9 @@ html .summary-popover-title {
 html .summary-popover-title > strong {
   font-weight: 600;
 }
+/* The name column holds the longest name whole ("Lidos em busca de referências"). */
 html .summary-popover .summary-row {
-  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(3.5rem, max-content);
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(3.5rem, max-content);
 }
 html .app-header .summary-button {
   flex: none;
@@ -195,7 +196,7 @@ html .app-header .summary-button {
 
 @media (max-width: 1023px) {
   html .summary-row {
-    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(3.5rem, max-content);
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(3.5rem, max-content);
     column-gap: 8px;
     padding: 0 10px 0 24px;
   }
