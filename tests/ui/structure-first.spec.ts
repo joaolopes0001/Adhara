@@ -288,7 +288,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   );
   await expect(pane.locator('.folder-strip')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
-    title: 'Na pasta docs: referências escritas nos seus arquivos e subpastas',
+    title: 'Na pasta docs',
     items: '34',
   });
   await expect(pane.locator('.structure-view')).toHaveCount(0);

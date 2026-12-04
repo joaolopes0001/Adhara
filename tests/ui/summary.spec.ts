@@ -108,10 +108,11 @@ const rowKeys = (page: Page) =>
     .locator('.summary-tabpanel [data-row]')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row')));
 /** The number of a row as a number (the Portuguese separator of thousands taken out). */
-const rowNumber = async (page: Page, key: string) =>
-  Number(
-    (await summaryRow(page, key).locator('.summary-number').textContent())!.replace(/\D/g, ''),
-  );
+/** The number of a row of the Summary; a row with zero is left out. */
+const rowNumber = async (page: Page, key: string) => {
+  const number = summaryRow(page, key).locator('.summary-number');
+  return (await number.count()) ? Number((await number.textContent())!.replace(/\D/g, '')) : 0;
+};
 
 test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and the Scan tab adds up to the files listed, each number once, with its base', async ({
   page,
@@ -153,9 +154,10 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   );
   // The base once, in the heading of the block, with the total; the parts below it.
   await expect(panel.locator('.summary-heading')).toHaveText([
-    `Arquivos listados nos projetos abertos, sem pastas nem links simbólicos${files}`,
+    `Arquivos listados nos projetos abertos${files}`,
   ]);
-  expect(await rowKeys(page)).toEqual(['read', 'other', 'limit', 'unreadable', 'symlinks']);
+  // No file of another type in the lab: a row with zero is left out, except the files not read by a limit.
+  expect(await rowKeys(page)).toEqual(['read', 'limit', 'unreadable', 'symlinks']);
   const counted = (predicate: (node: Record<string, string>) => boolean) =>
     model.nodes.filter(
       (node: Record<string, string>) =>
@@ -180,17 +182,15 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   ).toBe(files);
   await expect(panel.locator('.summary-row .summary-name')).toHaveText([
     'Lidos em busca de referências',
-    'De outros tipos, só listados',
-    'Não lidos por um limite',
+    'Não lidos',
     'Falhas de leitura',
     'Links simbólicos',
   ]);
   const details = await panel.locator('.summary-row > .summary-detail').allTextContents();
   expect(details[0]).toBe('.md .markdown .txt .json .yaml .yml .toml');
-  // The extensions of the files of other types, the most first; none in the lab.
-  expect(details[1]).toBe('');
+  // No file of another type in the lab.
   expect(await rowNumber(page, 'other')).toBe(0);
-  expect(details.slice(2)).toEqual([
+  expect(details.slice(1)).toEqual([
     'acima do limite de tamanho',
     'falha ao abrir, listar ou decodificar',
     'listados, não seguidos',
@@ -199,12 +199,12 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   const warning = await toneColor(page, 'warning');
   for (const key of ['limit', 'unreadable'])
     expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).toBe(warning);
-  for (const key of ['read', 'other', 'symlinks'])
+  for (const key of ['read', 'symlinks'])
     expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).not.toBe(warning);
   expect(await colorOf(summaryTotal(page, 'files'))).not.toBe(warning);
   // The links are underlined text, at least 24 px tall; no icon, no card and no type under 11 px.
   const links = panel.locator('.summary-tabpanel').getByRole('button');
-  await expect(links).toHaveText(['Não lidos por um limite', 'Falhas de leitura']);
+  await expect(links).toHaveText(['Não lidos', 'Falhas de leitura']);
   for (const link of await links.all()) {
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     expect(await link.evaluate((item) => getComputedStyle(item).textDecorationLine)).toBe(
@@ -289,7 +289,7 @@ test('Summary: it opens on the project of the active view, another one can be ch
     await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
     await expect(content.getByLabel('Projeto do resumo')).toHaveValue(aurora);
     await expect(content.locator('.summary-heading')).toHaveText([
-      /^Arquivos listados em aurora, sem pastas nem links simbólicos\d+$/,
+      /^Arquivos listados em aurora\d+$/,
     ]);
     // The files of aurora only, as the Audit's project filter counts them.
     const inAurora = model.nodes.filter(
@@ -302,12 +302,8 @@ test('Summary: it opens on the project of the active view, another one can be ch
     );
     await openSummary(page, 'references');
     const headings = content.locator('.summary-heading');
-    await expect(headings.first()).toHaveText(
-      'No projeto aurora: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
-    );
-    await expect(headings.nth(1)).toHaveText(
-      `Na pasta ${folder ?? 'aurora'}: referências escritas nos seus arquivos e subpastas`,
-    );
+    await expect(headings.first()).toHaveText('No projeto aurora');
+    await expect(headings.nth(1)).toHaveText(`Na pasta ${folder ?? 'aurora'}`);
     await closeSummary(page);
   }
   // The header of the Structure says only "not read", where a limit or a failure kept files out; the
@@ -712,7 +708,7 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
     `Skillslancar, triagem${count('skills')}`,
     `Agentesrevisor${count('agents')}`,
     `Comandosenviar${count('commands')}`,
-    `Regras com paths:cobranca${count('path-rules')}`,
+    `Regras com pathscobranca${count('path-rules')}`,
   ]);
   // A list opens under its row, each file a link that selects it.
   const skills = summaryRow(page, 'demand-skills').getByRole('button');
@@ -764,9 +760,7 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   // References of the folder .claude: what leaves it and what arrives, as the API's relations say.
   await page.locator('.explorer .tree-item', { hasText: /^\.claude$/ }).click();
   await openSummary(page, 'references');
-  await expect(panel.locator('.summary-heading').nth(1)).toHaveText(
-    'Na pasta .claude: referências escritas nos seus arquivos e subpastas',
-  );
+  await expect(panel.locator('.summary-heading').nth(1)).toHaveText('Na pasta .claude');
   const folder = at('.claude');
   const inside = (path: string) => path.startsWith(`${folder}/`);
   const written = model.edges.filter(
@@ -842,6 +836,41 @@ test('Summary: Loaded of a project with no instructions at its root says so of t
   ]);
   await content.locator('.summary-row').filter({ hasText: /^um/ }).getByRole('button').click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('um');
+  await close();
+});
+
+test('Summary: with a nested project open, the parent keeps out its files in Loaded as in Scan, and the heading of the folder names it', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-nested-')), 'pai');
+  writeTree(root, {
+    'CLAUDE.md': '# Pai\n[Docs](docs/CLAUDE.md)\n',
+    'docs/CLAUDE.md': '# Docs\n',
+    'filho/CLAUDE.md': '# Filho\n[A](a.md) [B](b.md)\n',
+    'filho/a.md': '# A\n',
+    'filho/b.md': '# B\n',
+  });
+  const close = await openOnly(page, [root, join(root, 'filho')]);
+  await page.goto('/');
+  await enterProject(page, 'pai');
+  // Loaded of pai: the nested CLAUDE.md of docs, not the one of filho, which is the memory of its own project.
+  let content = await openSummary(page, 'loaded');
+  await expect(summaryRow(page, 'demand-nested-memory').locator('.summary-detail')).toHaveText(
+    'docs',
+  );
+  await expect(summaryRow(page, 'demand-nested-memory').locator('.summary-number')).toHaveText('1');
+  await expect(content).not.toContainText('filho/.');
+  // Scan of pai: CLAUDE.md and docs/CLAUDE.md.
+  expect((await scanCounts(page)).listed).toBe(2);
+  // References: the project's block counts pai's reference; the folder's sums filho's two too, and says so.
+  content = await openSummary(page, 'references');
+  await expect(content.locator('.summary-heading > span:first-child')).toHaveText([
+    'No projeto pai',
+    'Na pasta pai, com o projeto filho',
+  ]);
+  await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('1');
+  await expect(summaryRow(page, 'written-here').locator('.summary-number')).toHaveText('3');
+  await closeSummary(page);
   await close();
 });
 
@@ -1414,21 +1443,13 @@ for (const size of [
         await expect(panel.locator('.summary-meta')).toHaveText(
           /^Scanned today at .+ · 1 project open · read-only$/,
         );
-        await expect(panel.locator('.summary-heading')).toHaveText([
-          'Files listed in inteiro, without folders or symlinks2',
-        ]);
+        await expect(panel.locator('.summary-heading')).toHaveText(['Files listed in inteiro2']);
+        // A row with zero is left out, except the files not read by a limit.
         await expect(panel.locator('.summary-row .summary-name')).toHaveText([
           'Read for references',
-          'Of other types, only listed',
-          'Not read by a limit',
-          'Symlinks',
+          'Not read',
         ]);
-        await expect(panel.locator('.summary-row .summary-number')).toHaveText([
-          '2',
-          '0',
-          '0',
-          '0',
-        ]);
+        await expect(panel.locator('.summary-row .summary-number')).toHaveText(['2', '0']);
         const check = async (tab: string) => {
           // Inside the window, with no horizontal scroll of the page.
           const box = (await panel.boundingBox())!;

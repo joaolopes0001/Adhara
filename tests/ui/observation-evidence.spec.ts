@@ -70,7 +70,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
   // The Summary's count opens the audit on the references without a resolved destination.
   await openSummary(page, 'references');
   const link = summaryRow(page, 'unresolved').getByRole('button', {
-    name: 'Destinos não encontrados',
+    name: 'Citados não encontrados',
   });
   await expect(link).toHaveAttribute('title', /Abre na Auditoria/);
   await link.click();

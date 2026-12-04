@@ -119,8 +119,7 @@ async function routeProblems(scope: Locator) {
 }
 
 /** What the Summary says of the folder of the view: its title, in Portuguese, and the numbers of its rows. */
-const inFolder = (name: string) =>
-  `Na pasta ${name}: referências escritas nos seus arquivos e subpastas`;
+const inFolder = (name: string) => `Na pasta ${name}`;
 
 /** The numbers written on the cards ("2 dentro"), summed. */
 async function internalOnCards(scope: Locator) {
@@ -962,7 +961,7 @@ test.describe('in English', () => {
     await page.getByRole('button', { name: 'Map of aurora', exact: true }).click();
     const view = pane(page, root);
     expect(await folderSummary(page)).toMatchObject({
-      title: 'In the folder aurora: references written in its files and subfolders',
+      title: 'In the folder aurora',
       items: '18',
       written: '42',
       between: '33',
@@ -983,9 +982,7 @@ test.describe('in English', () => {
     }
     // ciclos: a.md and b.md cite each other, with no title over their column.
     await card(view, join(root, 'ciclos')).click();
-    expect((await folderSummary(page)).title).toBe(
-      'In the folder ciclos: references written in its files and subfolders',
-    );
+    expect((await folderSummary(page)).title).toBe('In the folder ciclos');
     await expect(view.locator('.folder-lane')).toHaveCount(0);
     await view.locator('.canvas-legend summary').click();
     await expect(view.locator('.canvas-legend > div > small')).toContainText([

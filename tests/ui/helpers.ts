@@ -353,8 +353,9 @@ export async function folderSummary(page: Page) {
 /** The files listed and read, from the Summary's Scan tab, which is left closed. */
 export async function scanCounts(page: Page) {
   await openSummary(page, 'scan');
+  // A row with zero is left out of the Summary.
   const number = async (locator: Locator) =>
-    Number((await locator.textContent())!.replace(/\D/g, ''));
+    (await locator.count()) ? Number((await locator.textContent())!.replace(/\D/g, '')) : 0;
   const counts = {
     listed: await number(summaryTotal(page, 'files')),
     read: await number(summaryRow(page, 'read').locator('.summary-number')),

@@ -7,6 +7,7 @@ import { settledDestinations } from './expected';
 import { inboundWord, outsideWord } from './FolderMap';
 import { issueInfo, nodeIndex, projectOf } from './observations';
 import type { PartialCause } from './partialReading';
+import { within } from './scopeNavigation';
 import {
   everyProject,
   folderFacts,
@@ -336,48 +337,51 @@ export function SummaryContent({
     const rest = facts.extensions.length - EXTENSIONS_SHOWN;
     if (rest > 0) extensions.push(plural(rest, '+{count} more', '+{count} more'));
     const cut = inventoryCut(model, chosen);
-    const files: Row[] = [
-      {
-        key: 'read',
-        name: t('Read for references'),
-        detail: analyzedExtensions.join(' '),
-        number: formatNumber(facts.read),
-      },
-      {
-        key: 'other',
-        name: t('Of other types, only listed'),
-        detail: extensions.join(' · '),
-        detailTitle: facts.extensions
-          .map((item) => `${item.extension || t('no extension')} ${formatNumber(item.count)}`)
-          .join('\n'),
-        number: formatNumber(facts.otherTypes),
-      },
-      {
-        key: 'limit',
-        name: t('Not read by a limit'),
-        detail:
-          facts.limitedBy.length === 1 && facts.limitedBy[0] === 'size'
-            ? t('larger than the size limit')
-            : facts.limitedBy.length === 1
-              ? t('beyond the text budget of the scan')
-              : t('size limit or text budget'),
-        number: formatNumber(facts.limited),
-        tone: facts.limited ? 'warning' : undefined,
-        onSelect: facts.limited ? () => onLimits('text') : undefined,
-      },
-      ...(facts.failed
-        ? [
-            {
-              key: 'unreadable',
-              name: t('Read failures'),
-              detail: t('failed to open, list or decode'),
-              number: formatNumber(facts.failed),
-              tone: 'warning' as const,
-              onSelect: () => onLimits('unreadable'),
-            },
-          ]
-        : []),
-    ];
+    // A row with zero is left out, except the files not read by a limit: its zero says the scan was whole.
+    const files = (
+      [
+        {
+          key: 'read',
+          name: t('Read for references'),
+          detail: analyzedExtensions.join(' '),
+          number: formatNumber(facts.read),
+        },
+        {
+          key: 'other',
+          name: t('Other types'),
+          detail: extensions.join(' · '),
+          detailTitle: facts.extensions
+            .map((item) => `${item.extension || t('no extension')} ${formatNumber(item.count)}`)
+            .join('\n'),
+          number: formatNumber(facts.otherTypes),
+        },
+        {
+          key: 'limit',
+          name: t('Not read', { context: 'files' }),
+          detail:
+            facts.limitedBy.length === 1 && facts.limitedBy[0] === 'size'
+              ? t('larger than the size limit')
+              : facts.limitedBy.length === 1
+                ? t('beyond the text budget of the scan')
+                : t('size limit or text budget'),
+          number: formatNumber(facts.limited),
+          tone: facts.limited ? 'warning' : undefined,
+          onSelect: facts.limited ? () => onLimits('text') : undefined,
+        },
+        ...(facts.failed
+          ? [
+              {
+                key: 'unreadable',
+                name: t('Read failures'),
+                detail: t('failed to open, list or decode'),
+                number: formatNumber(facts.failed),
+                tone: 'warning' as const,
+                onSelect: () => onLimits('unreadable'),
+              },
+            ]
+          : []),
+      ] as Row[]
+    ).filter((row) => row.key === 'limit' || row.number !== formatNumber(0));
     const others: Row[] = [
       ...(facts.partlyRead
         ? [
@@ -423,7 +427,7 @@ export function SummaryContent({
         detail: t('listed, not followed'),
         number: formatNumber(facts.symlinks),
       },
-    ];
+    ].filter((row) => row.number !== formatNumber(0));
     return (
       <>
         <p className="summary-meta">{when ? t('{when} · {mode}', { when, mode: state }) : state}</p>
@@ -431,10 +435,8 @@ export function SummaryContent({
           id="files"
           title={
             only
-              ? t('Files listed in {project}, without folders or symlinks', {
-                  project: only.name,
-                })
-              : t('Files listed in the open projects, without folders or symlinks')
+              ? t('Files listed in {project}', { project: only.name })
+              : t('Files listed in the open projects')
           }
           number={formatNumber(facts.listed)}
           rows={files}
@@ -470,7 +472,7 @@ export function SummaryContent({
         case 'commands':
           return t('Commands');
         case 'path-rules':
-          return t('Rules with paths:');
+          return t('Rules with paths');
         case 'nested-memory':
           return t('Nested CLAUDE.md');
         case 'nested-instructions':
@@ -709,20 +711,15 @@ export function SummaryContent({
             },
           ]
         : []),
-    ];
+    ].filter((row) =>
+      row.key === 'unresolved' ? facts.notFound || facts.expected : row.number !== formatNumber(0),
+    );
     const blocks = [
       <Block
         key="project"
         id="project-references"
         title={
-          only
-            ? t(
-                'In the project {project}: references written in its files; each line counts, repeats included',
-                { project: only.name },
-              )
-            : t(
-                'In the open projects: references written in their files; each line counts, repeats included',
-              )
+          only ? t('In the project {project}', { project: only.name }) : t('In the open projects')
         }
         rows={project}
       />,
@@ -775,13 +772,24 @@ export function SummaryContent({
         .map((group) => count(inboundWord(t, group.kind, group.projects), group.relations))
         .join(' · ');
       const folderName = folder.split('/').at(-1) || folder;
+      // The open projects inside the folder: its map sums their references too, the project's block does not.
+      const nested = model.roots.filter(
+        (root) => root.path !== folder && within(root.path, folder),
+      );
       blocks.push(
         <Block
           key="folder"
           id="folder-references"
-          title={t('In the folder {folder}: references written in its files and subfolders', {
-            folder: folderName,
-          })}
+          title={
+            nested.length
+              ? plural(
+                  nested.length,
+                  'In the folder {folder}, with the project {projects}',
+                  'In the folder {folder}, with the projects {projects}',
+                  { folder: folderName, projects: nested.map((root) => root.name).join(', ') },
+                )
+              : t('In the folder {folder}', { folder: folderName })
+          }
           rows={[
             {
               key: 'items',

@@ -162,12 +162,12 @@ test('partial reading: a complete reading shows neither the strip, nor "Leitura 
   await expect(partialStatus(page)).toHaveCount(0);
   await expect(page.locator('.status-bar')).not.toContainText(/\d/);
   const summary = await openSummary(page, 'scan');
-  // The three parts of the files listed (no failure to count) and the symlinks.
+  // The files read and the zero of those not read by a limit; the rows with zero are left out.
   expect(
     await summary
       .locator('[data-row]')
       .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row'))),
-  ).toEqual(['read', 'other', 'limit', 'symlinks']);
+  ).toEqual(['read', 'limit']);
   expect(await scanCounts(page)).toMatchObject({ listed: 2, read: 2, limit: 0 });
   await openSummary(page, 'scan');
   await expect(summary.locator('.tone-warning')).toHaveCount(0);

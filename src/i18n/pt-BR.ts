@@ -1078,7 +1078,6 @@ export const ptBR: Pack = {
   'Close the references of the arrow': 'Fechar as referências da seta',
   '{file} · line {line}': '{file} · linha {line}',
   'Show {count} more · {left} left': 'Mostrar mais {count} · faltam {left}',
-  'Show more ({count})': 'Mostrar mais ({count})',
   'Items left out of the map by its limit of {limit} cards, with {count} reference | Items left out of the map by its limit of {limit} cards, with {count} references':
     'Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referência | Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referências',
   '+{count} more | +{count} more': 'mais {count} | mais {count}',
@@ -1147,14 +1146,12 @@ export const ptBR: Pack = {
   'Loaded': 'Carregado',
   'editing on': 'edição ligada',
   '{when} · {mode}': '{when} · {mode}',
-  'Files listed in {project}, without folders or symlinks':
-    'Arquivos listados em {project}, sem pastas nem links simbólicos',
-  'Files listed in the open projects, without folders or symlinks':
-    'Arquivos listados nos projetos abertos, sem pastas nem links simbólicos',
+  'Files listed in {project}': 'Arquivos listados em {project}',
+  'Files listed in the open projects': 'Arquivos listados nos projetos abertos',
   'Read for references': 'Lidos em busca de referências',
-  'Of other types, only listed': 'De outros tipos, só listados',
+  'Other types': 'Outros tipos',
   '{extension} {count}': '{extension} {count}',
-  'Not read by a limit': 'Não lidos por um limite',
+  '[files] Not read': 'Não lidos',
   'Read failures': 'Falhas de leitura',
   'Read in part': 'Lidos em parte',
   'Listing failures': 'Falhas de listagem',
@@ -1181,7 +1178,7 @@ export const ptBR: Pack = {
   'instructions': 'instruções',
   'imported by {file}': 'importado por {file}',
   'Commands': 'Comandos',
-  'Rules with paths:': 'Regras com paths:',
+  'Rules with paths': 'Regras com paths',
   'Output styles': 'Estilos de saída',
   'Nested CLAUDE.md': 'CLAUDE.md aninhados',
   'Nested AGENTS.md': 'AGENTS.md aninhados',
@@ -1197,18 +1194,17 @@ export const ptBR: Pack = {
   'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of the open projects.':
     'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz dos projetos abertos.',
   'Folders with their own instructions': 'Pastas com instruções próprias',
-  'In the project {project}: references written in its files; each line counts, repeats included':
-    'No projeto {project}: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
-  'In the open projects: references written in their files; each line counts, repeats included':
-    'Nos projetos abertos: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
+  'In the project {project}': 'No projeto {project}',
+  'In the open projects': 'Nos projetos abertos',
   'Written references': 'Referências escritas',
   '{syntax} {count}': '{syntax} {count}',
-  'Targets not found': 'Destinos não encontrados',
+  'Targets not found': 'Citados não encontrados',
   'written target with no file · +{count} expected | written target with no file · +{count} expected':
     'destino escrito sem arquivo · +{count} esperado | destino escrito sem arquivo · +{count} esperados',
   'Relations left out': 'Relações deixadas de fora',
-  'In the folder {folder}: references written in its files and subfolders':
-    'Na pasta {folder}: referências escritas nos seus arquivos e subpastas',
+  'In the folder {folder}': 'Na pasta {folder}',
+  'In the folder {folder}, with the project {projects} | In the folder {folder}, with the projects {projects}':
+    'Na pasta {folder}, com o projeto {projects} | Na pasta {folder}, com os projetos {projects}',
   'Items': 'Itens',
   'Written here': 'Escritas aqui',
   'Between items': 'Entre itens',
