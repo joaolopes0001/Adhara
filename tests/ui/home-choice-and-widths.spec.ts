@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expectStatusMode, sessionHeaders, writeTree } from './helpers';
+import { expectStatusMode, openBeside, sessionHeaders, writeTree } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 // The project chosen on Home is the only view on the screen (the others wait minimized in the strip of
@@ -171,11 +171,12 @@ test('the view of a project has no ×: only –, also beside a folder view; deri
   await page.goto('/');
   await row(page, paths.alfa).click();
   await showBeside(page, ['beta']);
-  // A folder view of alfa (its own AGENTS.md) opens beside: it keeps Fechar vista.
+  // A folder view of alfa (its own AGENTS.md), opened beside by its inspector: it keeps Fechar vista.
   await page
     .getByRole('region', { name: 'Estrutura de alfa' })
     .locator('.structure-open', { hasText: 'modulo' })
     .click();
+  await openBeside(page);
   const folder = page.locator('.workspace-pane[data-pane-id$="/alfa/modulo"]');
   await expect(folder).toBeVisible();
   await expect(

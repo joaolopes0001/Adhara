@@ -744,6 +744,7 @@ export const ptBR: Pack = {
   'Each file below is created on disk; each relation becomes a Markdown link.':
     'Cada nó vira um arquivo; cada relação, um link Markdown.',
   'Parent folder': 'Pasta pai',
+  'Open beside': 'Abrir ao lado',
   'New folder name': 'Nome da nova pasta',
   '[form] Files': 'Nós',
   'file-{number}': 'no-{number}',
@@ -854,8 +855,8 @@ export const ptBR: Pack = {
     'Remover da tela: fecha o projeto; ele continua salvo, com anotações e a referência de Alterações.',
   'Collapse folder {name}': 'Recolher pasta {name}',
   'Expand folder {name}': 'Expandir pasta {name}',
-  'Folder with its own instructions (AGENTS.md or CLAUDE.md): opens a view next to the parent view':
-    'Pasta com instruções próprias (AGENTS.md ou CLAUDE.md): abre uma vista ao lado da do pai',
+  'Folder with its own instructions (AGENTS.md or CLAUDE.md)':
+    'Pasta com instruções próprias (AGENTS.md ou CLAUDE.md)',
   '{name} is now project {position} of {count}.':
     '{name} agora é o {position}º de {count} projetos.',
   'Could not change the project order: {message} The previous order was kept.':
@@ -977,8 +978,7 @@ export const ptBR: Pack = {
   'Select and open in the inspector': 'Selecionar e abrir no inspetor',
   '{count} item | {count} items': '{count} item | {count} itens',
   'empty': 'vazia',
-  'Folder with its own entry point: opening it shows a view of it next to the parent folder view':
-    'Pasta com entrada própria: ao abri-la, uma vista dela aparece ao lado da vista da pasta pai',
+  'Folder with its own entry point': 'Pasta com entrada própria',
   'own {names} | own {names}': '{names} próprio | {names} próprios',
   'points to {count} file | points to {count} files':
     'aponta para {count} arquivo | aponta para {count} arquivos',
@@ -1140,8 +1140,8 @@ export const ptBR: Pack = {
     '<b>Legenda</b> nomeia as cores e as setas do mapa. <b>Convenções</b> desenha setas tracejadas de cada arquivo de instruções para os arquivos sob a pasta dele: uma convenção, não uma referência escrita.',
   'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.':
     'O botão da casinha mostra o <b>Início</b>. Numa vista, <b>–</b> oculta o projeto; <b>Remover da tela</b>, no menu do projeto na árvore, o fecha; <b>×</b>, no Início ou em Abrir projeto, o exclui.',
-  'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.':
-    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre uma vista ao lado da do pai, com Estrutura | Mapa, <b>Minimizar</b> e <b>Fechar vista</b>.',
+  'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; <b>Open beside</b>, in the inspector of the folder, gives it a view of its own, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.':
+    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre na mesma vista; <b>Abrir ao lado</b>, no inspetor da pasta, dá a ela uma vista própria, com Estrutura | Mapa, <b>Minimizar</b> e <b>Fechar vista</b>.',
   // Top bar › Reler (src/App.tsx)
   'Reads the files on disk again; the app does not rescan by itself, except after saving a document in the editor.':
     'Lê de novo os arquivos do disco; o app não relê sozinho, salvo depois de gravar um documento pelo editor.',
@@ -1402,19 +1402,7 @@ export const ptBR: Pack = {
   'Map': 'Mapa',
   'Child of {parent} · +{count} level | Child of {parent} · +{count} levels':
     'Filho de {parent} · +{count} nível | Filho de {parent} · +{count} níveis',
-  '{name} has its own {entry}': '{name} tem {entry} próprio',
-  '{name} has its own {first} and {second}': '{name} tem {first} e {second} próprios',
   'Folder panel: {path}': 'Painel da pasta {path}',
-  'Folder containment · {parent}': 'Contenção de pasta · {parent}',
-  'Folder details: {name}': 'Detalhes da pasta {name}',
-  'Path and subfolders': 'Caminho e subpastas',
-  'Folder containment · {parent} ({containment}). It does not state a run-time dependency.':
-    'Contenção de pasta · {parent} ({containment}). Não afirma dependência de execução.',
-  'Subfolders with their own entry point:': 'Subpastas com entrada própria:',
-  'Opened automatically: {reason} · Folder containment · {parent} ({containment})':
-    'Aberta automaticamente: {reason} · Contenção de pasta · {parent} ({containment})',
-  'Opened automatically: {reason}': 'Aberta automaticamente: {reason}',
-  'Opened automatically: <b>{reason}</b>': 'Aberta automaticamente: <b>{reason}</b>',
   '{count} reference between this folder and another | {count} references between this folder and others':
     '{count} referência entre esta pasta e outra | {count} referências entre esta pasta e outras',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',

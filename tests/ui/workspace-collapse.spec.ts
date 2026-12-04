@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { sessionHeaders, setAs, showFileMap } from './helpers';
+import { openBeside, sessionHeaders, setAs, showFileMap } from './helpers';
 
 async function openFixture(page: Page) {
   const root = mkdtempSync(join(tmpdir(), 'aae-collapse-'));
@@ -42,6 +42,18 @@ async function selectFile(page: Page, path: string) {
   await page.locator(`.search-results button[title="${path}"]`).click();
 }
 
+/**
+ * Folders with their own entry, each chosen in the tree and opened beside by its inspector; the view of
+ * the project then shows AGENTS.md again.
+ */
+async function beside(page: Page, root: string, names: string[]) {
+  for (const name of names) {
+    await page.locator('.explorer').getByTitle(join(root, name), { exact: true }).click();
+    await openBeside(page);
+  }
+  await selectFile(page, join(root, 'AGENTS.md'));
+}
+
 async function noPageOverflow(page: Page) {
   await expect
     .poll(() =>
@@ -61,8 +73,10 @@ test('a minimized view paints no ghost nodes, also with the whole grid minimized
   page.on('pageerror', (error) => errors.push(error.message));
   const { root, files } = await openFixture(page);
   const name = root.split('/').at(-1)!;
-  // A single view has no header to minimize it: a second view (alpha has its own AGENTS.md) gives both
-  // views their headers. Alpha is minimized first, so the root view is the only one in the grid.
+  // A single view has no header to minimize it: a second view (alpha has its own AGENTS.md, opened
+  // beside) gives both views their headers. Alpha is minimized first, so the root view is the only one
+  // in the grid.
+  await beside(page, root, ['alpha']);
   await selectFile(page, join(root, 'alpha', 'context.md'));
   const alpha = page.locator(`[data-pane-id="scope:${root}/alpha"]`);
   await alpha.getByRole('button', { name: 'Minimizar vista alpha', exact: true }).click();
@@ -185,6 +199,7 @@ test('the bottom bar is one line that keeps view tabs, restoration and the tools
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const { root } = await openFixture(page);
+  await beside(page, root, ['alpha', 'beta']);
   for (const name of ['alpha', 'beta']) await selectFile(page, join(root, name, 'context.md'));
   await runMoreAction(page, 'Recolher painéis');
   const footer = page.locator('.app-footer');

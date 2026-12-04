@@ -67,19 +67,6 @@
   text-overflow: ellipsis;
   margin-top: 5px;
 }
-.scope-parent {
-  padding: 6px 12px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--fs-meta);
-  color: var(--scope-muted);
-  background: var(--scope-soft);
-  flex-wrap: wrap;
-}
-.scope-parent small {
-  font-size: var(--fs-meta);
-}
 .scope-location {
   display: flex;
   align-items: center;
@@ -104,27 +91,6 @@
   /* Folder names in the trail of a view, not a path: the interface type. */
   font-size: var(--fs-meta);
   text-align: left;
-}
-.scope-children {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
-  overflow-x: auto;
-  flex-shrink: 0;
-  max-height: 45px;
-  color: var(--scope-muted);
-  font-size: var(--fs-meta);
-}
-.scope-children > span {
-  white-space: nowrap;
-}
-.scope-children button {
-  font-size: var(--fs-meta);
-  padding: 4px 6px;
-  background: var(--scope-soft);
-  color: var(--scope-text);
-  border-color: var(--line);
 }
 .scope-pane > .canvas-wrap {
   min-height: 70px;
@@ -224,18 +190,8 @@
   .scope-header {
     padding: 5px 9px;
   }
-  .scope-parent {
-    padding: 3px 9px;
-  }
-  .scope-parent small {
-    display: none;
-  }
   .scope-location {
     padding: 2px 9px;
-  }
-  .scope-children {
-    max-height: 28px;
-    padding: 2px 8px;
   }
   .scope-crossing-toggle {
     padding: 5px 8px;

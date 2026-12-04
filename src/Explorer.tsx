@@ -118,9 +118,7 @@ const TreeRow = memo(function TreeRow({
         {ownEntry && (
           <small
             className="entry-directory-badge"
-            title={t(
-              'Folder with its own instructions (AGENTS.md or CLAUDE.md): opens a view next to the parent view',
-            )}
+            title={t('Folder with its own instructions (AGENTS.md or CLAUDE.md)')}
           >
             {t('Instructions')}
           </small>

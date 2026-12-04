@@ -5,7 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expectStatusMode, openStatus, sessionHeaders, writeTree } from './helpers';
+import { expectStatusMode, openBeside, openStatus, sessionHeaders, writeTree } from './helpers';
 import { runMenuAction, runMoreAction, runProjectsAction } from './more-menu';
 
 // Home is the list of projects (open ones, then the saved and closed ones), without the explorer;
@@ -543,11 +543,13 @@ test('views as windows: only – at the end of the header of a root view; – hi
   // No click on a view asks to forget its project; the projects are as they were.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
-  // The view of a folder that is not a root (own CLAUDE.md) keeps Fechar vista, without forgetting.
+  // The view of a folder that is not a root (own CLAUDE.md), opened beside by its inspector, keeps
+  // Fechar vista, without forgetting.
   await page
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'pagamentos' })
     .click();
+  await openBeside(page);
   const child = pane('pagamentos');
   await expect(child).toBeVisible();
   await expect(

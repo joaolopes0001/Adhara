@@ -21,7 +21,7 @@ import {
 import Canvas from './Canvas';
 import { ScopePane, ViewModeToggle } from './ScopeWorkspace';
 import { FilterMap } from './MapFilters';
-import { scopeFor, scopePaths, within } from './scopeNavigation';
+import { scopePaths, viewFor, within } from './scopeNavigation';
 import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import type { MapFilter } from './mapFilters';
@@ -145,7 +145,8 @@ export default function MapWorkspace({
 }) {
   const { t } = useI18n();
   const paths = useMemo(() => scopePaths(model), [model]);
-  const scope = scopeFor(selected, paths);
+  // The view that shows the selection; none for a selection outside every open project.
+  const scope = viewFor(selected, views)?.path;
   const [order, setOrder] = useState<string[]>(() => arrangement?.order ?? []);
   const [minimized, setMinimized] = useState<string[]>(() => arrangement?.minimized ?? []);
   // While a path is traced, the other views leave the grid without entering `minimized`, so clearing
@@ -225,7 +226,6 @@ export default function MapWorkspace({
         onEdge={onEdge}
         onMode={(mode) => onMode(view.path, mode)}
         onFileContext={() => onFileContext(view.path)}
-        onClose={() => onClose(view.path)}
         showConventions={showConventions}
         parallel={views.length + openFilters.length > 1}
         header={multiple}

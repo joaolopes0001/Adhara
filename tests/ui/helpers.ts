@@ -239,6 +239,18 @@ export async function clickMarked(page: Page) {
   await file.click();
 }
 
+/**
+ * "Abrir ao lado" of the selected folder (one with its own entry, without a view): the button of its
+ * inspector, shown first when it is hidden.
+ */
+export async function openBeside(page: Page) {
+  const button = page
+    .locator('.inspector')
+    .getByRole('button', { name: 'Abrir ao lado', exact: true });
+  if (!(await button.isVisible())) await runMoreAction(page, 'Mostrar inspetor');
+  await button.click();
+}
+
 /** The map of the selected file: the switch shows its folder, and a click on the file its map. */
 export async function showFileMap(page: Page) {
   await showMap(page);

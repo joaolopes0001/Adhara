@@ -7,6 +7,7 @@ import {
   clickMarked,
   closeAllProjects,
   enterProject,
+  openBeside,
   readable,
   scanDone,
   sessionHeaders,
@@ -333,7 +334,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   await expect(marked.locator('.structure-open')).toHaveText('estilo.md');
 });
 
-test('structure first: a view opened by a folder with its own entry says why and closes; ancestors show their folder; no other action opens views', async ({
+test('structure first: a file in a folder with its own entry stays in the one view; Abrir ao lado opens the second view, which closes; no other action opens views', async ({
   page,
 }) => {
   const root = fixture();
@@ -358,35 +359,52 @@ test('structure first: a view opened by a folder with its own entry says why and
   await expect(parent.locator('.scope-header')).toHaveCount(0);
   await expect(parent.locator('.scope-reason')).toHaveCount(0);
 
-  // A file inside a folder with its own CLAUDE.md opens that folder's view, which explains itself.
+  // A file inside a folder with its own CLAUDE.md stays in this view, in the mode it is in: the
+  // Structure of its folder, with the file marked; nothing says a view opened by itself.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('runbook');
   await page.locator('.search-results button').first().click();
+  await page.getByRole('button', { name: 'Limpar busca' }).click();
+  await expect(location(page)).toHaveText('runbook.md');
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(child).toHaveCount(0);
+  const pagamentos = parent.getByRole('region', { name: 'Estrutura de pagamentos' });
+  await expect(pagamentos.locator('.structure-row.is-selected .structure-open')).toHaveText(
+    'runbook.md',
+  );
+  await expect(page.getByText(/Aberta automaticamente/)).toHaveCount(0);
+
+  // The folder, in the inspector, opens beside: a second view on it, in the mode of this one; the first
+  // view goes back to the folder that holds it.
+  await page
+    .getByRole('navigation', { name: 'Localização' })
+    .getByRole('button', { name: 'pagamentos', exact: true })
+    .click();
+  await expect(page.locator('.inspector h2')).toHaveText('pagamentos');
+  await page
+    .locator('.inspector')
+    .getByRole('button', { name: 'Abrir ao lado', exact: true })
+    .click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
-  const reason = child.locator('.scope-reason');
-  await expect(reason).toHaveText(/Aberta automaticamente: pagamentos tem CLAUDE\.md próprio/);
-  await expect(reason).toHaveAttribute('title', new RegExp(`Contenção de pasta · ${escape(root)}`));
-  // Its containment stays available in the details.
-  await child.getByLabel('Detalhes da pasta pagamentos').click();
-  await expect(child.locator('.scope-details')).toContainText(`Contenção de pasta · ${root}`);
-  await child.getByLabel('Detalhes da pasta pagamentos').click();
-  await page.screenshot({ path: test.info().outputPath('auto-view-reason.png') });
-  await reason.getByRole('button', { name: 'Fechar vista', exact: true }).click();
+  await expect(child.getByRole('region', { name: 'Estrutura de pagamentos' })).toBeVisible();
+  await expect(child.locator('.scope-location button')).toHaveText('.');
+  await expect(parent.locator('.scope-location button')).toHaveText('servicos');
+  await expect(child.locator('.scope-reason, .scope-parent, .scope-details')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('open-beside.png') });
+  await child.getByRole('button', { name: 'Fechar vista pagamentos', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator('.tree-root')).toHaveCount(1);
   // As when closing any view, the selection moves to the view that remains.
-  await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
+  await expect(page.locator('.inspector h2')).toHaveText('servicos');
 
-  // From an empty workspace view, the ancestor view opens on its folder, not on a file chosen for the user.
+  // From Home, a file inside it opens the view of the project only, on that file.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(0);
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('runbook');
   await page.locator('.search-results button').first().click();
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
-  await expect(parent.locator('.scope-location button')).toHaveText('.');
-  await expect(parent.getByRole('region', { name: 'Estrutura de loja' })).toBeVisible();
-  await expect(child.locator('.file-tile.focused')).toContainText('runbook.md');
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(parent.locator('.file-tile.focused')).toContainText('runbook.md');
   // A root opened by the person is not "opened automatically".
   await expect(parent.locator('.scope-reason')).toHaveCount(0);
 });
@@ -403,6 +421,8 @@ test('vistas estáveis: a traced path is a temporary extra view; the other tabs 
   await row(page.getByRole('region', { name: 'Estrutura de servicos' }), 'pagamentos')
     .locator('.structure-open')
     .click();
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await openBeside(page);
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   const tabs = page.locator('[data-view-id]');
   await expect(tabs).toHaveCount(2);

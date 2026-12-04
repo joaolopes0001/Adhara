@@ -31,6 +31,7 @@ import {
   Route,
   ScanSearch,
   ShieldCheck,
+  SquareSplitHorizontal,
   X,
   Moon,
   Sun,
@@ -81,9 +82,10 @@ import { readFilters } from './mapFilters';
 import type { MapFilter } from './mapFilters';
 import {
   activeMode,
+  beside,
   dirname,
-  scopeFor,
   scopePaths,
+  viewFor,
   viewMode,
   visit,
   within,
@@ -760,14 +762,27 @@ export default function App() {
   function pick(id: string, inherit = currentMode) {
     const item = model?.nodes.find((node) => node.id === id);
     if (item?.kind === 'directory') return overview(id, inherit);
-    const scope = model ? scopeFor(id, scopePaths(model)) : undefined;
-    const view = visit(model, history[historyIndex], id, inherit).views.find(
-      (entry) => entry.path === scope,
-    );
+    const view = viewFor(id, visit(model, history[historyIndex], id, inherit).views);
     const structure = !!model && !!view && viewMode(model, view) === 'structure';
     const again = id === selected;
     select(id, model, inherit);
     if (item && (again || structure)) show('inspector', true);
+  }
+  /**
+   * A view of the folder `path` beside the others, on that folder and in the mode of the view the user is
+   * in: a new history entry, as a selection.
+   */
+  function openBeside(path: string) {
+    setEdgeId('');
+    setSourceLine(0);
+    setInspectorTab('source');
+    setNavigation((previous) => {
+      const entries = [
+        ...previous.entries.slice(0, previous.index + 1),
+        beside(model, previous.entries[previous.index], path, currentMode),
+      ];
+      return { entries, index: entries.length - 1 };
+    });
   }
   function closeView(path: string) {
     setNavigation((previous) => {
@@ -832,7 +847,7 @@ export default function App() {
   // composes the grid). The Conventions box only changes what a map draws.
   const mapShown = useMemo(() => {
     if (!model?.roots.length || atHome) return false;
-    if (!views.length || !scopeFor(selected, scopePaths(model))) return true;
+    if (!viewFor(selected, views)) return true;
     if ((bottomOpen && bottom === 'trace' && trace) || activeFilter || openFilters.length)
       return true;
     return views.some((view) => viewMode(model, view) === 'map');
@@ -850,6 +865,16 @@ export default function App() {
   );
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
+  // A folder with its own entry, inside an open project, without a view of its own: it can open beside.
+  const besideFolder = useMemo(
+    () =>
+      !!model &&
+      isDirectory &&
+      !model.roots.some((root) => root.path === selected) &&
+      !views.some((view) => view.path === selected) &&
+      scopePaths(model).includes(selected),
+    [model, isDirectory, selected, views],
+  );
   const directoryChildren = useMemo(
     () =>
       model?.nodes
@@ -2916,6 +2941,11 @@ export default function App() {
                           onClick={() => overview(node.path.slice(0, node.path.lastIndexOf('/')))}
                         >
                           <ArrowLeft size={14} /> {t('Parent folder')}
+                        </button>
+                      )}
+                      {besideFolder && (
+                        <button onClick={() => openBeside(node.path)}>
+                          <SquareSplitHorizontal size={14} /> {t('Open beside')}
                         </button>
                       )}
                       {directoryChildren.slice(0, directoryLimit).map((child) => (

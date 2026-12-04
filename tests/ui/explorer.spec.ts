@@ -120,8 +120,10 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(join(project, 'memory'));
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
+  // The tree says the containment of the nested project; its view has no label of its own for it.
   await expect(page.locator('.root-meta').last()).toContainText('+1 nível');
-  await expect(page.locator('.scope-parent', { hasText: 'research-agent' })).toBeVisible();
+  await expect(page.locator(`.scope-pane[data-scope="${join(project, 'memory')}"]`)).toHaveCount(1);
+  await expect(page.locator('.scope-parent')).toHaveCount(0);
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(project);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();

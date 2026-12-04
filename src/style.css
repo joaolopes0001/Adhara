@@ -2647,7 +2647,6 @@ html
     .dock-menu,
     .modal-shade,
     .pane-arrange[open] > div,
-    .scope-details[open] > div,
     .canvas-legend[open] > div,
     .canvas-evidence-picker
   ) {

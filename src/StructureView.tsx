@@ -392,9 +392,7 @@ export default function StructureView({
                   as="em"
                   className="structure-own-entry"
                   text={ownEntry}
-                  note={t(
-                    'Folder with its own entry point: opening it shows a view of it next to the parent folder view',
-                  )}
+                  note={t('Folder with its own entry point')}
                 />
               )
             ) : (

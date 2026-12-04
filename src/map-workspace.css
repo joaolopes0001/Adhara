@@ -246,7 +246,6 @@
   .map-workspace {
     grid-template-columns: repeat(var(--pane-columns, 1), minmax(240px, 1fr));
   }
-  .workspace-pane .scope-parent,
   .workspace-pane .scope-location > span {
     display: none;
   }
@@ -304,52 +303,6 @@
   font-size: var(--fs-meta);
   white-space: nowrap;
 }
-.scope-header > .scope-parent {
-  font-size: var(--fs-meta);
-  padding: 3px 5px;
-  border-radius: 4px;
-  display: block;
-  white-space: nowrap;
-  max-width: 35%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.scope-header > .scope-details {
-  position: static;
-  flex-shrink: 0;
-}
-/* Why a view opened by itself (a folder with its own entry); the header keeps the containment. */
-.scope-pane > .scope-reason {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 3px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--scope-soft);
-  color: var(--scope-text);
-  font-size: var(--fs-meta);
-  flex-shrink: 0;
-}
-.scope-reason > svg {
-  color: var(--scope-accent);
-  flex-shrink: 0;
-}
-.scope-reason > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.scope-pane > .scope-reason > button {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--scope-text);
-  font-size: var(--fs-meta);
-}
 .scope-pane > .scope-header {
   container-type: inline-size;
 }
@@ -393,68 +346,9 @@
     display: none;
   }
 }
-@media (max-height: 550px) {
-  .scope-pane > .scope-reason {
-    min-height: 22px;
-    padding: 1px 9px;
-  }
-}
-.scope-details summary {
-  cursor: pointer;
-  list-style: none;
-  padding: 6px;
-  color: var(--muted);
-  border-radius: 4px;
-}
-.scope-details summary:hover {
-  background: var(--scope-soft);
-}
 /* A closed popover takes no room: its box would otherwise stretch the scroll area of the grid. */
-.scope-details:not([open]) > div,
 .pane-arrange:not([open]) > div {
   display: none;
-}
-.scope-details > div {
-  position: absolute;
-  top: 100%;
-  left: 8px;
-  right: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: 0 8px 24px #0004;
-  border-radius: 6px;
-  max-height: 240px;
-  overflow: auto;
-}
-.scope-details code {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: var(--fs-meta);
-  margin: 0;
-}
-.scope-details p {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  margin-top: 8px;
-  line-height: 1.5;
-}
-.scope-details .scope-children {
-  max-height: none;
-  display: flex;
-  flex-wrap: wrap;
-  padding: 10px 0 0;
-  gap: 6px;
-  overflow: visible;
-}
-.scope-children > span {
-  width: 100%;
-}
-.scope-details .scope-children button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
 }
 .scope-crossing-toggle {
   padding: 5px 10px;
@@ -673,9 +567,6 @@
   width: auto;
 }
 @media (max-width: 1023px) {
-  .scope-header > .scope-parent {
-    max-width: 85px;
-  }
   .brand {
     font-size: var(--fs-ui);
   }
@@ -721,13 +612,7 @@
     padding: 4px 8px;
   }
 }
-/* With the containment in the header (also in a view that opened by itself), a narrow header keeps the
-   selected name readable: the containment shrinks first and the "Child of {parent}" label goes. */
-.scope-header > .scope-parent {
-  flex: 0 4 auto;
-  min-width: 48px;
-  max-width: 30%;
-}
+/* A narrow header keeps the selected name readable. */
 .scope-header > .scope-location {
   flex: 1 1 auto;
   min-width: 56px;

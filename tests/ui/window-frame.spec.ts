@@ -2,7 +2,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, selectFile, showMap, statusTrigger, writeTree } from './helpers';
+import {
+  enterProject,
+  openBeside,
+  openOnly,
+  selectFile,
+  showMap,
+  statusTrigger,
+  writeTree,
+} from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
 
 // The frame of the window: one bar on top (location, mode of a single view, Reler, Projetos, Mais) and
@@ -134,17 +142,25 @@ test('frame: with one view there is no view header nor strip of views; with two,
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText(name);
   await expect(page.locator('.app-header .view-mode')).toHaveCount(1);
 
-  // A file in the folder with its own AGENTS.md opens a second view beside the first.
+  // A file in the folder with its own AGENTS.md stays in the one view; the folder, opened beside by its
+  // inspector, is a second view beside the first.
   await selectFile(page, join(root, 'filho', 'contexto.md'));
   const parent = page.locator(`[data-pane-id="scope:${root}"]`);
   const child = page.locator(`[data-pane-id="scope:${root}/filho"]`);
+  await expect(page.locator('.scope-header')).toHaveCount(0);
+  await expect(child).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Localização' })
+    .getByRole('button', { name: 'filho', exact: true })
+    .click();
+  await openBeside(page);
   await expect(page.locator('.scope-header')).toHaveCount(2);
   await expect(page.locator('.workspace-view-strip')).toBeVisible();
   await expect(page.locator('.workspace-view-tab')).toHaveCount(2);
   await expect(page.locator('.app-header .view-mode')).toHaveCount(0);
   await expect(child.getByRole('button', { name: 'Minimizar vista filho' })).toBeVisible();
-  // The new view opens in the mode of the view the file was chosen from (the Estrutura); its map is one
-  // switch away.
+  // The new view opens in the mode of the view the folder was chosen from (the Estrutura); its map is
+  // one switch away.
   await expect(child.getByRole('button', { name: 'Estrutura de filho' })).toHaveAttribute(
     'aria-pressed',
     'true',

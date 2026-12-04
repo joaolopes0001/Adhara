@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sessionHeaders, showFileMap } from './helpers';
+import { openBeside, sessionHeaders, showFileMap } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 async function fixture(page: Page, dense = false) {
@@ -38,11 +38,19 @@ async function fixture(page: Page, dense = false) {
   return { root, parent };
 }
 
-/** A folder chosen in the tree, as its name in the details of the view did: it opens the folder. */
+/**
+ * A folder with its own entry chosen in the tree, which shows it in the same view, and opened beside by
+ * its inspector.
+ */
 async function openFolder(page: Page, path: string) {
   await page.locator('.explorer').getByTitle(path, { exact: true }).click();
+  await expect(page.locator(`.scope-pane[data-scope="${path}"]`)).toHaveCount(0);
+  await openBeside(page);
   await expect(page.locator(`.scope-pane[data-scope="${path}"]`)).toBeVisible();
 }
+/** A file chosen in the tree. */
+const choose = (page: Page, path: string) =>
+  page.locator('.explorer').getByTitle(path, { exact: true }).click();
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -55,9 +63,9 @@ test('navigation review: closing inactive pane preserves active selection', asyn
   const { root, parent } = await fixture(page);
   await openFolder(page, `${root}/alpha`);
   await openFolder(page, `${root}/beta`);
-  await parent.locator('.scope-location button').click();
+  await choose(page, join(root, 'AGENTS.md'));
   await expect(parent).toHaveAttribute('data-active', 'true');
-  // A child folder view closes by "Fechar vista".
+  // A folder view opened beside closes by "Fechar vista".
   await page.getByRole('button', { name: 'Fechar vista alpha', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   await expect(parent).toHaveAttribute('data-active', 'true');
@@ -92,6 +100,7 @@ test('navigation review: dense parallel canvas discloses omitted relations', asy
     .toBeGreaterThanOrEqual(180);
   await expect(parent.locator('.file-tile.focused')).toBeInViewport({ ratio: 0.9 });
   await openFolder(page, `${root}/alpha`);
+  await choose(page, join(root, 'AGENTS.md'));
   const counter = parent.locator('.canvas-caption > span:last-child');
   await expect(counter).toContainText('no inspetor');
   // Two views leave no room for the counts in the header line of the map: they leave it whole for

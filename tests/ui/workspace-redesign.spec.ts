@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { sessionHeaders, showMap } from './helpers';
+import { openBeside, sessionHeaders, showMap } from './helpers';
 
 async function resetWorkspace(page: Page) {
   const headers = await sessionHeaders(page);
@@ -54,6 +54,14 @@ async function selectFile(page: Page, path: string) {
   await page.getByLabel('Buscar arquivos').fill(path);
   await page.locator(`.search-results button[title="${path}"]`).click();
   await page.getByRole('button', { name: 'Limpar busca' }).click();
+}
+
+/** Folders with their own entry, each chosen in the tree and opened beside by its inspector. */
+async function beside(page: Page, root: string, names: string[]) {
+  for (const name of names) {
+    await page.locator('.explorer').getByTitle(join(root, name), { exact: true }).click();
+    await openBeside(page);
+  }
 }
 
 test('workspace redesign: selection reads on the right, manifest evidence and drafts remain tied to real files', async ({
@@ -208,6 +216,7 @@ test('workspace redesign: four quadrants move in every direction and minimized v
   page,
 }) => {
   const { root } = await openFixture(page);
+  await beside(page, root, ['alpha', 'beta', 'gamma']);
   for (const child of ['alpha', 'beta', 'gamma'])
     await selectFile(page, join(root, child, 'context.md'));
   await runMoreAction(page, 'Recolher painéis');
@@ -321,6 +330,8 @@ test('workspace redesign: two views can switch from side by side to top and bott
   page,
 }) => {
   const { root } = await openFixture(page);
+  // alpha has its own AGENTS.md: opened beside by its inspector, it is the second view.
+  await beside(page, root, ['alpha']);
   await selectFile(page, join(root, 'alpha/context.md'));
   await runMoreAction(page, 'Recolher painéis');
   const parent = page.locator(`[data-pane-id="scope:${root}"]`);
@@ -374,11 +385,12 @@ test('workspace redesign: long source remains readable beside two scopes with co
 }) => {
   const { root } = await openFixture(page);
   await page.setViewportSize({ width: 1512, height: 806 });
+  await beside(page, root, ['alpha']);
   await selectFile(page, join(root, 'alpha/context.md'));
   await expect(page.locator('.inspector .source-code')).toContainText(
     '30. Uma observação documental',
   );
-  // Chosen from the Estrutura, the file opened its view on the Estrutura; its map is one switch away.
+  // Opened beside from the Estrutura, the view of alpha is on the Estrutura; its map is one switch away.
   await page.getByRole('button', { name: 'Mapa de alpha', exact: true }).click();
   await expect(page.locator('.map-workspace')).toHaveAttribute('data-visible-panes', '2');
   await page.screenshot({ path: test.info().outputPath('workspace-reader-desktop.png') });
@@ -409,6 +421,8 @@ test('workspace redesign: minimizing a large canvas never creates invisible over
   // minimized, so the whole grid is.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await showMap(page);
+  await beside(page, root, ['alpha']);
+  await selectFile(page, join(root, 'AGENTS.md'));
   await selectFile(page, join(root, 'alpha/context.md'));
   const name = root.split('/').at(-1)!;
   await page.getByRole('button', { name: `Ativar vista ${name}`, exact: true }).click();

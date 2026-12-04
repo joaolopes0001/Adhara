@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowRight, ChevronRight, FolderOpen, Info, ListTree, Network } from 'lucide-react';
+import { ArrowRight, ChevronRight, FolderOpen, ListTree, Network } from 'lucide-react';
 import Canvas from './Canvas';
 import StructureView from './StructureView';
 import type { Model } from './types';
@@ -72,7 +72,6 @@ export function ScopePane({
   onEdge,
   onMode,
   onFileContext,
-  onClose,
   showConventions,
   parallel,
   header,
@@ -90,18 +89,16 @@ export function ScopePane({
   onMode: (mode: ViewMode) => void;
   /** The map of this view on the context of its selected file, instead of its folder. */
   onFileContext: () => void;
-  /** Closes only this view; its directory stays open. */
-  onClose: () => void;
   showConventions: boolean;
   parallel: boolean;
   /**
-   * The header of the view (name, location, containment, mode, details, arrangement): only with two or
-   * more views. A single view is named by the top bar, which also holds its Structure | Map.
+   * The header of the view (name, location, mode, arrangement): only with two or more views. A single
+   * view is named by the top bar, which also holds its Structure | Map.
    */
   header: boolean;
   controls: ReactNode;
 }) {
-  const { t, plural, rich } = useI18n();
+  const { t, plural } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const inspect = (id: string) => {
     onSelect(view.selected);
@@ -109,32 +106,9 @@ export function ScopePane({
   };
   const [limit, setLimit] = useState(30);
   const node = model.nodes.find((n) => n.id === view.selected);
-  const name = view.path.split('/').at(-1) || view.path;
   const mode = viewMode(model, view);
   // The Map of a folder: a folder selected, or a file whose view was switched to Map (its folder).
   const folderShown = node?.kind === 'directory' || !!view.folderMap;
-  const parent = paths.filter((path) => path !== view.path && within(view.path, path)).at(-1);
-  const levels = parent ? view.path.slice(parent.length).split('/').filter(Boolean).length : 0;
-  const containment = parent
-    ? plural(levels, 'Child of {parent} · +{count} level', 'Child of {parent} · +{count} levels', {
-        parent: parent.split('/').at(-1)!,
-      })
-    : '';
-  // A folder with its own entry that is not an opened root: its view opened by the scope rule.
-  const ownEntries = model.roots.some((root) => root.path === view.path)
-    ? []
-    : model.nodes
-        .filter((item) => item.kind === 'entry' && dirname(item.path) === view.path)
-        .map((item) => item.name);
-  const reason = ownEntries.length
-    ? ownEntries.length > 1
-      ? t('{name} has its own {first} and {second}', {
-          name,
-          first: ownEntries.slice(0, -1).join(', '),
-          second: ownEntries.at(-1)!,
-        })
-      : t('{name} has its own {entry}', { name, entry: ownEntries[0] })
-    : '';
   // Structure of a file: its folder (the nearest inventoried one in this view), with the file marked.
   const folder = useMemo(() => {
     if (node?.kind === 'directory') return view.selected;
@@ -146,10 +120,13 @@ export function ScopePane({
       path = dirname(path);
     return path && within(path, view.path) ? path : view.path;
   }, [model.nodes, node?.kind, view.selected, view.path]);
+  // The map of a file is read in the folder with its own entry that holds it (the root of the view, or
+  // a folder inside it entered in the same view), as in a view of that folder.
+  const scope = scopeFor(view.selected, paths) ?? view.path;
   const scoped = useMemo(() => {
     const nodes = model.nodes.filter(
       (item) =>
-        scopeFor(item.path, paths) === view.path ||
+        scopeFor(item.path, paths) === scope ||
         (node?.kind === 'directory' && dirname(item.path) === view.selected),
     );
     const ids = new Set(nodes.map((node) => node.id));
@@ -165,16 +142,16 @@ export function ScopePane({
       nodes: [
         ...nodes.map((node) => ({
           ...node,
-          root: view.path,
-          relative: node.path === view.path ? '.' : node.path.slice(view.path.length + 1),
+          root: scope,
+          relative: node.path === scope ? '.' : node.path.slice(scope.length + 1),
         })),
         ...boundary,
       ],
       edges,
       roots: [
         {
-          path: view.path,
-          name: view.path.split('/').at(-1) || view.path,
+          path: scope,
+          name: scope.split('/').at(-1) || scope,
           parent: null,
           level: 0,
           entries: nodes.filter((node) => node.kind === 'entry').map((node) => node.id),
@@ -182,7 +159,7 @@ export function ScopePane({
       ],
     };
     return scoped;
-  }, [model, paths, view.path, view.selected, node?.kind]);
+  }, [model, paths, scope, view.selected, node?.kind]);
   // The references that cross the edge of the folder on the screen (the Structure's folder), at any depth.
   const crossing = useMemo(
     () =>
@@ -200,11 +177,6 @@ export function ScopePane({
       .sort((a, b) => b.path.length - a.path.length)[0];
     return root ? `${root.name}/${path.slice(root.path.length + 1)}`.replace(/\/$/, '') : path;
   };
-  const children = paths.filter(
-    (path) =>
-      path !== view.path &&
-      paths.filter((ancestor) => ancestor !== path && within(path, ancestor)).at(-1) === view.path,
-  );
   return (
     <section
       className={`scope-pane ${parallel ? 'parallel' : ''}`}
@@ -224,76 +196,9 @@ export function ScopePane({
               {view.selected === view.path ? '.' : view.selected.slice(view.path.length + 1)}
             </button>
           </div>
-          {parent && (
-            <span className="scope-parent" title={t('Folder containment · {parent}', { parent })}>
-              {containment}
-            </span>
-          )}
           <ViewModeToggle model={model} view={view} onMode={onMode} />
-          <details className="scope-details">
-            <summary
-              aria-label={t('Folder details: {name}', { name: view.path.split('/').at(-1)! })}
-              title={t('Path and subfolders')}
-            >
-              <Info size={14} />
-            </summary>
-            <div>
-              <code>{view.path}</code>
-              {parent && (
-                <p>
-                  {t(
-                    'Folder containment · {parent} ({containment}). It does not state a run-time dependency.',
-                    { parent, containment },
-                  )}
-                </p>
-              )}
-              {children.length > 0 && (
-                <div className="scope-children">
-                  <span>{t('Subfolders with their own entry point:')}</span>
-                  {children.map((path) => (
-                    <button
-                      key={path}
-                      title={path}
-                      onClick={(event) => {
-                        onSelect(path);
-                        event.currentTarget.closest('details')?.removeAttribute('open');
-                      }}
-                    >
-                      {path.slice(view.path.length + 1)} <ChevronRight size={12} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </details>
           {controls}
         </header>
-      )}
-      {reason && (
-        <div
-          className="scope-reason"
-          role="note"
-          title={
-            parent
-              ? t(
-                  'Opened automatically: {reason} · Folder containment · {parent} ({containment})',
-                  {
-                    reason,
-                    parent,
-                    containment,
-                  },
-                )
-              : t('Opened automatically: {reason}', { reason })
-          }
-        >
-          <span>
-            {rich('Opened automatically: <b>{reason}</b>', {
-              reason,
-              b: (chunks) => <strong>{chunks}</strong>,
-            })}
-          </span>
-          <button onClick={onClose}>{t('Close view')}</button>
-        </div>
       )}
       {mode === 'structure' ? (
         <StructureView
@@ -305,9 +210,9 @@ export function ScopePane({
         />
       ) : (
         <Canvas
-          contextPath={view.path}
+          contextPath={scope}
           fullModel={model}
-          overviewPath={folderShown ? folder : view.path}
+          overviewPath={folderShown ? folder : scope}
           theme={theme}
           model={scoped}
           selected={folderShown ? '' : view.selected}

@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('parallel directory scopes preserve parent context, paths, history and compact navigation', async ({
+test('a folder with its own entry opens in the same view; Abrir ao lado gives it a view beside, with paths, history and compact navigation', async ({
   page,
 }) => {
   const base = mkdtempSync(join(tmpdir(), 'aae-scopes-'));
@@ -45,13 +45,20 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   await parentPane.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(location).toHaveText('AGENTS.md');
   await showFileMap(page);
-  // A reference into another scope also opens its parallel pane.
+  // A reference into a folder with its own entry stays in this view: the map of context.md, read in
+  // research, as its own view showed it.
   await parentPane.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
-  await expect(childPane.locator('.scope-location')).toContainText('context.md');
-  await expect(parentPane.locator('.scope-location')).toContainText('AGENTS.md');
-  await page.getByRole('button', { name: 'Voltar seleção' }).click();
+  await expect(location).toHaveText('context.md');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
-  // Expanding the tree does not navigate; clicking its folder name does.
+  await expect(parentPane.locator('.file-tile.focused')).toContainText('context.md');
+  await expect(
+    parentPane.locator('.react-flow__node-file').filter({ hasText: 'CLAUDE.md' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Voltar seleção' }).click();
+  await expect(location).toHaveText('AGENTS.md');
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  // Expanding the tree does not navigate; clicking its folder name does, in the same view, with no line
+  // that says a view opened by itself.
   await page.getByRole('button', { name: 'Recolher pasta research', exact: true }).click();
   await page.getByRole('button', { name: 'Expandir pasta research', exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -59,37 +66,46 @@ test('parallel directory scopes preserve parent context, paths, history and comp
     .locator('.tree-item')
     .filter({ hasText: /^researchInstruções$/ })
     .click();
+  await expect(location).toHaveText('research');
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(page.getByText(/Aberta automaticamente/)).toHaveCount(0);
+  await expect(
+    page
+      .locator('.tree-item')
+      .filter({ hasText: /^researchInstruções$/ })
+      .locator('small'),
+  ).toHaveAttribute('title', 'Pasta com instruções próprias (AGENTS.md ou CLAUDE.md)');
+  // Abrir ao lado, in the inspector of the folder, gives it a view beside, on the folder, in the mode of
+  // the view it was in (the map); the parent's view goes back to its own folder.
+  await page
+    .locator('.inspector')
+    .getByRole('button', { name: 'Abrir ao lado', exact: true })
+    .click();
   await expect(childPane).toBeVisible();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
-  // A view opened by the scope rule says why and, visible too, its containment.
-  await expect(childPane.locator('.scope-reason')).toContainText('research tem CLAUDE.md próprio');
-  // Said by its words alone: no "i" before them.
-  await expect(childPane.locator('.scope-reason svg')).toHaveCount(0);
-  expect(await childPane.locator('.scope-reason').getAttribute('title')).toContain(
-    `Contenção de pasta · ${root} (Filho de parent · +1 nível)`,
-  );
-  await expect(childPane.locator('.scope-parent')).toBeVisible();
-  await expect(childPane.locator('.scope-parent')).toHaveText('Filho de parent · +1 nível');
-  await expect(childPane.locator('.scope-parent')).toHaveAttribute(
-    'title',
-    `Contenção de pasta · ${root}`,
-  );
-  await expect(parentPane.locator('.scope-location')).toContainText('AGENTS.md');
-  await childPane.getByLabel('Detalhes da pasta research').click();
-  await expect(childPane.locator('.scope-header code')).toHaveText(child);
-  await childPane.getByLabel('Detalhes da pasta research').click();
+  await expect(page.locator('.inspector h2')).toHaveText('research');
+  await expect(
+    page.locator('.inspector').getByRole('button', { name: 'Abrir ao lado', exact: true }),
+  ).toHaveCount(0);
+  await expect(parentPane.locator('.scope-location')).toHaveText('.');
+  await expect(childPane.locator('.scope-location')).toHaveText('.');
+  // Its header: the name, with the path in the tooltip; no containment label, no details.
+  await expect(childPane.locator('.scope-name')).toHaveAttribute('title', child);
+  await expect(childPane.locator('.scope-parent, .scope-details, .scope-reason')).toHaveCount(0);
+  await expect(childPane.getByText(/Filho de/)).toHaveCount(0);
   const parentBox = await parentPane.boundingBox();
   const childBox = await childPane.boundingBox();
   expect(childBox!.x).toBeGreaterThan(parentBox!.x);
   expect(Math.abs(childBox!.y - parentBox!.y)).toBeLessThan(2);
   await page.screenshot({ path: test.info().outputPath('parallel-directory-scopes.png') });
-  // File navigation stays within this pane and exposes clickable real ancestors.
+  // File navigation inside it goes to its view and exposes clickable real ancestors.
   await page
     .locator('.tree-item')
     .filter({ hasText: /^context.md$/ })
     .click();
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
+  await expect(parentPane.locator('.scope-location')).toHaveText('.');
   await expect(
     page
       .getByRole('navigation', { name: 'Localização' })
@@ -97,6 +113,7 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   ).toHaveAttribute('title', child);
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('research');
+  await expect(page.locator('.scope-pane')).toHaveCount(2);
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await page.getByRole('button', { name: 'Avançar seleção' }).click();
@@ -114,9 +131,9 @@ test('parallel directory scopes preserve parent context, paths, history and comp
       ),
     )
     .toBe(true);
-  await expect(parentPane.locator('.file-tile.focused')).toBeInViewport({ ratio: 0.6 });
-  // The child view has a folder selected, in the mode it opened with (the map, the mode of the view the
-  // folder was chosen from): its structure, one switch away, shows the entry first among files.
+  await expect(parentPane.locator('.file-tile.entry').first()).toBeInViewport({ ratio: 0.6 });
+  // The view beside has its folder selected, in the mode it opened with (the map): its structure, one
+  // switch away, shows the entry first among files.
   await expect(
     childPane.getByRole('button', { name: 'Mapa de research', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
@@ -128,24 +145,47 @@ test('parallel directory scopes preserve parent context, paths, history and comp
   await childPane.getByRole('button', { name: 'Mapa de research', exact: true }).click();
   await expect(childPane.locator('.file-tile.entry').first()).toBeInViewport({ ratio: 0.6 });
   await page.screenshot({ path: test.info().outputPath('parallel-directory-scopes-compact.png') });
-  // A child folder view closes by "Fechar vista".
+  // The view beside closes by "Fechar vista"; the parent's view shows its folder.
   await childPane.getByRole('button', { name: 'Fechar vista research', exact: true }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
-  await expect(location).toHaveText('AGENTS.md');
-  // Re-reading reflects entry files added or removed outside the application.
+  await expect(location).toHaveText('parent');
+  // A file inside it, chosen again, stays in the one view.
   await page.setViewportSize({ width: 1536, height: 960 });
   await page
     .locator('.tree-item')
     .filter({ hasText: /^context.md$/ })
     .click();
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(location).toHaveText('context.md');
+  // Re-reading reflects entry files added or removed outside the application: without its CLAUDE.md,
+  // research is no longer a folder that opens beside; with it again, it is.
+  await page
+    .locator('.tree-item')
+    .filter({ hasText: /^researchInstruções$/ })
+    .click();
   unlinkSync(join(child, 'CLAUDE.md'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  await expect(page.locator('.scope-pane')).toHaveCount(1);
-  await expect(page.locator('.inspector h2')).toHaveText('context.md');
+  await expect(page.locator('.tree-item').filter({ hasText: /^research$/ })).toBeVisible();
+  await expect(
+    page.locator('.inspector').getByRole('button', { name: 'Abrir ao lado', exact: true }),
+  ).toHaveCount(0);
   writeFileSync(join(child, 'CLAUDE.md'), '# Restored child entry\n[Context](context.md)\n');
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await page
+    .locator('.inspector')
+    .getByRole('button', { name: 'Abrir ao lado', exact: true })
+    .click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
+  await page
+    .locator('.tree-item')
+    .filter({ hasText: /^context.md$/ })
+    .click();
+  await expect(childPane.locator('.scope-location')).toContainText('context.md');
+  // A view opened beside stays while its folder is read, also without its entry.
+  unlinkSync(join(child, 'CLAUDE.md'));
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await expect(page.locator('.scope-pane')).toHaveCount(2);
+  await expect(page.locator('.inspector h2')).toHaveText('context.md');
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
   expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(before);
   expect(errors).toEqual([]);

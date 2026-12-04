@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   enterProject,
   expectStatusMode,
+  openBeside,
   readable,
   sessionHeaders,
   showFileMap,
@@ -334,8 +335,10 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
   await enterProject(page);
   for (const name of ['alfa', 'beta', 'gama'])
     await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
-  // A child folder view (beta/servico, with its own CLAUDE.md) stays next to its project.
+  // A folder view opened beside (beta/servico, with its own CLAUDE.md) stays next to its project.
   await page.getByRole('button', { name: 'Expandir pasta servico', exact: true }).click();
+  await page.locator('.tree-item', { hasText: /^servicoInstruções$/ }).click();
+  await openBeside(page);
   await page.locator('.tree-item', { hasText: /^runbook\.md$/ }).click();
   await expect(tabOrder(page)).toHaveText(['alfa', 'beta', 'servico', 'gama']);
   await expect.poll(() => gridOrder(page)).toEqual(['alfa', 'beta', 'servico', 'gama']);

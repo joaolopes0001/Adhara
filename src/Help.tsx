@@ -58,7 +58,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              'A folder with its own AGENTS.md or CLAUDE.md opens a view beside its parent’s, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.',
+              'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; <b>Open beside</b>, in the inspector of the folder, gives it a view of its own, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
