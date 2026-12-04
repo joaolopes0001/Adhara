@@ -523,8 +523,8 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
  * always loaded and one with `paths:`, two skills, an agent, a command, three hooks with a script (one of
  * them missing, one without permission to execute), and files of other types.
  */
-function harnessProject() {
-  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-harness-')), 'orion');
+function harnessProject(name = 'orion') {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-harness-')), name);
   writeTree(root, {
     'CLAUDE.md':
       '# Orion\n\n@AGENTS.md\n@docs/glossario.md\n\nLeia [a arquitetura](docs/arquitetura.md).\n',
@@ -729,6 +729,52 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   );
   await close();
   expect(errors).toEqual([]);
+});
+
+test('Summary: Loaded of every project, project by project: each block named with its project, the hooks and the plugins included, each heading the name of its own region', async ({
+  page,
+}) => {
+  const first = harnessProject('orion');
+  const second = harnessProject('vega');
+  writeTree(second, {
+    'plug/.claude-plugin/plugin.json': '{"name": "plug"}',
+    'plug/skills/p1/SKILL.md': '---\nname: p1\ndescription: P1.\n---\n',
+  });
+  const close = await openOnly(page, [first, second]);
+  await page.goto('/');
+  const content = await openSummary(page, 'loaded');
+  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  const headings = content.locator('.summary-heading > span:first-child');
+  await expect(headings).toHaveText([
+    'orion · Claude Code · sempre',
+    'orion · Claude Code · sob demanda',
+    'orion · Claude Code · hooks com script',
+    'orion · Harnesses do AGENTS.md · sempre',
+    'orion · Harnesses do AGENTS.md · sob demanda',
+    'vega · Claude Code · sempre',
+    'vega · Claude Code · sob demanda',
+    'vega · Claude Code · hooks com script',
+    'vega · Plugin plug · sob demanda',
+    'vega · Harnesses do AGENTS.md · sempre',
+    'vega · Harnesses do AGENTS.md · sob demanda',
+  ]);
+  // Each hook under its project, with the path from it.
+  await expect(
+    content.locator('[data-block="hooks"]').nth(1).locator('.summary-detail'),
+  ).toHaveText([
+    '',
+    'vega/.claude/hooks/guarda.sh',
+    'vega/.claude/hooks/formata.sh',
+    'vega/.claude/hooks/falta.sh',
+  ]);
+  // Every id once, and each region named by its own heading.
+  const ids = await content.locator('[id]').evaluateAll((items) => items.map((item) => item.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  const regions = content.getByRole('region');
+  await expect(regions).toHaveCount(11);
+  for (const [index, heading] of (await headings.allTextContents()).entries())
+    await expect(regions.nth(index)).toHaveAccessibleName(heading);
+  await close();
 });
 
 test('Home: an observation without a file (the cap of relations) stays out of the rows, is said once after the count of open projects and opens the Audit of all projects at its line; a marker then opens its own level', async ({

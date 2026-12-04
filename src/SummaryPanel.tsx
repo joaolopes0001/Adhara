@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useI18n } from './i18n';
@@ -18,6 +18,7 @@ import {
   scanFacts,
   selectable,
 } from './summary';
+import type { HookFact } from './summary';
 import type { Harness, Model, Relation } from './types';
 import { analyzedExtensions, relations } from './types';
 import './summary.css';
@@ -125,15 +126,17 @@ function Block({
   numberTitle?: string;
   rows: Row[];
 }) {
+  // The same kind of block repeats with every project: the heading's id is the block's own.
+  const heading = useId();
   return (
     <section
       className="summary-block"
-      aria-labelledby={title ? `summary-block-${id}` : undefined}
+      aria-labelledby={title ? heading : undefined}
       data-block={id}
     >
       {title && (
         <h3 className="summary-heading">
-          <span id={`summary-block-${id}`}>{title}</span>
+          <span id={heading}>{title}</span>
           <span className="summary-detail">{detail}</span>
           <span
             className={`summary-number${tone ? ` tone-${tone}` : ''}`}
@@ -220,6 +223,7 @@ export function SummaryContent({
       {place(path)}
     </bdi>
   );
+  /** A harness detected at `base`, with the name of its project when every project is shown. */
   const name = (harness: Harness, base: string) => {
     const word =
       harness === 'claude-code'
@@ -227,7 +231,7 @@ export function SummaryContent({
         : harness === 'agents-md'
           ? t('AGENTS.md harnesses')
           : t('Plugin {name}', { name: base.split('/').at(-1) ?? base });
-    const root = several && !only ? model.roots.find((item) => item.path === base) : undefined;
+    const root = several && !only ? projectOf(model.roots, base) : undefined;
     return root ? t('{project} · {harness}', { project: root.name, harness: word }) : word;
   };
   const tabName = (value: SummaryTab) =>
@@ -415,8 +419,6 @@ export function SummaryContent({
   }
 
   function loaded() {
-    const groups = loadedGroups(model, chosen);
-    const hooks = hookFacts(model, chosen);
     const ruleWord = (rule: string) => {
       switch (rule) {
         case 'memory':
@@ -462,11 +464,11 @@ export function SummaryContent({
     };
     const openFile = (id: string) => (selectable(nodes.get(id)) ? () => onSelect(id) : undefined);
     const blocks: ReactNode[] = [];
-    const hooksBlock = () => (
+    const hooksBlock = (project: string, hooks: HookFact[]) => (
       <Block
-        key="hooks"
+        key={`hooks:${project}`}
         id="hooks"
-        title={t('Claude Code · hooks with a script')}
+        title={t('{harness} · hooks with a script', { harness: name('claude-code', project) })}
         number={formatNumber(hooks.length)}
         rows={hooks.map((hook) => {
           const target = nodes.get(hook.edge.target);
@@ -504,78 +506,84 @@ export function SummaryContent({
         })}
       />
     );
-    let hooksShown = false;
-    for (const group of groups) {
-      const key = `${group.harness}:${group.base}`;
-      const title = name(group.harness, group.base);
-      if (group.always)
-        blocks.push(
-          <Block
-            key={`${key}:always`}
-            id={`${group.harness}-always`}
-            title={t('{harness} · always', { harness: title })}
-            detail={plural(group.always.files.length, '{count} file', '{count} files')}
-            number={
-              group.always.complete
-                ? sizeText(group.always.bytes, t)
-                : t('at least {size}', { size: sizeText(group.always.bytes, t) })
-            }
-            tone={group.always.complete ? undefined : 'warning'}
-            numberTitle={
-              group.always.complete
-                ? undefined
-                : t('The size of a file, or a part of the imports, is not known')
-            }
-            rows={group.always.files.map((file) => ({
-              key: `always-${file.node}`,
-              name: fileName(file.node),
-              onSelect: openFile(file.node),
-              title: file.node,
-              detail: file.via
-                ? t('imported by {file}', { file: place(file.via) })
-                : ruleWord(file.rule ?? ''),
-              number: file.bytes === null ? '' : sizeText(file.bytes, t),
-            }))}
-          />,
-        );
-      if (group.onDemand.length)
-        blocks.push(
-          <Block
-            key={`${key}:demand`}
-            id={`${group.harness}-demand`}
-            title={t('{harness} · on demand', { harness: title })}
-            number={formatNumber(group.onDemand.reduce((sum, rule) => sum + rule.files.length, 0))}
-            rows={[...group.onDemand]
-              .sort((a, b) => DEMAND_ORDER.indexOf(a.rule) - DEMAND_ORDER.indexOf(b.rule))
-              .flatMap((rule) => {
-                const list = `${key}:${rule.rule}`;
-                const names = rule.files.map((path) => short(rule.rule, path));
-                return [
-                  {
-                    key: `demand-${rule.rule}`,
-                    name: demandWord(rule.rule),
-                    detail: names.join(', '),
-                    detailTitle: names.join('\n'),
-                    number: formatNumber(rule.files.length),
-                    expanded: !!open[list],
-                    onToggle: () => toggle(list),
-                  },
-                  ...listed(list, rule.files, (path) => ({
-                    key: `demand-${rule.rule}-${path}`,
-                    name: fileName(path),
-                    onSelect: () => onSelect(path),
-                    title: path,
-                  })),
-                ];
-              })}
-          />,
-        );
-      if (group.harness === 'claude-code' && hooks.length && !hooksShown) {
-        blocks.push(hooksBlock());
-        hooksShown = true;
+    // Project by project: the blocks of each harness, the hooks after those of Claude Code.
+    for (const project of only ? [only] : model.roots) {
+      const hooks = hookFacts(model, project.path);
+      let hooksShown = false;
+      for (const group of loadedGroups(model, project.path)) {
+        const key = `${group.harness}:${group.base}`;
+        const title = name(group.harness, group.base);
+        if (group.always)
+          blocks.push(
+            <Block
+              key={`${key}:always`}
+              id={`${group.harness}-always`}
+              title={t('{harness} · always', { harness: title })}
+              detail={plural(group.always.files.length, '{count} file', '{count} files')}
+              number={
+                group.always.complete
+                  ? sizeText(group.always.bytes, t)
+                  : t('at least {size}', { size: sizeText(group.always.bytes, t) })
+              }
+              tone={group.always.complete ? undefined : 'warning'}
+              numberTitle={
+                group.always.complete
+                  ? undefined
+                  : t('The size of a file, or a part of the imports, is not known')
+              }
+              rows={group.always.files.map((file) => ({
+                key: `always-${file.node}`,
+                name: fileName(file.node),
+                onSelect: openFile(file.node),
+                title: file.node,
+                detail: file.via
+                  ? t('imported by {file}', { file: place(file.via) })
+                  : ruleWord(file.rule ?? ''),
+                number: file.bytes === null ? '' : sizeText(file.bytes, t),
+              }))}
+            />,
+          );
+        if (group.onDemand.length)
+          blocks.push(
+            <Block
+              key={`${key}:demand`}
+              id={`${group.harness}-demand`}
+              title={t('{harness} · on demand', { harness: title })}
+              number={formatNumber(
+                group.onDemand.reduce((sum, rule) => sum + rule.files.length, 0),
+              )}
+              rows={[...group.onDemand]
+                .sort((a, b) => DEMAND_ORDER.indexOf(a.rule) - DEMAND_ORDER.indexOf(b.rule))
+                .flatMap((rule) => {
+                  const list = `${key}:${rule.rule}`;
+                  const names = rule.files.map((path) => short(rule.rule, path));
+                  return [
+                    {
+                      key: `demand-${rule.rule}`,
+                      name: demandWord(rule.rule),
+                      detail: names.join(', '),
+                      detailTitle: names.join('\n'),
+                      number: formatNumber(rule.files.length),
+                      expanded: !!open[list],
+                      onToggle: () => toggle(list),
+                    },
+                    ...listed(list, rule.files, (path) => ({
+                      key: `demand-${rule.rule}-${path}`,
+                      name: fileName(path),
+                      onSelect: () => onSelect(path),
+                      title: path,
+                    })),
+                  ];
+                })}
+            />,
+          );
+        if (group.harness === 'claude-code' && hooks.length && !hooksShown) {
+          blocks.push(hooksBlock(project.path, hooks));
+          hooksShown = true;
+        }
       }
+      if (hooks.length && !hooksShown) blocks.push(hooksBlock(project.path, hooks));
     }
-    if (hooks.length && !hooksShown) blocks.push(hooksBlock());
     return (
       <>
         <p className="summary-meta">

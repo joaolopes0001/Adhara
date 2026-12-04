@@ -1185,7 +1185,7 @@ export const ptBR: Pack = {
   'Output styles': 'Estilos de saída',
   'Nested CLAUDE.md': 'CLAUDE.md aninhados',
   'Nested AGENTS.md': 'AGENTS.md aninhados',
-  'Claude Code · hooks with a script': 'Claude Code · hooks com script',
+  '{harness} · hooks with a script': '{harness} · hooks com script',
   '{event} · {matcher}': '{event} · {matcher}',
   'Evidence of the hook: {file}, line {line}': 'Evidência do hook: {file}, linha {line}',
   'script not found': 'script não encontrado',
