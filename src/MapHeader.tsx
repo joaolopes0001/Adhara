@@ -37,15 +37,18 @@ export function zoomStore(): ZoomStore {
 }
 
 /**
- * What gives way when the line has no room, first to last: what was not drawn and "Focus selection"
- * leave whole for the "…" menu at the end of the line; then the name of the state shrinks to NAME_EM (as
- * the top bar shrinks the name of the project before the item shown); then "Fit" leaves too, and only
- * then the name ends where there is room. The legend and the zoom stay. A name cut ends in an ellipsis
- * and is whole in its tooltip.
+ * What gives way when the line has no room, first to last: what the map of a file left for the inspector
+ * and "Focus selection" leave whole for the "…" menu at the end of the line; then the name of the state
+ * shrinks to NAME_EM (as the top bar shrinks the name of the project before the item shown); then "Fit"
+ * leaves too, and the name ends where there is room. What the map of a folder did not draw gives way
+ * last, and stays on the line: it ends where there is room. The legend and the zoom stay. A text cut ends
+ * in an ellipsis and is whole in its tooltip.
  */
-const LEAVING = ['count', 'undrawn', 'focus', 'name', 'fit'] as const;
+const LEAVING = ['count', 'focus', 'name', 'fit'] as const;
 type Leaving = (typeof LEAVING)[number];
 const NAME_EM = 14;
+/** The least of what was not drawn that stays on the line, in em: the first number and a word. */
+const UNDRAWN_EM = 5;
 
 /**
  * The header line of a map, in the place and height of the Structure's: on the left, only what makes this
@@ -106,6 +109,8 @@ export function MapHeader({
   const outsideNote = useId();
   const box = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<Leaving[]>([]);
+  // The width left to what was not drawn when even the name has given way; undefined when it is whole.
+  const [undrawnRoom, setUndrawnRoom] = useState<number>();
   // Widths as if everything were on the line: the slots that left stay measurable, out of view.
   const fit = useCallback(() => {
     const head = box.current;
@@ -139,20 +144,42 @@ export function MapHeader({
             0,
           )
         : 0;
+    // What was not drawn, at its whole width also while it is cut.
+    const whole = (element: Element | null) =>
+      element ? Math.max(width(element), element.scrollWidth) : 0;
     const caption = head.querySelector<HTMLElement>('.canvas-caption');
     const captionGap = caption ? parseFloat(getComputedStyle(caption).columnGap) || 0 : 0;
     const out: Leaving[] = [];
-    const used = () =>
-      name(out.includes('name')) +
+    const rest = () =>
       (out.includes('count') || !slot('count') ? 0 : captionGap + width(slot('count'))) +
-      ['undrawn', 'legend', 'zoom', 'fit', 'focus']
+      (slot('undrawn') ? gap + whole(slot('undrawn')) : 0) +
+      ['legend', 'zoom', 'fit', 'focus']
         .filter((key) => slot(key) && !out.includes(key as Leaving))
         .reduce((sum, key) => sum + gap + width(slot(key)), 0) +
       (out.some((key) => key !== 'name') ? gap + width(slot('more')) : 0);
+    const used = () => name(out.includes('name')) + rest();
     for (const key of LEAVING) {
       if (used() <= room + 0.5) break;
       if (key === 'name' || slot(key)) out.push(key);
     }
+    // With everything else gone and the name at its least (its parts other than the text), what was not
+    // drawn ends where there is room.
+    const least = label
+      ? [...label.children].reduce(
+          (sum, child, index) =>
+            sum +
+            (index ? labelGap : 0) +
+            (child.classList.contains('map-head-text') ? 0 : outer(child)),
+          0,
+        )
+      : 0;
+    const over = least + rest() - room;
+    const notice = slot('undrawn');
+    const cut =
+      notice && over > 0.5
+        ? Math.max(UNDRAWN_EM * em, Math.floor(whole(notice) - over))
+        : undefined;
+    setUndrawnRoom(cut);
     // The name is not a slot: it only gives way, and the menu does not list it.
     const left = out.filter((key) => key !== 'name');
     const next = [...left].sort().join('\0');
@@ -228,12 +255,19 @@ export function MapHeader({
     away(key) ? { 'data-key': key, 'data-hidden': '', 'aria-hidden': true } : { 'data-key': key };
   const fitName = t('Fit the map');
   const outsideText = t('Part of the map out of view');
+  const outsideTitle = t('Part of the map out of view. Fit shows the whole map, smaller.');
   // Facts are read in the menu, not run.
   const fact = () => {};
   const menu: MenuAction[] = [
-    ...(away('count') ? [{ label: count, info: true, title: countTitle, onSelect: fact }] : []),
-    ...(away('undrawn') && undrawn
-      ? [{ label: undrawn, info: true, title: undrawnTitle, onSelect: fact }]
+    ...(away('count')
+      ? [
+          {
+            label: count,
+            info: true,
+            title: [count, countTitle].filter(Boolean).join('\n'),
+            onSelect: fact,
+          },
+        ]
       : []),
     ...(away('focus') && onFocus
       ? [{ label: t('Focus selection'), icon: Crosshair, onSelect: onFocus }]
@@ -242,6 +276,7 @@ export function MapHeader({
       ? [
           {
             label: outside ? t('Part of the map out of view · Fit') : fitName,
+            title: outside ? outsideTitle : undefined,
             icon: Maximize,
             onSelect: onFit,
           },
@@ -265,7 +300,12 @@ export function MapHeader({
         )}
       </div>
       {undrawn && (
-        <span className="map-head-undrawn" title={undrawnTitle} {...slot('undrawn')}>
+        <span
+          className="map-head-undrawn"
+          title={[undrawn, undrawnTitle].filter(Boolean).join('\n')}
+          data-key="undrawn"
+          style={undrawnRoom ? { maxWidth: undrawnRoom } : undefined}
+        >
           {undrawn}
         </span>
       )}
@@ -336,11 +376,7 @@ export function MapHeader({
             className={`map-tool map-fit${outside ? ' canvas-offscreen' : ''}`}
             aria-label={fitName}
             aria-describedby={outside ? outsideNote : undefined}
-            title={
-              outside
-                ? t('Part of the map out of view. Fit shows the whole map, smaller.')
-                : fitName
-            }
+            title={outside ? outsideTitle : fitName}
             onClick={onFit}
             {...slot('fit')}
           >

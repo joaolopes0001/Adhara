@@ -11,7 +11,8 @@
 }
 /* The header line (MapHeader.tsx): the place and the height of the header of the Estrutura (30 px and
    its 1 px line; 24 px in a low window), one line that never wraps. What has no room leaves whole for
-   the "…" at its end, as in the top bar; the name gives way last, with an ellipsis. */
+   the "…" at its end, as in the top bar; the name and then what was not drawn give way last, with an
+   ellipsis. */
 html .contextual-canvas > .map-head {
   position: relative;
   z-index: 6;
@@ -52,6 +53,18 @@ html .map-head .map-head-text {
 }
 html .map-head .map-head-count {
   flex: none;
+}
+html .map-head .map-head-undrawn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* An item of its "…" menu keeps one line: cut with an ellipsis, whole in its tooltip. */
+html .map-head .dock-menu button > span:not(.menu-icon-slot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Out of the line: still measured, out of view and of the keyboard; the "…" menu lists it. */
 html .map-head [data-hidden] {

@@ -523,8 +523,9 @@ test('sixty folders that all reference each other, the limit of cards and a long
   // reference with the other items.
   expect((await folderSummary(page)).items).toBe('62');
   const undrawnTitle = (await view.locator('.map-head-undrawn').getAttribute('title'))!;
+  // The tooltip says the line whole, then the limit and the references that touch those items.
   expect(undrawnTitle).toMatch(
-    /^Itens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências\n/,
+    /^37 itens além do limite de cartões · 490 setas não desenhadas\nItens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências\n/,
   );
   const hidden = Number(/com ([\d.]+) referências/.exec(undrawnTitle)![1].replaceAll('.', ''));
   const drawn = (await view

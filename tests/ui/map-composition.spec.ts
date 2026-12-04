@@ -9,6 +9,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openOnly, writeTree } from './helpers';
+import { runMoreAction } from './more-menu';
 
 const SIZES = [
   { width: 1536, height: 960 },
@@ -180,8 +181,8 @@ const overMaps = (page: Page) =>
 
 /**
  * In the page: each header line on the screen is one line of its height, every control and text
- * it shows lies inside it, no text but the name of the map is cut, and the name, when cut, is whole in
- * its tooltip. Returns the problems found.
+ * it shows lies inside it, no text but the name of the map and what the map did not draw is cut, and
+ * each, when cut, ends in an ellipsis and is whole in its tooltip. Returns the problems found.
  */
 const headerProblems = (page: Page, height: number) =>
   page.evaluate((height) => {
@@ -198,13 +199,24 @@ const headerProblems = (page: Page, height: number) =>
       if (text && text.scrollWidth > text.clientWidth + 1)
         for (const key of ['count', 'focus'])
           if (on(key)) problems.push(`name cut with ${key} on the line`);
-      // "Enquadrar" leaves only when the name at 14em would still leave no room for it.
+      // What was not drawn gives way last: cut only when the selection and "Enquadrar" have left and the
+      // name keeps none of its text.
+      const undrawn = line.querySelector<HTMLElement>('.map-head-undrawn');
+      if (undrawn && undrawn.scrollWidth > undrawn.clientWidth + 1) {
+        for (const key of ['count', 'focus', 'fit'])
+          if (on(key)) problems.push(`what was not drawn cut with ${key} on the line`);
+        if (text && text.clientWidth > 1) problems.push('what was not drawn cut before the name');
+      }
+      // "Enquadrar" leaves only when the name at 14em would still leave no room for it; a line without
+      // a name lets it leave only for what was not drawn.
       const em = parseFloat(getComputedStyle(line).fontSize);
       const fit = line.querySelector('[data-key="fit"][data-hidden]');
       const gap = parseFloat(getComputedStyle(line).columnGap);
       if (
         fit &&
-        (!text || text.clientWidth - 14 * em >= fit.getBoundingClientRect().width + gap + 1)
+        (text
+          ? text.clientWidth - 14 * em >= fit.getBoundingClientRect().width + gap + 1
+          : !undrawn)
       )
         problems.push('Enquadrar left before the name gave way');
       for (const element of line.querySelectorAll<HTMLElement>('*')) {
@@ -226,8 +238,13 @@ const headerProblems = (page: Page, height: number) =>
           getComputedStyle(element).overflow !== 'visible'
         ) {
           const label = element.closest<HTMLElement>('.map-head-label');
-          if (!element.classList.contains('map-head-text') || label?.title !== element.textContent)
-            problems.push(`cut: ${name}`);
+          const whole =
+            getComputedStyle(element).textOverflow === 'ellipsis' &&
+            (element.classList.contains('map-head-text')
+              ? label?.title === element.textContent
+              : element.classList.contains('map-head-undrawn') &&
+                !!element.title.startsWith(element.textContent + '\n'));
+          if (!whole) problems.push(`cut: ${name}`);
         }
       }
     }
@@ -695,6 +712,80 @@ test('negative: a folder map with a partial reading keeps the warning whole in i
     await expect.poll(() => headerProblems(page, size.height <= 550 ? 25 : 31)).toEqual([]);
     await expect.poll(() => overMaps(page)).toEqual([]);
   }
+});
+
+test('what a folder map did not draw gives way last on its line: cut with an ellipsis, whole in its tooltip', async ({
+  page,
+}) => {
+  // Eight items that all reference each other in one column (arrows that wait for the focus) and 30
+  // more that they reference: 39 linked items, 15 over the 24 cards.
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-map-composition-')), 'denso');
+  const hubs = Array.from({ length: 8 }, (_, i) => `hub${i}.md`);
+  const leaves = Array.from({ length: 30 }, (_, i) => `folha${String(i).padStart(2, '0')}.md`);
+  writeTree(root, {
+    'AGENTS.md': `# Denso\n${hubs.map((hub) => `[${hub}](${hub}) [${hub}](${hub})`).join('\n')}\n`,
+    ...Object.fromEntries(
+      hubs.map((hub, i) => [
+        hub,
+        `# ${hub}\n${hubs
+          .filter((other) => other !== hub)
+          .concat(leaves.filter((_, j) => j % 8 === i))
+          .map((other) => `[${other}](${other})`)
+          .join('\n')}\n`,
+      ]),
+    ),
+    ...Object.fromEntries(leaves.map((leaf) => [leaf, `# ${leaf}\n`])),
+  });
+  await open(page, [root], { width: 749, height: 396 });
+  await folderMap(page, root);
+  const line = head(page);
+  const undrawn = line.locator('.map-head-undrawn');
+  await expect(undrawn).toHaveText(
+    /^15 itens além do limite de cartões · \d+ setas não desenhadas$/,
+  );
+  const text = (await undrawn.textContent())!;
+  const cut = () => undrawn.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  // Whole on the line of the view alone.
+  expect(await cut()).toBe(false);
+  await expect.poll(() => headerProblems(page, 25)).toEqual([]);
+  // The inspector narrows the view: the selection and "Enquadrar" leave for the "…", the legend and the
+  // zoom stay, and what was not drawn stays on the line, cut with an ellipsis, whole in its tooltip.
+  await runMoreAction(page, 'Mostrar inspetor');
+  await settled(page.locator('.inspector'));
+  await expect.poll(cut).toBe(true);
+  await expect(line.locator('[data-key="fit"]')).toHaveAttribute('data-hidden', '');
+  await expect(line.locator('.canvas-legend')).toBeVisible();
+  await expect(line.locator('.map-zoom')).toBeVisible();
+  await expect(undrawn).toBeVisible();
+  expect(await undrawn.evaluate((element) => getComputedStyle(element).textOverflow)).toBe(
+    'ellipsis',
+  );
+  expect((await undrawn.getAttribute('title'))!.split('\n')).toEqual([
+    text,
+    'Itens que ficaram fora do mapa pelo limite de 24 cartões, com 15 referências',
+    'Desenhadas enquanto o ponteiro ou o foco do teclado está num dos itens delas',
+  ]);
+  await expect.poll(() => headerProblems(page, 25)).toEqual([]);
+  // The "…" lists only what left the line, and an item cut there ends in an ellipsis, whole in its
+  // tooltip.
+  await leftInTheMenu(page);
+  await line.getByRole('button', { name: 'Mais controles do mapa', exact: true }).click();
+  const items = page.getByRole('menu', { name: 'Mais controles do mapa' }).getByRole('menuitem');
+  await expect(items.filter({ hasText: 'além do limite' })).toHaveCount(0);
+  for (const item of await items.all()) {
+    const label = item.locator('span:not(.menu-icon-slot)');
+    const facts = await label.evaluate((element) => ({
+      cut: element.scrollWidth > element.clientWidth + 1,
+      ellipsis: getComputedStyle(element).textOverflow,
+      title: element.closest('[role="menuitem"]')!.getAttribute('title') ?? '',
+    }));
+    if (facts.cut) {
+      expect(facts.ellipsis).toBe('ellipsis');
+      expect(facts.title.length).toBeGreaterThan(0);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: test.info().outputPath('undrawn-cut-749.png') });
 });
 
 test('negative: a filter in front, two views, a view minimized and restored', async ({ page }) => {
