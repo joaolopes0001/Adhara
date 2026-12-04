@@ -305,6 +305,38 @@ test('summary logic: the hooks with a script, with the event, the matcher and on
   expect(hookFacts(fixture(), '/o')).toEqual([]);
 });
 
+test('summary logic: three hooks on one line of settings.local.json each have their own states, once', () => {
+  const model = fixture();
+  const hooks: [string, string, string][] = [
+    ['Stop', 'sh scripts/a.sh', 'scripts/a.sh'],
+    ['Stop', 'sh scripts/b.sh', 'scripts/b.sh'],
+    ['PreToolUse[Bash]', './scripts/falta.sh', './scripts/falta.sh'],
+  ];
+  model.edges = model.edges.filter((item) => item.kind !== 'hook');
+  model.issues = [];
+  for (const [said, command, raw] of hooks) {
+    const evidence = `${said}: ${command}`;
+    model.edges.push(
+      edge(local, `/r/${raw.replace('./', '')}`, 'hook', { line: 1, raw, evidence }),
+    );
+    model.issues.push(
+      issue('hook-local-only', {
+        node: local,
+        line: 1,
+        target: command,
+        evidence,
+        event: said.split('[')[0],
+      }),
+    );
+  }
+  model.issues.push(issue('broken', { node: local, line: 1, target: './scripts/falta.sh' }));
+  expect(hookFacts(model, '/r').map((hook) => hook.states.map((state) => state.code))).toEqual([
+    ['hook-local-only'],
+    ['hook-local-only'],
+    ['broken', 'hook-local-only'],
+  ]);
+});
+
 test('summary logic: what each harness loads, always with the sizes and on demand by rule', () => {
   const model = fixture();
   const groups = loadedGroups(model, '/r');

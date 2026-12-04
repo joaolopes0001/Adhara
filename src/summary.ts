@@ -203,15 +203,36 @@ export function hookFacts(model: Model, project = everyProject): HookFact[] {
     const key = `${issue.node}\n${issue.line}`;
     observations.set(key, [...(observations.get(key) ?? []), issue]);
   }
-  return model.edges
-    .filter((edge) => edge.kind === 'hook' && inside(edge.origin))
+  const hooks = model.edges.filter((edge) => edge.kind === 'hook' && inside(edge.origin));
+  const perLine = new Map<string, number>();
+  for (const edge of hooks) {
+    const key = `${edge.origin}\n${edge.line}`;
+    perLine.set(key, (perLine.get(key) ?? 0) + 1);
+  }
+  return hooks
     .sort((a, b) => a.origin.localeCompare(b.origin) || a.line - b.line)
     .map((edge) => {
       const said = HOOK_EVIDENCE.exec(edge.evidence);
       const found = observations.get(`${edge.origin}\n${edge.line}`) ?? [];
-      // The local-only observation is about the whole command; the others name the script as written.
+      // Several hooks may share a line (a settings file written on one line). The local-only observation
+      // is about the whole command: it has the hook's evidence, or names the command its evidence ends
+      // with; alone on its line, it is the hook's. The others name the script as written. One state per
+      // code.
+      const command = said ? edge.evidence.slice(said[0].length) : '';
+      const alone = perLine.get(`${edge.origin}\n${edge.line}`) === 1;
       const states = found
-        .filter((issue) => issue.code === 'hook-local-only' || issue.target === edge.raw)
+        .filter((issue) =>
+          issue.code !== 'hook-local-only'
+            ? issue.target === edge.raw
+            : issue.evidence
+              ? issue.evidence === edge.evidence
+              : command
+                ? issue.target === command
+                : alone,
+        )
+        .filter(
+          (issue, index, all) => all.findIndex((other) => other.code === issue.code) === index,
+        )
         .sort((a, b) => HOOK_CODES.indexOf(a.code) - HOOK_CODES.indexOf(b.code))
         .map((issue) => ({ code: issue.code, issue }));
       const event = said?.[1] ?? found.find((issue) => issue.event)?.event ?? '';
