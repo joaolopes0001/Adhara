@@ -280,6 +280,38 @@ export function loadedGroups(model: Model, project = everyProject): LoadedGroup[
   });
 }
 
+const OWN_FILES = ['CLAUDE.md', 'AGENTS.md'];
+
+/**
+ * The folders of a project below its root that hold their own `CLAUDE.md`, `AGENTS.md` or `.claude` folder,
+ * with what each holds, in the order of their paths. What is inside a `.claude` folder is part of it.
+ */
+export function ownInstructions(model: Model, project = everyProject) {
+  const inside = member(model, project);
+  const roots = new Set(model.roots.map((root) => root.path));
+  const found = new Map<string, string[]>();
+  for (const node of model.nodes) {
+    const own =
+      node.kind === 'directory'
+        ? node.name === '.claude'
+        : isCountedFile(node) && OWN_FILES.includes(node.name);
+    if (!own || outsideInventory.has(node.status) || !inside(node.id)) continue;
+    const root = projectOf(model.roots, node.id);
+    const below = root ? node.id.slice(root.path.length + 1).split('/') : [];
+    if (below.slice(0, -1).includes('.claude')) continue;
+    const folder = node.id.slice(0, node.id.lastIndexOf('/'));
+    if (roots.has(folder)) continue;
+    found.set(folder, [...(found.get(folder) ?? []), node.name]);
+  }
+  const order = [...OWN_FILES, '.claude'];
+  return [...found]
+    .map(([folder, names]) => ({
+      folder,
+      names: names.sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+    }))
+    .sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
 /** A file's path as the Summary writes it: from its project, with the project's name when it is another one. */
 export function placeOf(model: Model, path: string, project = everyProject) {
   const root = projectOf(model.roots, path);

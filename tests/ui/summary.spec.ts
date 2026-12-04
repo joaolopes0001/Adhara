@@ -731,6 +731,37 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   expect(errors).toEqual([]);
 });
 
+test('Summary: Loaded of a project with no instructions at its root says so of the root only, and lists the folders below with their own, each a link to it', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-own-')), 'grupo');
+  writeTree(root, {
+    'README.md': '# Grupo\n[Um](um/CLAUDE.md)\n',
+    'um/CLAUDE.md': '# Um\n',
+    'um/.claude/skills/k/SKILL.md': '---\nname: k\ndescription: K.\n---\n',
+    'um/.claude/agents/CLAUDE.md': '# Not an instruction of a folder\n',
+    'dois/AGENTS.md': '# Dois\n',
+    'tres/.claude/settings.json': '{}',
+    'notas/x.md': '# X\n',
+  });
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'grupo');
+  const content = await openSummary(page, 'loaded');
+  await expect(content.locator('.summary-empty')).toHaveText(
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de grupo.',
+  );
+  await expect(content.locator('.summary-heading')).toHaveText(['Pastas com instruções próprias3']);
+  await expect(content.locator('.summary-row')).toHaveText([
+    'doisAGENTS.md',
+    'tres.claude',
+    'umCLAUDE.md · .claude',
+  ]);
+  await content.locator('.summary-row').filter({ hasText: /^um/ }).getByRole('button').click();
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('um');
+  await close();
+});
+
 test('Summary: Loaded of every project, project by project: each block named with its project, the hooks and the plugins included, each heading the name of its own region', async ({
   page,
 }) => {

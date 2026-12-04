@@ -13,6 +13,7 @@ import {
   hookFacts,
   inventoryCut,
   loadedGroups,
+  ownInstructions,
   placeOf,
   referenceFacts,
   scanFacts,
@@ -255,19 +256,26 @@ export function SummaryContent({
       tabs.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus(),
     );
   }
-  /** A list that opened under its row: a page at a time, with "Show more". */
-  function listed<T>(key: string, items: T[], row: (item: T, index: number) => Row): Row[] {
-    const limit = open[key];
+  /**
+   * A list a page at a time, with "Show more": one that opened under its row, or (`first`, not nested) the
+   * rows of a block, with the first page shown.
+   */
+  function listed<T>(
+    key: string,
+    items: T[],
+    row: (item: T, index: number) => Row,
+    first = 0,
+  ): Row[] {
+    const limit = open[key] ?? first;
     if (!limit) return [];
-    const rows = items
-      .slice(0, limit)
-      .map((item, index) => ({ ...row(item, index), nested: true }));
+    const nested = !first;
+    const rows = items.slice(0, limit).map((item, index) => ({ ...row(item, index), nested }));
     if (items.length > limit)
       rows.push({
         key: `${key}-more`,
         name: t('Show more ({count})', { count: items.length - limit }),
         onSelect: () => more(key),
-        nested: true,
+        nested,
       });
     return rows;
   }
@@ -591,16 +599,46 @@ export function SummaryContent({
             ? t('From the files of {project}', { project: only.name })
             : t('From the files of the open projects')}
         </p>
-        {blocks.length ? (
-          blocks
-        ) : (
-          <p className="summary-empty">
-            {only
-              ? t('No CLAUDE.md, .claude folder, AGENTS.md or plugin in {project}.', {
-                  project: only.name,
-                })
-              : t('No CLAUDE.md, .claude folder, AGENTS.md or plugin in the open projects.')}
-          </p>
+        {blocks.length ? blocks : nothingAtTheRoot()}
+      </>
+    );
+  }
+
+  /**
+   * Without a harness detected: what the root lacks and, when there are any, the folders below it with
+   * their own instructions, each a link to the folder.
+   */
+  function nothingAtTheRoot() {
+    const folders = ownInstructions(model, chosen);
+    return (
+      <>
+        <p className="summary-empty">
+          {only
+            ? t('No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.', {
+                project: only.name,
+              })
+            : t(
+                'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of the open projects.',
+              )}
+        </p>
+        {folders.length > 0 && (
+          <Block
+            id="own-instructions"
+            title={t('Folders with their own instructions')}
+            number={formatNumber(folders.length)}
+            rows={listed(
+              'own-instructions',
+              folders,
+              ({ folder, names }) => ({
+                key: `own-${folder}`,
+                name: fileName(folder),
+                title: folder,
+                onSelect: () => onSelect(folder),
+                detail: names.join(' · '),
+              }),
+              PAGE,
+            )}
+          />
         )}
       </>
     );

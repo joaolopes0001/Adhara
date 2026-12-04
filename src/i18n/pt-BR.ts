@@ -1192,10 +1192,11 @@ export const ptBR: Pack = {
   'no permission to execute': 'sem permissão de execução',
   'only in settings.local.json': 'só em settings.local.json',
   'outside the project': 'fora do projeto',
-  'No CLAUDE.md, .claude folder, AGENTS.md or plugin in {project}.':
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin em {project}.',
-  'No CLAUDE.md, .claude folder, AGENTS.md or plugin in the open projects.':
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin nos projetos abertos.',
+  'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.':
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de {project}.',
+  'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of the open projects.':
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz dos projetos abertos.',
+  'Folders with their own instructions': 'Pastas com instruções próprias',
   'In the project {project}: references written in its files; each line counts, repeats included':
     'No projeto {project}: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
   'In the open projects: references written in their files; each line counts, repeats included':
