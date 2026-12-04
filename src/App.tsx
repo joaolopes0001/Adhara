@@ -86,6 +86,7 @@ import {
   beside,
   dirname,
   scopePaths,
+  viewFolder,
   viewFor,
   viewMode,
   visit,
@@ -94,6 +95,7 @@ import {
   withMode,
 } from './scopeNavigation';
 import type { ViewMode, Visit } from './scopeNavigation';
+import { hasFolderCard } from './folderMap';
 import Explorer from './Explorer';
 import { MenuButton } from './MenuButton';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
@@ -749,19 +751,21 @@ export default function App() {
   }, []);
   /**
    * Selects an item: a new history entry, the inspector on its File tab. It never opens the inspector by
-   * itself (see `pick`). `inherit`: the mode of a view that opens with this selection.
+   * itself (see `pick`). `inherit`: the mode of a view that opens with this selection. `fileContext`: the
+   * view that shows the file goes to the file's map, also when the file was already selected.
    */
   const select = useCallback(
-    (id: string, currentModel = model, inherit?: ViewMode) => {
+    (id: string, currentModel = model, inherit?: ViewMode, fileContext = false) => {
       setEdgeId('');
       setSourceLine(0);
       setInspectorTab('source');
       setNavigation((previous) => {
-        if (previous.entries[previous.index].selected === id) return previous;
-        const entries = [
-          ...previous.entries.slice(0, previous.index + 1),
-          visit(currentModel, previous.entries[previous.index], id, inherit),
-        ];
+        const current = previous.entries[previous.index];
+        if (current.selected === id && !fileContext) return previous;
+        let next = visit(currentModel, current, id, inherit);
+        const view = fileContext && viewFor(id, next.views);
+        if (view) next = withFileContext(next, view.path);
+        const entries = [...previous.entries.slice(0, previous.index + 1), next];
         return { entries, index: entries.length - 1 };
       });
     },
@@ -779,9 +783,17 @@ export default function App() {
     if (item?.kind === 'directory') return overview(id, inherit);
     const view = viewFor(id, visit(model, history[historyIndex], id, inherit).views);
     const structure = !!model && !!view && viewMode(model, view) === 'structure';
+    // A file left without a card on the map of its folder has no click there: chosen here, it shows its
+    // own map, and Back gives the folder map again.
+    const fileContext =
+      !!model &&
+      !!view?.folderMap &&
+      !structure &&
+      view.selected === id &&
+      !hasFolderCard(model, viewFolder(model, view), id);
     const again = id === selected;
-    select(id, model, inherit);
-    if (item && (again || structure)) show('inspector', true);
+    select(id, model, inherit, fileContext);
+    if (item && !fileContext && (again || structure)) show('inspector', true);
   }
   /**
    * A view of the folder `path` beside the others, on that folder and in the mode of the view the user is

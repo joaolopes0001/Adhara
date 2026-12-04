@@ -822,6 +822,10 @@ export function folderLayout(
   );
 }
 
+/** Whether the map of `folder` draws a card for the item `id`; which items do is the same at any geometry. */
+export const hasFolderCard = (model: Model, folder: string, id: string) =>
+  folderLayout(model, folder).shown.includes(id);
+
 type Focus = { card: (id: string) => Route[]; arrow: (id: string) => Route | null };
 const focusCache = new WeakMap<FolderLayout, Focus>();
 /**

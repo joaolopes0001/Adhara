@@ -309,6 +309,56 @@ test.describe('one change per click', () => {
     );
   });
 
+  test('a file without a card on the map of its folder: the tree, the search and the breadcrumb show its map, and Back the folder map', async ({
+    page,
+  }) => {
+    const guia = join(root, 'docs/guia.md');
+    const longo = join(root, 'docs/longo.md');
+    const folderMap = page.locator('.folder-map');
+    await start(page, root);
+    await page.locator('.structure-open', { hasText: /^docs$/ }).click();
+    // A file with a card: the switch shows the folder with it marked, and the tree opens the inspector.
+    await structureRow(page, 'guia.md').locator('.structure-open').click();
+    await close(page);
+    await mode(page, 'Mapa').click();
+    await expect(folderMap.locator('.file-tile.focused strong')).toHaveAttribute('title', guia);
+    await expandDocs(page);
+    await treeItem(page, guia).click();
+    await inspecting(page, 'guia.md');
+    await expect(folderMap).toBeVisible();
+    await close(page);
+    // longo.md has no reference with the other items of docs: the map of the folder has no card for it.
+    await mode(page, 'Estrutura').click();
+    await structureRow(page, 'longo.md').locator('.structure-open').click();
+    await close(page);
+    await mode(page, 'Mapa').click();
+    await expect(folderMap.locator('.react-flow__node-file').first()).toBeVisible();
+    await expect(tile(page, longo)).toHaveCount(0);
+    const ways: [string, () => Promise<void>][] = [
+      ['tree', () => treeItem(page, longo).click()],
+      [
+        'search',
+        async () => {
+          await page.keyboard.press('Control+k');
+          await page.getByLabel('Buscar arquivos').fill('docs/longo');
+          await page.locator('.search-results button', { hasText: 'longo.md' }).first().click();
+        },
+      ],
+      ['breadcrumb', () => location(page).click()],
+    ];
+    for (const [way, choose] of ways) {
+      await choose();
+      // The map of the file, in one click: the inspector stays closed.
+      await expect(folderMap, way).toHaveCount(0);
+      await expect(page.locator('.file-tile.focused strong'), way).toHaveAttribute('title', longo);
+      await expect(inspector(page), way).toHaveCount(0);
+      if (way === 'search') await page.getByLabel('Limpar busca').click();
+      await page.getByRole('button', { name: 'Voltar seleção' }).click();
+      await expect(folderMap, way).toBeVisible();
+      await expect(location(page), way).toHaveText('longo.md');
+    }
+  });
+
   test('in a map the first click selects, the click on the selection opens the inspector', async ({
     page,
   }) => {

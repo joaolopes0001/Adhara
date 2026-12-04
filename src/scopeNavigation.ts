@@ -9,7 +9,8 @@ export type ViewMode = 'structure' | 'map';
 /**
  * `folderMap`: the Map shows the folder of the selected file (the folder its Structure shows), with the
  * file's card marked, instead of the file's context. Set by the switch to Map; a selection made on the
- * map, or a click on the marked card, shows the context.
+ * map, a click on the marked card, or the file chosen again elsewhere when it has no card shows the
+ * context.
  */
 export type ScopeView = { path: string; selected: string; mode?: ViewMode; folderMap?: true };
 export type Visit = { selected: string; views: ScopeView[] };
@@ -46,6 +47,20 @@ export function viewMode(model: Model, view: ScopeView): ViewMode {
       ? 'structure'
       : 'map')
   );
+}
+/**
+ * The folder a view shows for its selection, in its Structure and in the map of a folder: the folder
+ * selected, or the nearest inventoried folder of the selected file inside the view.
+ */
+export function viewFolder(model: Model, view: ScopeView): string {
+  const folders = new Set(
+    model.nodes.filter((item) => item.kind === 'directory').map((item) => item.id),
+  );
+  if (folders.has(view.selected)) return view.selected;
+  let path = dirname(view.selected);
+  while (path && path !== view.path && within(path, view.path) && !folders.has(path))
+    path = dirname(path);
+  return path && within(path, view.path) ? path : view.path;
 }
 /** The open view that shows a path: the one whose folder holds it and is the deepest. */
 export function viewFor(path: string, views: ScopeView[]): ScopeView | undefined {

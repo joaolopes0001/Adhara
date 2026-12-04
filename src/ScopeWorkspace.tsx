@@ -5,7 +5,7 @@ import Canvas from './Canvas';
 import StructureView from './StructureView';
 import type { Model } from './types';
 import type { Theme } from './theme';
-import { dirname, scopeFor, viewMode, within } from './scopeNavigation';
+import { dirname, scopeFor, viewFolder, viewMode } from './scopeNavigation';
 import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import './scope-workspace.css';
@@ -106,16 +106,7 @@ export function ScopePane({
   // The Map of a folder: a folder selected, or a file whose view was switched to Map (its folder).
   const folderShown = node?.kind === 'directory' || !!view.folderMap;
   // Structure of a file: its folder (the nearest inventoried one in this view), with the file marked.
-  const folder = useMemo(() => {
-    if (node?.kind === 'directory') return view.selected;
-    const folders = new Set(
-      model.nodes.filter((item) => item.kind === 'directory').map((item) => item.id),
-    );
-    let path = dirname(view.selected);
-    while (path && path !== view.path && within(path, view.path) && !folders.has(path))
-      path = dirname(path);
-    return path && within(path, view.path) ? path : view.path;
-  }, [model.nodes, node?.kind, view.selected, view.path]);
+  const folder = useMemo(() => viewFolder(model, view), [model, view]);
   // The map of a file is read in the folder with its own entry that holds it (the root of the view, or
   // a folder inside it entered in the same view), as in a view of that folder.
   const scope = scopeFor(view.selected, paths) ?? view.path;

@@ -251,10 +251,17 @@ export async function openBeside(page: Page) {
   await button.click();
 }
 
-/** The map of the selected file: the switch shows its folder, and a click on the file its map. */
+/**
+ * The map of the selected file: the switch shows its folder, and a click on the file its map, on its
+ * marked card or, when it has no card there, on its line in the tree.
+ */
 export async function showFileMap(page: Page) {
   await showMap(page);
-  await clickMarked(page);
+  const path = await page.locator('.breadcrumbs [aria-current="location"]').getAttribute('title');
+  await expect(page.locator('.folder-map .react-flow__node').first()).toBeVisible();
+  if (await page.locator('.folder-map .file-tile.item-tile.focused').count())
+    await clickMarked(page);
+  else await page.locator(`.explorer .tree-item[title="${path}"]`).click();
   await expect(page.locator('.folder-map')).toHaveCount(0);
 }
 
