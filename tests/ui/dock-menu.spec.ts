@@ -34,7 +34,7 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
     'Alterações',
     'Filtros',
   ]);
-  await expect(dock.getByRole('checkbox', { name: 'Convenções' })).toBeVisible();
+  await expect(dock.getByRole('checkbox')).toHaveCount(0);
   const more = moreButton(page);
   await expect(more).toHaveAttribute('aria-haspopup', 'menu');
   await expect(more).toHaveAttribute('aria-expanded', 'false');

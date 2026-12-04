@@ -46,16 +46,13 @@ export function contextualGraph(
   model: Model,
   selected: string,
   trace: Trace | null,
-  showConventions: boolean,
   _folder: string,
   filter?: FilterResult,
   isolate = false,
 ) {
   const byId = nodeIndex(model);
   const steps = new Set(trace?.found ? trace.steps.map((step) => step.edge) : []);
-  const allowed = model.edges.filter(
-    (edge) => showConventions || edge.kind !== 'scope' || steps.has(edge.id),
-  );
+  const allowed = model.edges.filter((edge) => edge.kind !== 'scope' || steps.has(edge.id));
   const visible = new Set<string>(trace?.found ? trace.nodes : []);
   if (selected) visible.add(selected);
   const neighbors = allowed.filter((edge) => edge.source === selected || edge.target === selected);

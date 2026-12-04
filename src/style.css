@@ -481,16 +481,6 @@ button.icon-button.active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.convention-toggle {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-.convention-toggle input {
-  accent-color: #44576c;
-}
 .canvas-wrap {
   flex: 1;
   min-height: 190px;
@@ -1872,12 +1862,6 @@ html .dock-tools > button.active {
   background: var(--scope-soft);
   color: var(--accent);
 }
-html .dock-tools .convention-toggle {
-  margin-left: auto;
-  white-space: nowrap;
-  font-size: var(--fs-meta);
-  padding: 0 7px;
-}
 html .app-shell .inspector {
   width: var(--inspector-width);
   min-width: 260px;
@@ -2326,9 +2310,6 @@ html .welcome-actions button {
   }
   html .dock-tools > button {
     padding: 5px 7px;
-  }
-  html .dock-tools .convention-toggle {
-    padding: 0 3px;
   }
   html .welcome {
     padding: 28px 42px;

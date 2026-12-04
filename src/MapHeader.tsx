@@ -60,7 +60,6 @@ export function MapHeader({
   undrawn,
   undrawnTitle,
   drawn,
-  conventions,
   summed = false,
   unnumbered = false,
   zoom,
@@ -83,7 +82,6 @@ export function MapHeader({
   undrawnTitle?: string;
   /** A map is drawn (a folder without references between its items says so in words instead). */
   drawn: boolean;
-  conventions: boolean;
   /** The map of a folder: the legend also says what the width of an arrow is. */
   summed?: boolean;
   /** Every arrow with more than one reference has its number drawn: an arrow without one has one. */
@@ -308,7 +306,6 @@ export function MapHeader({
               <span>→ {t('Reference direction')}</span>
               <span>↙ {t('Files that reference it')}</span>
               <span>↗ {t('Files it references')}</span>
-              {conventions && <span>┄ {t('Convention / hierarchy')}</span>}
               {summed && <small>{t('Thicker arrow: more references')}</small>}
               {summed && unnumbered && <small>{t('Arrow without a number: 1 reference')}</small>}
               {summed && <small>{t('“inside” on a card: references between its own files')}</small>}

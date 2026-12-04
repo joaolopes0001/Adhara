@@ -212,13 +212,11 @@ export default function StructureView({
   model,
   directory,
   highlight,
-  showConventions,
   onSelect,
 }: {
   model: Model;
   directory: string;
   highlight?: string;
-  showConventions: boolean;
   /** Files are selected (the list stays, the inspector opens on them); folders are navigated to. */
   onSelect: (id: string) => void;
 }) {
@@ -245,7 +243,7 @@ export default function StructureView({
     return map;
   }, [model.nodes]);
   // Distinct files on the other end, as the inspector and the cards of a map count them.
-  const tallies = fileTallies(model, showConventions);
+  const tallies = fileTallies(model);
   // A filter keeps the folders on the way to every kept file.
   const keptFolders = useMemo(() => {
     if (!include) return null;
@@ -405,7 +403,7 @@ export default function StructureView({
           {folder ? (
             // A folder: what crosses its edge, in distinct files (the sums of the map of its parent).
             (() => {
-              const edge = folderBoundary(model, node.path, showConventions);
+              const edge = folderBoundary(model, node.path);
               return (
                 <>
                   <Count

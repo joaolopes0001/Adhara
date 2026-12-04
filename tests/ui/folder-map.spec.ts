@@ -547,7 +547,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
   await expect(list.locator('.load-more')).toHaveCount(0);
 });
 
-test('conventions, filters and trace beside the folder map; the Estrutura sums folders; nested projects count once', async ({
+test('no conventions, filters and trace beside the folder map; the Estrutura sums folders; nested projects count once', async ({
   page,
 }) => {
   const lab = laboratory();
@@ -563,13 +563,14 @@ test('conventions, filters and trace beside the folder map; the Estrutura sums f
     '2 arquivos · 1 dentro',
   );
 
-  // Convenções adds the convention relations to the sums (dashed when they are all there is).
-  await page.getByRole('checkbox', { name: 'Convenções' }).check();
-  await expect(view.locator('.canvas-caption > span:last-child')).toContainText('44 referências');
-  await expect(arrow(view, at('AGENTS.md'), at('convencao'))).toHaveAttribute('data-count', '2');
-  expect((await routeProblems(view)).problems).toEqual([]);
-  await page.getByRole('checkbox', { name: 'Convenções' }).uncheck();
+  // The convention relations are never summed, and there is no box to add them: the count stays, and
+  // no arrow is dashed.
+  await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
+  await expect(page.locator('.convention-toggle')).toHaveCount(0);
   await expect(view.locator('.canvas-caption > span:last-child')).toContainText('42 referências');
+  await expect(view.locator('[style*="dasharray"]')).toHaveCount(0);
+  await expect(view.locator('.canvas-legend')).not.toContainText('Convenção');
+  expect((await routeProblems(view)).problems).toEqual([]);
 
   // The trace opens beside and gives the folder map back when cleared.
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();

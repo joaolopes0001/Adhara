@@ -93,9 +93,9 @@ const filter = (
   files: string[],
   kind: MapFilter['kind'] = 'connections',
   direction: MapFilter['direction'] = 'both',
-): MapFilter => ({ id: 'test', name: 'Test', files, kind, direction, conventions: false });
+): MapFilter => ({ id: 'test', name: 'Test', files, kind, direction });
 
-test('manual filters: exact paths, incoming/outgoing, conventions and source model unchanged', () => {
+test('manual filters: exact paths, incoming/outgoing, never the conventions, and source model unchanged', () => {
   const a = '/r/CLAUDE.md',
     b = '/r/child/CLAUDE.md',
     c = '/r/c.md',
@@ -111,7 +111,12 @@ test('manual filters: exact paths, incoming/outgoing, conventions and source mod
   expect([...evaluateFilter(original, filter([a], 'connections', 'incoming')).edges]).toEqual([
     c + '>' + a,
   ]);
-  expect(evaluateFilter(original, { ...filter([a]), conventions: true }).edges.size).toBe(4);
+  // The convention a → d is never part of a filter, also in one saved with the former option.
+  const both = evaluateFilter(original, filter([a]));
+  expect(both.edges.size).toBe(3);
+  expect(both.nodes.has(d)).toBe(false);
+  const former = { ...filter([a]), conventions: true } as MapFilter;
+  expect(evaluateFilter(original, former).edges.size).toBe(3);
   expect(JSON.stringify(original)).toBe(before);
 });
 
@@ -129,7 +134,7 @@ test('manual filters: shortest paths across n files, reverse traversal, cycles a
   const reverse = evaluateFilter(graph, filter([d, a], 'paths', 'both'));
   expect(reverse.reversed.has(c + '>' + d)).toBe(true);
   expect(reverse.disconnected).toEqual([]);
-  const isolated = contextualGraph(graph, a, null, false, '', reverse, true);
+  const isolated = contextualGraph(graph, a, null, '', reverse, true);
   expect(
     isolated.bundles
       .flatMap((bundle) => bundle.relations)
@@ -153,7 +158,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   const result = evaluateFilter(graph, filter([names[0], names.at(-1)!], 'paths', 'outgoing'));
   expect(result.nodes.size).toBe(95);
   expect(result.edges.size).toBe(94);
-  expect(contextualGraph(graph, names[0], null, false, '', result, true).files).toHaveLength(95);
+  expect(contextualGraph(graph, names[0], null, '', result, true).files).toHaveLength(95);
   const limited = evaluateFilter(graph, filter([names[0], names.at(-1)!], 'paths'), 3);
   expect(limited.limited).toBe(true);
   expect(limited.disconnected).toEqual([]);
@@ -177,13 +182,32 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(evaluateFilter(graph, filter(['/r/deleted.md'])).missing).toEqual(['/r/deleted.md']);
   // Browser storage can be unavailable (including when evaluated outside a browser).
   expect(readFilters()).toEqual([]);
+  // A filter saved with the former `conventions` option loads, without it; one without the field too.
+  const saved = (stored: unknown) => {
+    const storage = new Map([['aae-map-filters', JSON.stringify(stored)]]);
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: (key: string) => storage.get(key) ?? null },
+    });
+    try {
+      return readFilters();
+    } finally {
+      if (own) Object.defineProperty(globalThis, 'localStorage', own);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  };
+  const old = { id: 'f1', name: 'Old', files: ['/r/a.md'], kind: 'connections', direction: 'both' };
+  expect(saved([{ ...old, conventions: true }])).toEqual([old]);
+  expect(saved([{ ...old, conventions: false }])).toEqual([old]);
+  expect(saved([old])).toEqual([old]);
 });
 
 test('directory map: immediate children, current directory excluded, nested scopes and limits explicit', () => {
   const graph = model(['/r', '/r/CLAUDE.md', '/r/child', '/r/child/CLAUDE.md'], []);
   graph.nodes[0].kind = graph.nodes[2].kind = 'directory';
   // The map of a folder is its items (src/folderMap.ts): the direct children, never the folder itself.
-  const content = folderSums(graph, '/r', false);
+  const content = folderSums(graph, '/r');
   expect(content.items.map((item) => item.id)).toEqual(['/r/child', '/r/CLAUDE.md']);
   expect(content.items.some((item) => item.id === '/r')).toBe(false);
 });
@@ -373,9 +397,10 @@ test('map first: directory identity, manual highlight, independent views, themes
   expect(errors).toEqual([]);
 });
 
-// "Include scope conventions" was cut in half at the bottom of the dialog at 1512×671 with one file
-// chosen: the list of files found gives way first, so every field stays whole; past its least height,
-// the editor scrolls (an open "targets not found" list, or a lower window).
+// The last field was cut in half at the bottom of the dialog at 1512×671 with one file chosen: the list
+// of files found gives way first, so every field stays whole; past its least height, the editor scrolls
+// (an open "targets not found" list, or a lower window). The last field is now "targets not found": the
+// option to include the scope conventions is gone.
 test('filter dialog: at 1512×671 the last field stays whole; the list of files found gives way first', async ({
   page,
 }) => {
@@ -397,10 +422,12 @@ test('filter dialog: at 1512×671 the last field stays whole; the list of files 
   const dialog = page.getByRole('dialog', { name: 'Filtros do mapa' });
   await dialog.locator('.filter-candidates button').first().click();
   await expect(dialog.locator('.filter-files > div')).toHaveCount(2);
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog).not.toContainText('convenç');
   const room = () =>
     dialog.evaluate((element) => {
       const editor = element.querySelector('.filter-editor')!;
-      const last = element.querySelector('.filter-conventions')!.getBoundingClientRect();
+      const last = element.querySelector('.filter-unresolved')!.getBoundingClientRect();
       return {
         overflow: editor.scrollHeight - editor.clientHeight,
         lastInside: last.bottom <= editor.getBoundingClientRect().bottom + 0.5,

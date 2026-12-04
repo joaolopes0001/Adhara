@@ -812,7 +812,6 @@ export const ptBR: Pack = {
   '{count} target not found | {count} targets not found':
     '{count} citado não encontrado | {count} citados não encontrados',
   'First {limit} of {count}. Narrow the search.': 'Primeiros {limit} de {count}. Refine a busca.',
-  'Include scope conventions': 'Incluir convenções de escopo',
   'Select at least two files.': 'Selecione ao menos dois arquivos.',
   '{count} file selected | {count} files selected':
     '{count} arquivo selecionado | {count} arquivos selecionados',
@@ -820,14 +819,12 @@ export const ptBR: Pack = {
   'Save and open view': 'Salvar e abrir vista',
   '{count} element | {count} elements': '{count} elemento | {count} elementos',
   'partial result': 'resultado parcial',
-  '{kind} · {direction} · {scope}.': '{kind} · {direction} · {scope}.',
+  '{kind} · {direction}.': '{kind} · {direction}.',
   'One shortest path per pair': 'Um menor caminho por par',
   'Direct relations': 'Relações diretas',
   'both directions': 'ambos os sentidos',
   'incoming': 'entradas',
   'following the arrows': 'seguindo as setas',
-  'includes conventions': 'inclui convenções',
-  'explicit references': 'referências explícitas',
   'No relation found.': 'Nenhuma relação encontrada.',
   'Partial result: limit of {limit} elements, 600 relation pairs or search budget reached. {omitted} relations/paths omitted. Refine the filter; the paths shown stay complete.':
     'Resultado parcial: limite de {limit} elementos, 600 pares de relação ou orçamento de busca atingido. {omitted} relações/caminhos omitidos. Refine o filtro; caminhos exibidos permanecem completos.',
@@ -1030,7 +1027,6 @@ export const ptBR: Pack = {
   'Map legend': 'Legenda do mapa',
   'Legend': 'Legenda',
   'Reference direction': 'Direção da referência',
-  'Convention / hierarchy': 'Convenção / hierarquia',
   'Thicker arrow: more references': 'Seta mais grossa: mais referências',
   'Zoom of the map': 'Zoom do mapa',
   'Zoom out of the map': 'Afastar mapa',
@@ -1136,8 +1132,8 @@ export const ptBR: Pack = {
     'A <b>Estrutura</b> lista pastas e arquivos com a classe, quantos arquivos cada um cita, quantos o citam e as observações. Um clique num arquivo abre o inspetor.',
   'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked: a click on the file shows its relations, and another opens the inspector.':
     'O <b>Mapa</b> de uma pasta soma as referências entre os itens dela; o número na seta abre a lista. Num cartão, ↙ e ↗ são os números da Estrutura, e “dentro” conta as referências entre os arquivos dele. Com um arquivo selecionado, o Mapa mostra a pasta dele com o arquivo marcado: um clique no arquivo mostra as relações dele, e outro abre o inspetor.',
-  '<b>Legend</b> names the colors and the arrows of the map. <b>Conventions</b> draws dashed arrows from each instructions file to the files under its folder: a convention, not a written reference.':
-    '<b>Legenda</b> nomeia as cores e as setas do mapa. <b>Convenções</b> desenha setas tracejadas de cada arquivo de instruções para os arquivos sob a pasta dele: uma convenção, não uma referência escrita.',
+  '<b>Legend</b> names the colors and the arrows of the map.':
+    '<b>Legenda</b> nomeia as cores e as setas do mapa.',
   'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.':
     'O botão da casinha mostra o <b>Início</b>. Numa vista, <b>–</b> oculta o projeto; <b>Remover da tela</b>, no menu do projeto na árvore, o fecha; <b>×</b>, no Início ou em Abrir projeto, o exclui.',
   'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; <b>Open beside</b>, in the inspector of the folder, gives it a view of its own, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.':
@@ -1215,9 +1211,6 @@ export const ptBR: Pack = {
   '{changes} since the baseline scan': '{changes} desde a leitura de referência',
   'No change since the baseline scan': 'Nenhuma alteração desde a leitura de referência',
   'Create and manage filters': 'Criar e gerenciar filtros',
-  'Conventions are set when editing the filter': 'Convenções são definidas ao editar o filtro',
-  'Include scope conventions in the folder map': 'Incluir convenções de escopo no mapa da pasta',
-  'Conventions': 'Convenções',
   'Scanning…': 'Lendo arquivos…',
   'Files read for references, out of all those listed (without folders or symbolic links). In a scan cut by the item limit, the total adds the files left out':
     'Arquivos lidos em busca de referências, de todos os listados (sem pastas nem links simbólicos). Numa leitura cortada pelo limite de itens, o total soma os arquivos que ficaram de fora',

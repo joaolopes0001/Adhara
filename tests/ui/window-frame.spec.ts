@@ -503,7 +503,8 @@ for (const size of [
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
     // The list stays; the map of the file is one switch away.
     await showMap(page);
-    await expect(page.getByRole('checkbox', { name: 'Convenções' })).toBeVisible();
+    await expect(page.locator('.react-flow').first()).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
     await resize(page, size);
     await expect.poll(() => statusCut(page)).toEqual([]);
     // One control on the right, whole and in view, in its short form in the narrow window; no "Estado"

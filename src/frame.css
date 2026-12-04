@@ -213,11 +213,6 @@ html .app-footer .dock-tools > button {
   padding: 4px 8px;
   font-size: var(--fs-ui);
 }
-html .app-footer .convention-toggle {
-  margin-left: 6px;
-  white-space: nowrap;
-  font-size: var(--fs-ui);
-}
 html[data-theme] .dock-menu button.menu-info,
 html[data-theme] .dock-menu button.menu-info:hover {
   opacity: 1;

@@ -51,9 +51,6 @@ html button.primary:hover {
 html :is(button, input, textarea, select):focus-visible {
   outline-color: var(--accent);
 }
-html .convention-toggle input {
-  accent-color: var(--accent);
-}
 html .contextual-canvas {
   --surface: var(--scope-panel);
   --text: var(--scope-text);

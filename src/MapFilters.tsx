@@ -38,7 +38,6 @@ export function FilterDialog({
       : [],
     kind: 'connections',
     direction: 'both',
-    conventions: false,
   });
   const [draft, setDraft] = useState<MapFilter>(blank);
   const [query, setQuery] = useState('');
@@ -276,14 +275,6 @@ export function FilterDialog({
               )}
             </details>
           )}
-          <label className="filter-conventions">
-            <input
-              type="checkbox"
-              checked={draft.conventions}
-              onChange={(e) => setDraft({ ...draft, conventions: e.target.checked })}
-            />{' '}
-            {t('Include scope conventions')}
-          </label>
         </div>
       </div>
       <footer className="modal-footer">
@@ -326,7 +317,7 @@ function FilterSummary({
       </summary>
       <div>
         <p>
-          {t('{kind} · {direction} · {scope}.', {
+          {t('{kind} · {direction}.', {
             kind: filter.kind === 'paths' ? t('One shortest path per pair') : t('Direct relations'),
             direction:
               filter.direction === 'both'
@@ -334,7 +325,6 @@ function FilterSummary({
                 : filter.direction === 'incoming'
                   ? t('incoming')
                   : t('following the arrows'),
-            scope: filter.conventions ? t('includes conventions') : t('explicit references'),
           })}
         </p>
         {result.edges.size === 0 && <p>{t('No relation found.')}</p>}
@@ -447,7 +437,6 @@ export function FilterMap({
         selected={result.nodes.has(selected) ? selected : anchor}
         overviewPath=""
         trace={null}
-        showConventions={filter.conventions}
         filter={result}
         isolate={isolate}
         pathsOnly={isolate && filter.kind === 'paths'}

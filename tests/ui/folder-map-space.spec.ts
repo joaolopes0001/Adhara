@@ -33,7 +33,12 @@ async function mapOf(page: Page, root: string) {
   await page.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();
   const map = page.locator('.folder-map');
   await expect(map.locator('.react-flow__node-file').first()).toBeVisible();
-  // Until the framing stops.
+  await framed(map);
+  return map;
+}
+
+/** Until the framing of a map stops: a card under the pointer stays under it. */
+async function framed(map: Locator) {
   let last = '';
   await expect
     .poll(async () => {
@@ -45,7 +50,6 @@ async function mapOf(page: Page, root: string) {
       return still;
     })
     .toBe(true);
-  return map;
 }
 
 /**
@@ -202,7 +206,10 @@ test('23 arrows between seven items: no number over another number or over a car
     await page.keyboard.press('Escape');
     // The pointer on a card shows its 5 arrows, the one that waits included, and their 4 numbers
     // (templates → knowledge has one reference), apart from each other and from the lines.
-    if (size.width < 1000) await map.getByRole('button', { name: /^Enquadrar/ }).click();
+    if (size.width < 1000) {
+      await map.getByRole('button', { name: /^Enquadrar/ }).click();
+      await framed(map);
+    }
     await map.locator('.react-flow__node-file', { hasText: 'templates' }).hover();
     await expect.poll(async () => (await room(map)).numbers).toBe(4);
     const focus = await room(map);

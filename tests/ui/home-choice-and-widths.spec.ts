@@ -153,6 +153,7 @@ test('the view of a project has no ×: only –, also beside a folder view; deri
 }) => {
   await page.setViewportSize({ width: 1512, height: 694 });
   const paths = fixture();
+  // Saved as an earlier version did, with `conventions`: it still loads.
   const filter = {
     id: 'choice-filter',
     name: 'Guia de beta',

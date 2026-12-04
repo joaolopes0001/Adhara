@@ -130,7 +130,7 @@ test('canvas layout: preserves every long trace step, inverse direction and dupl
     nodes: nodes.map((node) => node.id),
     steps: edges.slice(0, -1).map((edge) => ({ edge: edge.id, reverse: true })),
   };
-  const graph = contextualGraph(model(nodes, edges), nodes[0].id, trace, false, '');
+  const graph = contextualGraph(model(nodes, edges), nodes[0].id, trace, '');
   expect(graph.files).toHaveLength(90);
   expect(graph.bundles).toHaveLength(89);
   expect(graph.bundles.flatMap((bundle) => bundle.relations)).toHaveLength(90);
@@ -151,7 +151,7 @@ test('canvas layout: counts omitted neighbors without losing evidence for shown 
   const nodes = Array.from({ length: 40 }, (_, i) => file(`/fixture/${i}.md`));
   const edges = nodes.slice(1).map((node, i) => edge(`e${i}`, nodes[0].id, node.id));
   edges.push(edge('duplicate', nodes[0].id, nodes[1].id));
-  const graph = contextualGraph(model(nodes, edges), nodes[0].id, null, false, '');
+  const graph = contextualGraph(model(nodes, edges), nodes[0].id, null, '');
   expect(graph.files).toHaveLength(24);
   expect(graph.hidden).toBe(16);
   expect(graph.bundles[0].relations).toHaveLength(2);
@@ -164,7 +164,7 @@ test('canvas layout: short and zero-step traces retain space for contextual neig
     { found: true, nodes: [nodes[0].id], steps: [] },
     { found: true, nodes: [nodes[0].id, nodes[1].id], steps: [{ edge: 'e1', reverse: false }] },
   ]) {
-    const graph = contextualGraph(model(nodes, edges), nodes[0].id, trace, false, '');
+    const graph = contextualGraph(model(nodes, edges), nodes[0].id, trace, '');
     expect(positionFiles(graph.files, nodes[0].id, edges, trace).positions.size).toBe(3);
   }
 });

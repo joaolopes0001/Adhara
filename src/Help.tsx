@@ -51,10 +51,9 @@ export function HelpDialog({
             )}
           </p>
           <p>
-            {rich(
-              '<b>Legend</b> names the colors and the arrows of the map. <b>Conventions</b> draws dashed arrows from each instructions file to the files under its folder: a convention, not a written reference.',
-              { b: (chunks) => <strong>{chunks}</strong> },
-            )}
+            {rich('<b>Legend</b> names the colors and the arrows of the map.', {
+              b: (chunks) => <strong>{chunks}</strong>,
+            })}
           </p>
           <p>
             {rich(

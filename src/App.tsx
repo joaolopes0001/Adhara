@@ -658,7 +658,6 @@ export default function App() {
   );
   // Errors of the Trace tool stay in the tool, never in the global banner.
   const [traceError, setTraceError] = useState('');
-  const [showConventions, setShowConventions] = useState(false);
   const [auditView, setAuditView] = useState<AuditView>(defaultAuditView);
   // The reading in which the audit view was chosen: when the reading changed while the Audit was off the
   // screen, the panel applies the opening rule again as it mounts.
@@ -843,15 +842,6 @@ export default function App() {
     setSearch('');
   }
   const node = useMemo(() => model?.nodes.find((n) => n.id === selected), [model, selected]);
-  // A map is on the screen: the overview, the path, a filter box or a view in the Map mode (as MapWorkspace
-  // composes the grid). The Conventions box only changes what a map draws.
-  const mapShown = useMemo(() => {
-    if (!model?.roots.length || atHome) return false;
-    if (!viewFor(selected, views)) return true;
-    if ((bottomOpen && bottom === 'trace' && trace) || activeFilter || openFilters.length)
-      return true;
-    return views.some((view) => viewMode(model, view) === 'map');
-  }, [model, atHome, views, selected, bottomOpen, bottom, trace, activeFilter, openFilters.length]);
   const changes = deltaCount(model?.delta);
   // Relations and observations of some project not compared: the count is a lower bound, never "no change".
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
@@ -981,10 +971,10 @@ export default function App() {
     ...items.filter((e) => e.source === e.target),
   ];
   const outgoing = selfLast(
-    relevantEdges.filter((e) => e.source === selected && (showConventions || e.kind !== 'scope')),
+    relevantEdges.filter((e) => e.source === selected && e.kind !== 'scope'),
   );
   const incoming = selfLast(
-    relevantEdges.filter((e) => e.target === selected && (showConventions || e.kind !== 'scope')),
+    relevantEdges.filter((e) => e.target === selected && e.kind !== 'scope'),
   );
   const extension = node?.name.includes('.')
     ? node.name.slice(node.name.lastIndexOf('.')).toLowerCase()
@@ -1005,9 +995,7 @@ export default function App() {
         : undefined,
     [model, observation, activeEdge, selected, sourceLine],
   );
-  const evidence = activeEdge
-    ? [activeEdge]
-    : relevantEdges.filter((e) => showConventions || e.kind !== 'scope');
+  const evidence = activeEdge ? [activeEdge] : relevantEdges.filter((e) => e.kind !== 'scope');
   const highlightedLine = activeEdge?.line || sourceLine;
   // The destination marked on the highlighted line: the one the evidence wrote, or the one of the
   // observation opened at that line when no relation holds it.
@@ -1260,7 +1248,6 @@ export default function App() {
           start: traced.start,
           end: traced.end,
           direction,
-          conventions: showConventions,
         }).then(setTrace, (e) => {
           setTrace(null);
           setTraceError((e as Error).message);
@@ -1450,7 +1437,6 @@ export default function App() {
           start: a.id,
           end: b.id,
           direction,
-          conventions: showConventions,
         }),
       );
       setBottom('trace');
@@ -2640,7 +2626,6 @@ export default function App() {
                   onMode={setViewMode}
                   onFileContext={setFileContext}
                   onClearTrace={() => setTrace(null)}
-                  showConventions={showConventions}
                   activeFilter={activeFilter}
                   openFilters={openFilters}
                   onCloseHighlight={() => setHighlight('')}
@@ -3557,27 +3542,6 @@ export default function App() {
                   {filters.length > 0 && <ToolCount>{formatNumber(filters.length)}</ToolCount>}
                 </span>
               </button>
-              {(mapShown || showConventions) && (
-                <label
-                  className="convention-toggle"
-                  title={
-                    activeFilter
-                      ? t('Conventions are set when editing the filter')
-                      : t('Include scope conventions in the folder map')
-                  }
-                >
-                  <input
-                    type="checkbox"
-                    disabled={!!activeFilter}
-                    checked={showConventions}
-                    onChange={(e) => {
-                      setShowConventions(e.target.checked);
-                      setTrace(null);
-                    }}
-                  />{' '}
-                  {t('Conventions')}
-                </label>
-              )}
             </nav>
           )}
           <div className="status-bar" ref={statusRef}>

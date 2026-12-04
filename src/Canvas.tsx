@@ -515,7 +515,6 @@ export default function Canvas({
   trace,
   onSelect,
   onEdge,
-  showConventions,
   theme,
   overviewPath,
   contextPath = '',
@@ -538,7 +537,6 @@ export default function Canvas({
   trace: Trace | null;
   onSelect: (id: string) => void;
   onEdge: (id: string) => void;
-  showConventions: boolean;
 }) {
   const instanceRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   const inspector = useContext(InspectorContext);
@@ -590,8 +588,8 @@ export default function Canvas({
     if (!overviewPath || selected || trace || filter) return null;
     const inside = overviewPath + '/';
     return {
-      sums: folderSums(sumsModel, overviewPath, showConventions),
-      layout: folderLayout(sumsModel, overviewPath, showConventions, narrow ? NARROW : WIDE),
+      sums: folderSums(sumsModel, overviewPath),
+      layout: folderLayout(sumsModel, overviewPath, narrow ? NARROW : WIDE),
       // What the inventory limit or the relation cap left out may hold references of this folder.
       partial:
         sumsModel.stats?.relations?.complete === false ||
@@ -603,7 +601,7 @@ export default function Canvas({
             node.listing !== 'complete',
         ),
     };
-  }, [sumsModel, overviewPath, selected, trace, filter, showConventions, narrow]);
+  }, [sumsModel, overviewPath, selected, trace, filter, narrow]);
   const [evidence, setEvidence] = useState<FolderEvidence | null>(null);
   // The card or the arrow of a folder map under the pointer, and the card with the keyboard focus. The
   // pointer wins while it is on one; out of it, the card with the keyboard focus is the focus again. The
@@ -615,10 +613,8 @@ export default function Canvas({
   const graphFocus = filter ? [...filter.nodes][0] || '' : selected;
   const graph = useMemo(
     () =>
-      folder
-        ? NO_GRAPH
-        : contextualGraph(model, graphFocus, trace, showConventions, overviewPath, filter, isolate),
-    [folder, model, graphFocus, trace, showConventions, overviewPath, filter, isolate],
+      folder ? NO_GRAPH : contextualGraph(model, graphFocus, trace, overviewPath, filter, isolate),
+    [folder, model, graphFocus, trace, overviewPath, filter, isolate],
   );
   const activeBundle = graph.bundles.find((bundle) => bundle.id === bundleId);
   useEffect(() => {
@@ -802,7 +798,6 @@ export default function Canvas({
         style: {
           stroke: color,
           strokeWidth: route.stroke,
-          strokeDasharray: route.arrow.conventions ? '5 5' : undefined,
         },
         ariaLabel: arrowSentence(pluralOf, count, source, target),
         animated: false,
@@ -811,10 +806,10 @@ export default function Canvas({
   }, [folder, pluralOf, openArrow, active.card, active.arrow, head]);
   const fileLayout = useMemo(() => {
     // ↙ and ↗ of a card: distinct files, over the whole scan, as the Structure counts them.
-    const tallies = fileTallies(sumsModel, showConventions);
+    const tallies = fileTallies(sumsModel);
     const ends = (file: FileNode) =>
       file.kind === 'directory'
-        ? folderBoundary(sumsModel, file.path, showConventions)
+        ? folderBoundary(sumsModel, file.path)
         : {
             into: tallies.incoming.get(file.id)?.size ?? 0,
             out: tallies.outgoing.get(file.id)?.size ?? 0,
@@ -964,7 +959,6 @@ export default function Canvas({
           opacity: dimmed ? 0.14 : 1,
           stroke: color,
           strokeWidth: matched ? 3 : traced ? 2.8 : bundle.relations.length > 1 ? 2 : 1.4,
-          strokeDasharray: bundle.relations.every((e) => e.kind === 'scope') ? '5 5' : undefined,
         },
         ariaLabel: pluralOf(
           bundle.relations.length,
@@ -1010,7 +1004,6 @@ export default function Canvas({
   }, [
     model,
     sumsModel,
-    showConventions,
     graph,
     selected,
     graphFocus,
@@ -1265,7 +1258,6 @@ export default function Canvas({
       undrawn={undrawn}
       undrawnTitle={undrawnTitle}
       drawn={drawn}
-      conventions={showConventions}
       summed={!!folder}
       unnumbered={unnumbered}
       zoom={zoom}

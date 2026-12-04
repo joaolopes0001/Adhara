@@ -1,7 +1,7 @@
 // Composition of the map screen, measured by geometry: a header line in the place of the controls that
 // were drawn over the map, "Abrir inspetor" as a link inside the selected card, and the explorer
 // button of the top bar, in 1536×960 and 749×396 and in both themes; then
-// the negatives (a partial reading, a filter with Convenções, two views, a view minimized and restored, a
+// the negatives (a partial reading, a filter in front, two views, a view minimized and restored, a
 // manual zoom followed by another selection).
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
@@ -685,33 +685,30 @@ test('negative: a folder map with a partial reading keeps the warning whole in i
   }
 });
 
-test('negative: a filter in front with Convenções on, two views, a view minimized and restored', async ({
-  page,
-}) => {
+test('negative: a filter in front, two views, a view minimized and restored', async ({ page }) => {
   const alfa = project('alfa');
   const beta = project('beta');
   await open(page, [alfa, beta], SIZES[0]);
-  // A highlight filter, with Convenções on (in the bar, and in the filter, where a filter sets them):
-  // its box has its own line and nothing over the map. The app opens on Home, where the explorer comes
-  // in only when asked for.
+  // A highlight filter: its box has its own line and nothing over the map. There is no Convenções box
+  // in the bar, no option for them in the filter, and no line for them in the Legend. The app opens on
+  // Home, where the explorer comes in only when asked for.
   await explorer(page, true);
   await page.locator(`.tree-item[title="${join(alfa, 'AGENTS.md')}"]`).click();
-  await page.getByRole('checkbox', { name: 'Convenções' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Entrada');
-  await page.getByLabel('Incluir convenções de escopo').check();
+  await expect(page.getByLabel('Incluir convenções de escopo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
   const filter = page.locator('.workspace-pane[data-pane-id^="highlight:"] .filter-pane');
   await expect(filter.locator('.map-head')).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Convenções' })).toBeChecked();
   await expect(filter.locator('.canvas-caption')).toContainText('Filtro em destaque');
   await filter.locator('.canvas-legend summary').click();
-  await expect(filter.locator('.canvas-legend > div')).toContainText('Convenção / hierarquia');
+  await expect(filter.locator('.canvas-legend > div')).toContainText('Direção da referência');
+  await expect(filter.locator('.canvas-legend > div')).not.toContainText('Convenção');
   await filter.locator('.canvas-legend summary').click();
   await expect.poll(() => overMaps(page)).toEqual([]);
   await expect.poll(() => headerProblems(page, 31)).toEqual([]);
   await page.getByRole('button', { name: 'Fechar destaque Entrada' }).click();
-  await page.getByRole('checkbox', { name: 'Convenções' }).uncheck();
 
   // Two views side by side, each with its own line, in both windows.
   for (const size of SIZES) {

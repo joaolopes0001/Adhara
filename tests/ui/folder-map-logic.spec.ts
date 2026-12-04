@@ -107,7 +107,7 @@ function fixture() {
 }
 
 test('folder map sums: items, summed arrows, internal and outside references add up to every written one', () => {
-  const sums = folderSums(fixture(), '/r', false);
+  const sums = folderSums(fixture(), '/r');
   expect(sums.items.map((item) => item.id)).toEqual([
     '/r/docs',
     '/r/lonely',
@@ -141,12 +141,10 @@ test('folder map sums: items, summed arrows, internal and outside references add
     // The reference from /outside/y.md starts at a placeholder, not at a file of the reading.
     inbound: 0,
   });
-  // Conventions on: the convention joins the arrow it shares, and the total.
-  const withConventions = folderSums(fixture(), '/r', true);
-  expect(withConventions.totals.written).toBe(12);
-  const toDocs = withConventions.arrows.find((a) => a.target === '/r/docs')!;
-  expect(toDocs.relations).toHaveLength(3);
-  expect(toDocs.conventions).toBe(false);
+  // The convention (12) is never summed: the arrow it would share keeps the two written references.
+  const toDocs = sums.arrows.find((a) => a.target === '/r/docs')!;
+  expect(toDocs.relations.map((relation) => relation.kind)).toEqual(['markdown', 'markdown']);
+  expect(toDocs).not.toHaveProperty('conventions');
 });
 
 test('folder map sums: a subfolder sends its parent and its project to the outside box, with paths seen from it', () => {
@@ -157,7 +155,6 @@ test('folder map sums: a subfolder sends its parent and its project to the outsi
       return m;
     })(),
     '/r/docs',
-    false,
   );
   expect(sums.items.map((item) => item.id)).toEqual([
     '/r/docs/sub',
@@ -176,9 +173,9 @@ test('folder map sums: a subfolder sends its parent and its project to the outsi
 
 test('folder map sums: kept per reading, computed again only for another reading', () => {
   const m = fixture();
-  expect(folderSums(m, '/r', false)).toBe(folderSums(m, '/r', false));
-  expect(folderLayout(m, '/r', false)).toBe(folderLayout(m, '/r', false));
-  expect(folderSums(fixture(), '/r', false)).not.toBe(folderSums(m, '/r', false));
+  expect(folderSums(m, '/r')).toBe(folderSums(m, '/r'));
+  expect(folderLayout(m, '/r')).toBe(folderLayout(m, '/r'));
+  expect(folderSums(fixture(), '/r')).not.toBe(folderSums(m, '/r'));
 });
 
 test('folder map columns: instructions first, what they reference next, cycles share a column, nothing goes left', () => {
@@ -285,7 +282,6 @@ test('folder map over the card limit: the items with the most references stay, a
         ['/t'],
       ),
       '/t',
-      false,
       WIDE,
       limit,
     );
@@ -460,7 +456,7 @@ test('folder map layout: arrows to the next column, across a column, inside a co
   nodes.push(node('/f/gone.md', 'unresolved', 'missing', '/f'));
   const m = model(nodes, edges, ['/f']);
   for (const geometry of [WIDE, NARROW]) {
-    const layout = folderLayout(m, '/f', false, geometry);
+    const layout = folderLayout(m, '/f', geometry);
     const columnOf = Object.fromEntries(
       layout.cards.map((card) => [card.id.slice(3, -3), card.column]),
     );
@@ -741,7 +737,7 @@ const FIVE_AND_TWO_ITEMS = [
 
 test('folder map room: 23 arrows between seven items: at rest the loops with the most references and the arrows to the next column, each on a line of its own, every number in a place of its own', () => {
   for (const geometry of [WIDE, NARROW]) {
-    const layout = folderLayout(summed(FIVE_AND_TWO_ITEMS, FIVE_AND_TWO), '/s', false, geometry);
+    const layout = folderLayout(summed(FIVE_AND_TWO_ITEMS, FIVE_AND_TWO), '/s', geometry);
     expect(layout.cards.filter((card) => card.column === 0)).toHaveLength(5);
     expect(layout.cards.filter((card) => card.column === 1)).toHaveLength(2);
     // 17 loops between the five items run in one corridor, which draws 16 at rest (12 in the narrow
@@ -794,7 +790,7 @@ test('folder map room: 23 arrows between seven items: at rest the loops with the
     expect(stroke('README.md', 'archive')).toBeLessThan(stroke('operations', 'templates'));
     expect(stroke('operations', 'templates')).toBeLessThan(stroke('agents', 'knowledge'));
     // The same reading read again gives the same drawing.
-    const again = folderLayout(summed(FIVE_AND_TWO_ITEMS, FIVE_AND_TWO), '/s', false, geometry);
+    const again = folderLayout(summed(FIVE_AND_TWO_ITEMS, FIVE_AND_TWO), '/s', geometry);
     expect(again).not.toBe(layout);
     const drawing = (l: FolderLayout) =>
       JSON.stringify([l.cards, l.routes.map((r) => [r.arrow.id, r.d, r.label, r.stroke])]);
@@ -815,7 +811,6 @@ test('folder map room: a cycle of five files and a folder of three items keep ev
       ],
     ),
     '/s',
-    false,
   );
   // One column: the loops run at its right, each on a lane of its own where they meet in height.
   expect(new Set(cycle.cards.map((card) => card.column))).toEqual(new Set([0]));
@@ -831,7 +826,6 @@ test('folder map room: a cycle of five files and a folder of three items keep ev
       'AGENTS.md',
     ),
     '/s',
-    false,
   );
   for (const layout of [cycle, small]) {
     const room = space(layout);
@@ -867,7 +861,6 @@ test('folder map room: a card with more arrows than fit on its side grows, a por
       'AGENTS.md',
     ),
     '/s',
-    false,
   );
   // 23 arrows in one corridor: the 16 with the most references are drawn at rest, from 16 ports.
   expect(layout.routes).toHaveLength(16);
@@ -912,7 +905,7 @@ test('folder map room: a corridor draws at rest the arrows it has lanes for, fro
     [12, 132],
   ]) {
     // Every file references every other one three times: all loops of one column, all alike.
-    const layout = folderLayout(complete(count, 3), '/s', false);
+    const layout = folderLayout(complete(count, 3), '/s');
     expect(layout.routes).toHaveLength(WIDE.lanes);
     expect(layout.undrawn).toHaveLength(total - WIDE.lanes);
     expect(space(layout).along).toBe(0);
@@ -943,7 +936,7 @@ test('folder map strip: only the items without an arrow to or from another item 
   m.nodes.push(node('/elsewhere', 'directory', 'resolved', '/elsewhere'));
   m.nodes.push(node('/elsewhere/x.md', 'file', 'resolved', '/elsewhere'));
   m.edges.push(edge('/s/out.md', '/elsewhere/x.md'), edge('/elsewhere/x.md', '/s/in.md'));
-  const layout = folderLayout(m, '/s', false);
+  const layout = folderLayout(m, '/s');
   expect(layout.undrawn.length).toBeGreaterThan(0);
   // A card whose arrows all wait for the focus is still a card, never an unlinked item.
   const waiting = items.filter(
@@ -956,7 +949,7 @@ test('folder map strip: only the items without an arrow to or from another item 
   expect(layout.unlinked).toEqual(['/s/in.md', '/s/out.md']);
   console.log(`strip: ${waiting.length} card(s) with every arrow waiting for the focus`);
   // The one that references outside the folder goes to the box outside; neither has an arrow here.
-  const sums = folderSums(m, '/s', false);
+  const sums = folderSums(m, '/s');
   expect(sums.outside.flatMap((group) => group.sources)).toEqual(['/s/out.md']);
 });
 
@@ -969,7 +962,7 @@ test('folder map layout: over the limit, the instructions and the nearest items 
   ];
   const edges = notes.map((p) => edge('/f/AGENTS.md', p));
   edges.push(edge(notes[0], notes[29]), edge(notes[29], notes[0]));
-  const layout = folderLayout(model(nodes, edges, ['/f']), '/f', false);
+  const layout = folderLayout(model(nodes, edges, ['/f']), '/f');
   expect(layout.linked).toHaveLength(31);
   expect(layout.shown).toHaveLength(FOLDER_MAP_LIMIT);
   expect(layout.shown).toContain('/f/AGENTS.md');
@@ -995,7 +988,7 @@ test('folder map layout: sixty folders that all reference each other stay inside
     folders.filter((b) => b !== a).map((b) => edge(`${a}/x.md`, `${b}/x.md`)),
   );
   const started = performance.now();
-  const layout = folderLayout(model(nodes, edges, ['/f']), '/f', false);
+  const layout = folderLayout(model(nodes, edges, ['/f']), '/f');
   const elapsed = performance.now() - started;
   expect(layout.shown).toHaveLength(FOLDER_MAP_LIMIT);
   expect(layout.omitted).toHaveLength(60 - FOLDER_MAP_LIMIT);
@@ -1033,7 +1026,7 @@ test('folder map room: arrows with as many references come in at rest from the s
       .filter((b) => b !== a)
       .map((b): [string, string, number] => [a, b, i === 0 && b === 'f07.md' ? 2 : 1]),
   );
-  const layout = folderLayout(summed(items, arrows), '/s', false);
+  const layout = folderLayout(summed(items, arrows), '/s');
   const name = (id: string) => id.split('/').at(-1)!;
   expect([...layout.cards].sort((a, b) => a.y - b.y).map((card) => name(card.id))).toEqual(items);
   const drawn = layout.routes.map((r) => `${name(r.arrow.source)}>${name(r.arrow.target)}`);
@@ -1044,21 +1037,21 @@ test('folder map room: arrows with as many references come in at rest from the s
   // Negative: by name alone, f00 would have sent seven of them.
   expect(drawn.filter((pair) => pair.startsWith('f00.md>'))).toHaveLength(3);
   // The same reading gives the same choice.
-  const again = folderLayout(summed(items, arrows), '/s', false);
+  const again = folderLayout(summed(items, arrows), '/s');
   expect(again.routes.map((r) => r.arrow.id)).toEqual(layout.routes.map((r) => r.arrow.id));
   checkRoutes(layout);
 });
 
 test('folder boundary: distinct files outside each folder that it references, and that reference it', () => {
   const m = fixture();
-  expect(folderBoundary(m, '/r/docs', false)).toEqual({ out: 2, into: 1 });
-  expect(folderBoundary(m, '/r/docs/sub', false)).toEqual({ out: 0, into: 1 });
-  expect(folderBoundary(m, '/r/lonely', false)).toEqual({ out: 0, into: 0 });
-  expect(folderBoundary(m, '/r', false)).toEqual({ out: 1, into: 1 });
+  expect(folderBoundary(m, '/r/docs')).toEqual({ out: 2, into: 1 });
+  expect(folderBoundary(m, '/r/docs/sub')).toEqual({ out: 0, into: 1 });
+  expect(folderBoundary(m, '/r/lonely')).toEqual({ out: 0, into: 0 });
+  expect(folderBoundary(m, '/r')).toEqual({ out: 1, into: 1 });
 });
 
 test('folder map cards: ↙ and ↗ count files, the numbers of the Structure, not the references summed by the arrows', () => {
-  const sums = folderSums(fixture(), '/r', false);
+  const sums = folderSums(fixture(), '/r');
   const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
   // docs: AGENTS.md references it twice (one file); it references notes.md and other/x.md.
   expect(item('/r/docs')).toMatchObject({ incoming: 2, referencedBy: 1, pointsTo: 2 });
@@ -1069,7 +1062,7 @@ test('folder map cards: ↙ and ↗ count files, the numbers of the Structure, n
   // lonely: its file references its own folder, which does not cross the border.
   expect(item('/r/lonely')).toMatchObject({ referencedBy: 0, pointsTo: 0 });
   // In the map of docs, a.md references b.md inside docs and other/x.md: two files, as in the Structure.
-  const docs = folderSums(fixture(), '/r/docs', false);
+  const docs = folderSums(fixture(), '/r/docs');
   expect(docs.items.find((entry) => entry.id === '/r/docs/a.md')).toMatchObject({
     referencedBy: 1,
     pointsTo: 2,
@@ -1106,12 +1099,12 @@ test('folder map cost: a reading of 100,000 relations sums and lays out the root
   for (let run = 0; run < 3; run++) {
     const copy = { ...m };
     const started = performance.now();
-    const layout = folderLayout(copy, '/big', false);
+    const layout = folderLayout(copy, '/big');
     runs.push(performance.now() - started);
     expect(layout.shown.length).toBe(FOLDER_MAP_LIMIT);
   }
   const started = performance.now();
-  folderBoundary({ ...m }, '/big/f1', false);
+  folderBoundary({ ...m }, '/big/f1');
   const boundary = performance.now() - started;
   const median = [...runs].sort((a, b) => a - b)[1];
   console.log(
@@ -1129,7 +1122,7 @@ const MORE_SEEDS = Array.from({ length: 160 }, (_, k) => 5000 + k);
 test('folder map ends: every arrow starts on the card it leaves and its head ends on the card it reaches, pointing in, at rest and in focus', () => {
   for (const c of [...stressCases(), ...REVIEW_SEEDS.map(randomCase)])
     for (const geometry of [WIDE, NARROW]) {
-      const layout = folderLayout(caseModel(c), '/s', false, geometry);
+      const layout = folderLayout(caseModel(c), '/s', geometry);
       expect(ends(layout), c.id).toEqual([]);
       for (const card of layout.cards)
         expect(ends(layout, folderFocus(layout, card.id)), `${c.id}: ${card.id}`).toEqual([]);
@@ -1139,8 +1132,8 @@ test('folder map ends: every arrow starts on the card it leaves and its head end
 test('folder map focus: a card in focus shows every arrow it has with the other cards, and their references add up to its sums', () => {
   for (const c of [...stressCases(), ...REVIEW_SEEDS.map(randomCase)]) {
     const m = caseModel(c);
-    const sums = folderSums(m, '/s', false);
-    const layout = folderLayout(m, '/s', false);
+    const sums = folderSums(m, '/s');
+    const layout = folderLayout(m, '/s');
     const shown = new Set(layout.shown);
     const onMap = (a: { source: string; target: string }) =>
       shown.has(a.source) && shown.has(a.target);
@@ -1175,7 +1168,6 @@ test('folder map focus: a card in focus shows every arrow it has with the other 
       ),
     }),
     '/s',
-    false,
   );
   const skip = (route: { arrow: FolderArrow }) =>
     route.arrow.source === '/s/src1.md' && route.arrow.target === '/s/xfar.md';
@@ -1192,7 +1184,7 @@ test('folder map focus: a card in focus shows every arrow it has with the other 
 test('folder map focus: no number over another number, a card or the lit line of another arrow, each on its own line', () => {
   for (const c of [...stressCases(), ...REVIEW_SEEDS.map(randomCase)])
     for (const geometry of [WIDE, NARROW]) {
-      const layout = folderLayout(caseModel(c), '/s', false, geometry);
+      const layout = folderLayout(caseModel(c), '/s', geometry);
       for (const card of layout.cards) {
         const room = focusRoom(layout, card.id);
         const name = `${c.id}: ${card.id}`;
@@ -1221,7 +1213,7 @@ test('folder map focus: no number over another number, a card or the lit line of
 test('folder map room, property: at rest no two arrows run along each other and no number covers a line, a number or a card, in the 44 folders of the review and 160 more', () => {
   for (const c of [...stressCases(), ...[...REVIEW_SEEDS, ...MORE_SEEDS].map(randomCase)])
     for (const geometry of [WIDE, NARROW]) {
-      const layout = folderLayout(caseModel(c), '/s', false, geometry);
+      const layout = folderLayout(caseModel(c), '/s', geometry);
       const room = space(layout);
       expect(
         {
@@ -1279,14 +1271,14 @@ test('folder map stability: one reference more keeps every card in its column, o
     ...[1003, 1007, 1010, 1016, 1019, 1028, 1042].map(randomCase),
     stressCases()[4],
   ]) {
-    const before = folderLayout(caseModel(c), '/s', false);
+    const before = folderLayout(caseModel(c), '/s');
     // An arrow of one reference gets a second one.
     const one = c.arrows.findIndex(([, , count]) => count === 1);
     if (one >= 0) {
       const arrows = c.arrows.map((arrow, i): [string, string, number] =>
         i === one ? [arrow[0], arrow[1], 2] : arrow,
       );
-      if (compare(`${c.id} +1`, before, folderLayout(caseModel({ ...c, arrows }), '/s', false)))
+      if (compare(`${c.id} +1`, before, folderLayout(caseModel({ ...c, arrows }), '/s')))
         compared++;
     }
     // A new arrow between two items of one column.
@@ -1299,7 +1291,7 @@ test('folder map stability: one reference more keeps every card in its column, o
       .find(([a, b]) => a !== b && column.get(a) === column.get(b) && !pairs.has(`${a}>${b}`));
     if (fresh) {
       const arrows: [string, string, number][] = [...c.arrows, [fresh[0], fresh[1], 1]];
-      if (compare(`${c.id} new`, before, folderLayout(caseModel({ ...c, arrows }), '/s', false)))
+      if (compare(`${c.id} new`, before, folderLayout(caseModel({ ...c, arrows }), '/s')))
         compared++;
     }
   }
@@ -1319,7 +1311,7 @@ test('folder map layout: the box of what leaves the folder sits at the end of th
   );
   m.nodes.push(node('/s/gone.md', 'unresolved', 'missing', '/s'));
   m.edges.push(edge('/s/a.md', '/s/gone.md'), edge('/s/d.md', '/s/gone.md'));
-  const layout = folderLayout(m, '/s', false);
+  const layout = folderLayout(m, '/s');
   const last = layout.columns.length - 1;
   const bottom = Math.max(
     ...layout.cards.filter((card) => card.column === last).map((card) => card.y + card.height),
@@ -1365,7 +1357,7 @@ function inboundFixture() {
 }
 
 test('folder map sums from outside: by where the file that writes is, with the files and the items reached', () => {
-  const sums = folderSums(inboundFixture(), '/r/tools', false);
+  const sums = folderSums(inboundFixture(), '/r/tools');
   expect(
     sums.inbound.map((g) => [
       g.kind,
@@ -1393,15 +1385,14 @@ test('folder map sums from outside: by where the file that writes is, with the f
   const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
   expect(item('/r/tools/run.py')).toMatchObject({ inbound: 4, incoming: 0, outside: 0 });
   expect(item('/r/tools/lib')).toMatchObject({ inbound: 1, outside: 1 });
-  // Conventions on: the convention joins its group; sources with as many references go by label.
-  const withConventions = folderSums(inboundFixture(), '/r/tools', true);
-  expect(withConventions.totals.inbound).toBe(7);
+  // The convention from ../notes.md is never summed: it joins no group.
   expect(
-    withConventions.inbound.find((g) => g.kind === 'project')!.sources.map((s) => s.label),
-  ).toEqual(['../docs/x.md', '../AGENTS.md', '../notes.md']);
+    sums.inbound.flatMap((g) => g.relations).some((relation) => relation.kind === 'scope'),
+  ).toBe(false);
+  expect(sums.inbound.flatMap((g) => g.sources.map((s) => s.label))).not.toContain('../notes.md');
   // Seen from the parent folder, the same references are written inside it: nothing from outside
   // but the one of the other project.
-  const parent = folderSums(inboundFixture(), '/r', false);
+  const parent = folderSums(inboundFixture(), '/r');
   expect(parent.inbound.map((g) => [g.kind, g.targets])).toEqual([['other-project', ['/r/tools']]]);
 });
 
@@ -1418,8 +1409,8 @@ test('folder map layout from outside: the box sits above the first column and mo
   }
   m.roots.push({ ...m.roots[0], path: '/elsewhere', name: 'elsewhere' });
   for (const geometry of [WIDE, NARROW]) {
-    const layout = folderLayout(m, '/s', false, geometry);
-    const sums = folderSums(m, '/s', false);
+    const layout = folderLayout(m, '/s', geometry);
+    const sums = folderSums(m, '/s');
     expect(sums.inbound.map((g) => [g.kind, g.sources.length, g.targets])).toEqual([
       ['other-project', 3, ['/s/b.md']],
     ]);
@@ -1438,7 +1429,6 @@ test('folder map layout from outside: the box sits above the first column and mo
     const plain = folderLayout(
       summed(['AGENTS.md', 'a.md', 'b.md'], arrows, 'AGENTS.md'),
       '/s',
-      false,
       geometry,
     );
     expect(plain.inboundBox).toBeNull();
@@ -1464,7 +1454,7 @@ test('folder map without arrows between its items: every item a card, in columns
     ],
     ['/p'],
   );
-  const single = folderLayout(one, '/p/.agents', false);
+  const single = folderLayout(one, '/p/.agents');
   expect(single).toMatchObject({
     grid: true,
     shown: ['/p/.agents/skills'],
@@ -1477,7 +1467,7 @@ test('folder map without arrows between its items: every item a card, in columns
   expect(single.cards).toEqual([
     { id: '/p/.agents/skills', column: 0, x: 0, y: 0, height: WIDE.cardHeight, group: 'cited' },
   ]);
-  expect(folderSums(one, '/p/.agents', false).items[0]).toMatchObject({ internal: 2 });
+  expect(folderSums(one, '/p/.agents').items[0]).toMatchObject({ internal: 2 });
 
   // Thirty files, none referencing another of the folder: the last five by name have references
   // (inside, to outside, from outside), the limit keeps them; the grid takes the order of the
@@ -1500,7 +1490,7 @@ test('folder map without arrows between its items: every item a card, in columns
     ],
   );
   for (const geometry of [WIDE, NARROW]) {
-    const layout = folderLayout(many, '/r/g', false, geometry);
+    const layout = folderLayout(many, '/r/g', geometry);
     expect(layout.grid).toBe(true);
     expect(layout.shown).toHaveLength(FOLDER_MAP_LIMIT);
     expect(layout.shown).toEqual(expect.arrayContaining(names.slice(25).map((n) => `/r/g/${n}`)));
@@ -1527,7 +1517,7 @@ test('folder map without arrows between its items: every item a card, in columns
     expect(layout.width).toBe(columns * geometry.cardWidth + (columns - 1) * geometry.corridor);
     checkRoutes(layout);
     // The same reading gives the same drawing.
-    expect(JSON.stringify(folderLayout({ ...many }, '/r/g', false, geometry))).toBe(
+    expect(JSON.stringify(folderLayout({ ...many }, '/r/g', geometry))).toBe(
       JSON.stringify(layout),
     );
   }
@@ -1537,9 +1527,7 @@ test('folder map without arrows between its items: every item a card, in columns
     [],
     ['/h'],
   );
-  expect(folderLayout(seven, '/h', false).cards.map((card) => card.column)).toEqual([
-    0, 0, 0, 0, 1, 1, 1,
-  ]);
+  expect(folderLayout(seven, '/h').cards.map((card) => card.column)).toEqual([0, 0, 0, 0, 1, 1, 1]);
   // Thirteen: three columns of 5, 4 and 4 (not 5, 5 and 3); twenty-two: four of 6, 6, 5 and 5. Each
   // column from the top, in the order of the Structure.
   for (const [count, sizes] of [
@@ -1551,7 +1539,7 @@ test('folder map without arrows between its items: every item a card, in columns
       [],
       ['/k'],
     );
-    const layout = folderLayout(grid, '/k', false);
+    const layout = folderLayout(grid, '/k');
     expect(
       layout.columns.map((c) => layout.cards.filter((card) => card.column === c.column).length),
     ).toEqual(sizes);
@@ -1569,5 +1557,5 @@ test('folder map without arrows between its items: every item a card, in columns
   }
   // A folder without items keeps its sentence alone: no card, no grid.
   const empty = model([node('/e', 'directory'), node('/e/x', 'directory')], [], ['/e']);
-  expect(folderLayout(empty, '/e/x', false)).toMatchObject({ grid: false, cards: [] });
+  expect(folderLayout(empty, '/e/x')).toMatchObject({ grid: false, cards: [] });
 });

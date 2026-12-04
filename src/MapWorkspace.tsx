@@ -99,7 +99,6 @@ export default function MapWorkspace({
   onMode,
   onFileContext,
   onClearTrace,
-  showConventions,
   activeFilter,
   openFilters,
   onCloseHighlight,
@@ -137,7 +136,6 @@ export default function MapWorkspace({
   /** The map of a view on the context of its selected file, instead of its folder. */
   onFileContext: (path: string) => void;
   onClearTrace: () => void;
-  showConventions: boolean;
   activeFilter?: MapFilter;
   openFilters: MapFilter[];
   onCloseHighlight: () => void;
@@ -226,7 +224,6 @@ export default function MapWorkspace({
         onEdge={onEdge}
         onMode={(mode) => onMode(view.path, mode)}
         onFileContext={() => onFileContext(view.path)}
-        showConventions={showConventions}
         parallel={views.length + openFilters.length > 1}
         header={multiple}
         controls={controls}
@@ -260,7 +257,6 @@ export default function MapWorkspace({
             trace={null}
             onSelect={(id) => onSelect(id, 'map')}
             onEdge={onEdge}
-            showConventions={showConventions}
           />
         </section>
       ),
@@ -299,7 +295,6 @@ export default function MapWorkspace({
               onSelect(id, 'map');
             }}
             onEdge={onEdge}
-            showConventions={showConventions}
           />
         </section>
       ),

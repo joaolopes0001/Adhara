@@ -87,8 +87,6 @@ export type FolderArrow = {
   source: string;
   target: string;
   relations: Relation[];
-  /** Every relation is a convention (`scope`): drawn dashed. */
-  conventions: boolean;
 };
 export type OutsideTarget = {
   id: string;
@@ -192,13 +190,11 @@ function cached<T>(cache: Cache<T>, model: Model, key: string, compute: () => T)
 const sumsCache: Cache<FolderSums> = new WeakMap();
 
 /** The items of `folder` and the references written in its files, summed by item (see the top). */
-export function folderSums(model: Model, folder: string, conventions: boolean): FolderSums {
-  return cached(sumsCache, model, `${conventions}\n${folder}`, () =>
-    computeSums(model, folder, conventions),
-  );
+export function folderSums(model: Model, folder: string): FolderSums {
+  return cached(sumsCache, model, folder, () => computeSums(model, folder));
 }
 
-function computeSums(model: Model, folder: string, conventions: boolean): FolderSums {
+function computeSums(model: Model, folder: string): FolderSums {
   const byId = nodeById(model);
   const prefix = folder.endsWith('/') ? folder : folder + '/';
   /** The child of the folder a path lies in (the path itself for a child), or null outside it. */
@@ -331,7 +327,7 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
     totals.inbound++;
   };
   for (const edge of model.edges) {
-    if (!conventions && edge.kind === 'scope') continue;
+    if (edge.kind === 'scope') continue;
     const sourceItem = itemOf(edge.source);
     const source = sourceItem ? items.get(sourceItem) : undefined;
     if (!source) {
@@ -384,11 +380,9 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
             source: source.id,
             target: target.id,
             relations: [],
-            conventions: true,
           }),
         );
       arrow.relations.push(edge);
-      if (edge.kind !== 'scope') arrow.conventions = false;
       source.outgoing++;
       target.incoming++;
       totals.between++;
@@ -406,10 +400,10 @@ function computeSums(model: Model, folder: string, conventions: boolean): Folder
       );
     else away('outside', edge, source.id, relativeTo(folder, node.path));
   }
-  const tallies = fileTallies(model, conventions);
+  const tallies = fileTallies(model);
   for (const item of items.values()) {
     const edge = item.folder
-      ? folderBoundary(model, item.id, conventions)
+      ? folderBoundary(model, item.id)
       : {
           out: tallies.outgoing.get(item.id)?.size ?? 0,
           into: tallies.incoming.get(item.id)?.size ?? 0,
@@ -816,19 +810,15 @@ type Channel = {
 };
 
 const layoutCache: Cache<FolderLayout> = new WeakMap();
-/** Positions and routes of a folder map; kept per model, folder, conventions and geometry. */
+/** Positions and routes of a folder map; kept per model, folder and geometry. */
 export function folderLayout(
   model: Model,
   folder: string,
-  conventions: boolean,
   geometry: Geometry = WIDE,
   limit = FOLDER_MAP_LIMIT,
 ): FolderLayout {
-  return cached(
-    layoutCache,
-    model,
-    `${conventions}\n${geometry.cardWidth}\n${limit}\n${folder}`,
-    () => layoutSums(folderSums(model, folder, conventions), geometry, limit),
+  return cached(layoutCache, model, `${geometry.cardWidth}\n${limit}\n${folder}`, () =>
+    layoutSums(folderSums(model, folder), geometry, limit),
   );
 }
 
@@ -2221,8 +2211,8 @@ const talliesCache: Cache<{
   outgoing: Map<string, Set<string>>;
   incoming: Map<string, Set<string>>;
 }> = new WeakMap();
-export function fileTallies(model: Model, conventions: boolean) {
-  return cached(talliesCache, model, String(conventions), () => {
+export function fileTallies(model: Model) {
+  return cached(talliesCache, model, '', () => {
     const outgoing = new Map<string, Set<string>>(),
       incoming = new Map<string, Set<string>>();
     const add = (map: Map<string, Set<string>>, key: string, value: string) => {
@@ -2231,7 +2221,7 @@ export function fileTallies(model: Model, conventions: boolean) {
       else map.set(key, new Set([value]));
     };
     for (const edge of model.edges) {
-      if (edge.source === edge.target || (!conventions && edge.kind === 'scope')) continue;
+      if (edge.source === edge.target || edge.kind === 'scope') continue;
       add(outgoing, edge.source, edge.target);
       add(incoming, edge.target, edge.source);
     }
@@ -2245,8 +2235,8 @@ export function fileTallies(model: Model, conventions: boolean) {
  * it. One pass over the relations per reading, then a lookup per folder.
  */
 const boundaryCache: Cache<Map<string, { out: Set<string>; into: Set<string> }>> = new WeakMap();
-export function folderBoundary(model: Model, folder: string, conventions: boolean) {
-  const index = cached(boundaryCache, model, String(conventions), () => {
+export function folderBoundary(model: Model, folder: string) {
+  const index = cached(boundaryCache, model, '', () => {
     const result = new Map<string, { out: Set<string>; into: Set<string> }>();
     const entry = (path: string) => {
       let value = result.get(path);
@@ -2256,7 +2246,7 @@ export function folderBoundary(model: Model, folder: string, conventions: boolea
     const holds = (folder: string, path: string) =>
       path === folder || path.startsWith(folder + '/');
     for (const edge of model.edges) {
-      if (edge.source === edge.target || (!conventions && edge.kind === 'scope')) continue;
+      if (edge.source === edge.target || edge.kind === 'scope') continue;
       for (
         let up = dirname(edge.source);
         up && up !== '/' && !holds(up, edge.target);

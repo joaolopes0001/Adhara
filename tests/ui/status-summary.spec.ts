@@ -375,7 +375,6 @@ test('status summary: the counts of the explorer and of the tools have the bases
             files,
             kind: 'connections',
             direction: 'both',
-            conventions: false,
           })),
         ),
       ),
@@ -755,7 +754,7 @@ async function checkFooter(page: Page, label: string, project: string, shot = tr
   return { out, cut };
 }
 
-test('bottom bar: with a long project name, editing on, the cursor and the Conventions box, the right side never reaches the tools, from 600 to 1512 px and in both languages', async ({
+test('bottom bar: with a long project name, editing on and the cursor, in the Map and the Structure, the right side never reaches the tools, from 600 to 1512 px and in both languages', async ({
   page,
 }) => {
   test.setTimeout(240000);
@@ -785,7 +784,9 @@ test('bottom bar: with a long project name, editing on, the cursor and the Conve
       .locator('#top-view-mode')
       .getByRole('button', { name: map ? /^(Mapa de|Map of) / : /^(Estrutura de|Structure of) / })
       .click();
-    await expect(page.locator('.app-footer .convention-toggle')).toHaveCount(map ? 1 : 0);
+    // The Map and the Structure have the same tools: there is no Conventions box.
+    await expect(page.locator('.app-footer .convention-toggle')).toHaveCount(0);
+    await expect(page.locator('.app-footer input[type="checkbox"]')).toHaveCount(0);
   };
   try {
     for (const language of ['pt', 'en']) {
@@ -808,7 +809,7 @@ test('bottom bar: with a long project name, editing on, the cursor and the Conve
         await page.keyboard.type('!');
         const cursor = page.locator('.status-bar [data-key="cursor"]');
         await expect(cursor).toHaveAttribute('data-key', 'cursor');
-        // The Map shows the Conventions box among the tools; the Structure, without it.
+        // In the Map and in the Structure.
         for (const map of [true, false]) {
           await mode(map);
           const { out, cut } = await checkFooter(
@@ -845,8 +846,9 @@ test('bottom bar: with a long project name, editing on, the cursor and the Conve
         await wider.evaluate((style) => style.remove());
       }
     }
-    // The sizes alone give every case but "Editing on" out: whole, the name cut, the cursor out.
-    expect([...seen].sort()).toEqual(['cursor', 'cursor, name cut', 'name cut', 'whole']);
+    // The sizes alone give the name whole and cut; with no Conventions box among the tools, the line and
+    // column always fit from 600 px, and they leave only when the tools take more room (above, at 1512).
+    expect([...seen].sort()).toEqual(['name cut', 'whole']);
   } finally {
     await page.request.post('/api/edit/disable', { headers, data: { root } });
     await close();

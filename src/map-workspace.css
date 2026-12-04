@@ -558,14 +558,6 @@
 .filter-candidates p {
   padding: 8px;
 }
-.filter-form .filter-conventions {
-  flex-direction: row;
-  align-items: center;
-  padding-bottom: 5px;
-}
-.filter-conventions input {
-  width: auto;
-}
 @media (max-width: 1023px) {
   .brand {
     font-size: var(--fs-ui);

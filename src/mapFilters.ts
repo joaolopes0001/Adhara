@@ -7,7 +7,6 @@ export type MapFilter = {
   files: string[];
   kind: 'connections' | 'paths';
   direction: 'outgoing' | 'incoming' | 'both';
-  conventions: boolean;
 };
 export type FilterResult = {
   nodes: Set<string>;
@@ -22,7 +21,8 @@ export const FILTER_NODE_LIMIT = 240;
 const PAIR_LIMIT = 600;
 const SEARCH_BUDGET = 2_000_000;
 
-// Definitions contain paths only. They never change the scanned model or its evidence.
+// Definitions contain paths only. They never change the scanned model or its evidence. A filter saved
+// with the old `conventions` option still loads; the option is dropped.
 export function readFilters(): MapFilter[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem('aae-map-filters') || '[]');
@@ -40,14 +40,19 @@ export function readFilters(): MapFilter[] {
           !f.files.length ||
           !f.files.every((p: unknown) => typeof p === 'string' && p.startsWith('/')) ||
           !['connections', 'paths'].includes(f.kind) ||
-          !['outgoing', 'incoming', 'both'].includes(f.direction) ||
-          typeof f.conventions !== 'boolean'
+          !['outgoing', 'incoming', 'both'].includes(f.direction)
         )
           return false;
         ids.add(f.id);
         return true;
       })
-      .map((f) => ({ ...f, files: [...new Set(f.files)] }));
+      .map(({ id, name, files, kind, direction }) => ({
+        id,
+        name,
+        files: [...new Set(files)],
+        kind,
+        direction,
+      }));
   } catch {
     return [];
   }
@@ -74,10 +79,7 @@ export function evaluateFilter(
     reversed: new Set(),
   };
   const allowed = model.edges.filter(
-    (edge) =>
-      (filter.conventions || edge.kind !== 'scope') &&
-      byId.has(edge.source) &&
-      byId.has(edge.target),
+    (edge) => edge.kind !== 'scope' && byId.has(edge.source) && byId.has(edge.target),
   );
   const pairs = new Set<string>();
   const finish = () => {

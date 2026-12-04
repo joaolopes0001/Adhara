@@ -72,7 +72,6 @@ export function ScopePane({
   onEdge,
   onMode,
   onFileContext,
-  showConventions,
   parallel,
   header,
   controls,
@@ -89,7 +88,6 @@ export function ScopePane({
   onMode: (mode: ViewMode) => void;
   /** The map of this view on the context of its selected file, instead of its folder. */
   onFileContext: () => void;
-  showConventions: boolean;
   parallel: boolean;
   /**
    * The header of the view (name, location, mode, arrangement): only with two or more views. A single
@@ -165,10 +163,9 @@ export function ScopePane({
     () =>
       model.edges.filter(
         (edge) =>
-          within(edge.source, folder) !== within(edge.target, folder) &&
-          (showConventions || edge.kind !== 'scope'),
+          within(edge.source, folder) !== within(edge.target, folder) && edge.kind !== 'scope',
       ),
-    [model.edges, folder, showConventions],
+    [model.edges, folder],
   );
   /** The whole path of an end, from its open project (`acme/teams/billing/AGENTS.md`), never cut to a name. */
   const place = (path: string) => {
@@ -205,7 +202,6 @@ export function ScopePane({
           model={model}
           directory={folder}
           highlight={node?.kind === 'directory' ? undefined : view.selected}
-          showConventions={showConventions}
           onSelect={(id) => onSelect(id, 'structure')}
         />
       ) : (
@@ -225,7 +221,6 @@ export function ScopePane({
               : onSelect(id, 'map')
           }
           onEdge={inspect}
-          showConventions={showConventions}
         />
       )}
       {/* The map of a folder shows its own references that leave it. */}
