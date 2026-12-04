@@ -128,6 +128,25 @@ export type ReferenceFacts = {
   expected: number;
 };
 
+/**
+ * The distinct targets with no file of the references written in a project: those counted as not found, and
+ * those whose references were all marked as expected (`settled`). The Summary and the Audit's note count them.
+ */
+export function unresolvedTargets(model: Model, project: string, settled: Set<string>) {
+  const inside = member(model, project);
+  const nodes = nodeIndex(model);
+  const missing = new Set<string>(),
+    expected = new Set<string>();
+  for (const edge of model.edges)
+    if (
+      edge.kind !== 'scope' &&
+      inside(edge.origin) &&
+      nodes.get(edge.target)?.kind === 'unresolved'
+    )
+      (settled.has(edge.target) ? expected : missing).add(edge.target);
+  return { missing, expected };
+}
+
 /** The references written in a project (`settled`: the targets whose references were all marked as expected). */
 export function referenceFacts(
   model: Model,
@@ -135,18 +154,14 @@ export function referenceFacts(
   settled: Set<string>,
 ): ReferenceFacts {
   const inside = member(model, project);
-  const nodes = nodeIndex(model);
   const kinds = new Map<string, number>();
-  const missing = new Set<string>(),
-    expected = new Set<string>();
   let written = 0;
   for (const edge of model.edges) {
     if (edge.kind === 'scope' || !inside(edge.origin)) continue;
     written++;
     kinds.set(edge.kind, (kinds.get(edge.kind) ?? 0) + 1);
-    if (nodes.get(edge.target)?.kind === 'unresolved')
-      (settled.has(edge.target) ? expected : missing).add(edge.target);
   }
+  const { missing, expected } = unresolvedTargets(model, project, settled);
   return {
     written,
     bySyntax: [...kinds]

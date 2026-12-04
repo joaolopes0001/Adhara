@@ -9,7 +9,8 @@ import {
   GitBranch,
 } from 'lucide-react';
 import type { Issue, Model, Root, Signal } from './types';
-import { isUnresolved, scopeKinds, unresolvedReferenceCodes } from './types';
+import { scopeKinds, unresolvedReferenceCodes } from './types';
+import { unresolvedTargets } from './summary';
 import type { CodeInfo, Tone } from './observations';
 import {
   codeInfo,
@@ -515,23 +516,30 @@ export default function AuditPanel({
   const unused = patterns.filter((pattern) => !pattern.references && !pattern.files).length;
   const name = (id: string) => projectPath(model.roots, id);
   const extras = useMemo(() => cliExtras(model), [model]);
-  // The footer counts distinct destinations; the audit lists references, each with its line.
-  // Destinations whose references are all marked as expected leave the count, as in the footer.
+  // The Summary counts distinct destinations, the Audit lists references, each with its line; both in the
+  // project of the filter. Destinations whose references are all marked as expected leave the count, as in
+  // the Summary.
   const [placeholders, settled] = useMemo(() => {
-    const settled = settledDestinations(model);
+    const nodes = nodeIndex(model);
+    const { missing, expected } = unresolvedTargets(
+      model,
+      only?.path ?? allProjects,
+      settledDestinations(model),
+    );
     const byStatus = new Map<string, number>();
-    for (const node of model.nodes)
-      if (isUnresolved(node) && !settled.has(node.id))
-        byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
-    return [byStatus, settled.size] as const;
-  }, [model]);
+    for (const id of missing) {
+      const status = nodes.get(id)?.status ?? '';
+      byStatus.set(status, (byStatus.get(status) ?? 0) + 1);
+    }
+    return [byStatus, expected.size] as const;
+  }, [model, only]);
   const references = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of split.issues)
+    for (const item of issuesHere)
       if (unresolvedReferenceCodes.has(item.code))
         counts.set(item.code, (counts.get(item.code) ?? 0) + 1);
     return counts;
-  }, [split.issues]);
+  }, [issuesHere]);
   const unreachable = split.issues.some((item) => item.code === 'unreachable');
   const unresolvedText = unresolvedNote(placeholders, references, settled);
   const notes = [

@@ -357,6 +357,35 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await close();
 });
 
+test('Summary: the targets not found of one project open the Audit in that project, and its note counts them there', async ({
+  page,
+}) => {
+  const base = mkdtempSync(join(tmpdir(), 'aae-summary-notes-'));
+  const one = join(base, 'uno');
+  const two = join(base, 'dos');
+  writeTree(one, { 'AGENTS.md': '# Uno\n[A](falta-a.md)\n[B](falta-b.md)\n[C](falta-c.md)\n' });
+  writeTree(two, { 'AGENTS.md': '# Dos\n[X](falta-x.md)\n' });
+  const close = await openOnly(page, [one, two]);
+  await page.goto('/');
+  await enterProject(page, 'dos');
+  await openSummary(page, 'references');
+  await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');
+  await summaryRow(page, 'unresolved').getByRole('button').click();
+  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(two);
+  const counting = page.locator('details.audit-counting');
+  await counting.locator('summary').click();
+  const note = page.locator('.unresolved-note');
+  await expect(note).toHaveText(
+    'Resumo: 1 destino distinto (1 não existe). Auditoria: 1 referência (1 ausente).',
+  );
+  // Every project: the four targets and the four references.
+  await page.getByLabel('Projeto da auditoria').selectOption('');
+  await expect(note).toHaveText(
+    'Resumo: 4 destinos distintos (4 não existem). Auditoria: 4 referências (4 ausentes).',
+  );
+  await close();
+});
+
 test('Summary: the counts of the explorer and of the tools have the bases of the Summary and one format', async ({
   page,
 }) => {
