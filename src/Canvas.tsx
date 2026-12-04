@@ -826,20 +826,7 @@ export default function Canvas({
       : undefined;
     const rootGroupIds = new Map<string, string>();
     const groups = [
-      ...model.roots.map((r) => ({
-        key: r.path,
-        name: r.name,
-        meta: r.parent
-          ? pluralOf(
-              r.level,
-              'Child of {parent} · +{count} level',
-              'Child of {parent} · +{count} levels',
-              {
-                parent: r.parent.split('/').at(-1)!,
-              },
-            )
-          : '',
-      })),
+      ...model.roots.map((r) => ({ key: r.path, name: r.name, meta: '' })),
       {
         key: '',
         name: t('References outside this context'),

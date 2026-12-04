@@ -1440,8 +1440,6 @@ export const ptBR: Pack = {
   'Map of {name}': 'Mapa de {name}',
   'Map: references of the selected file': 'Mapa: referências do arquivo selecionado',
   'Map': 'Mapa',
-  'Child of {parent} · +{count} level | Child of {parent} · +{count} levels':
-    'Filho de {parent} · +{count} nível | Filho de {parent} · +{count} níveis',
   'Folder panel: {path}': 'Painel da pasta {path}',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',
 

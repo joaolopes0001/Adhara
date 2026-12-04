@@ -618,6 +618,12 @@ test('no conventions, filters and trace beside the folder map; the Estrutura sum
   await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
   // A state is said by its words: no check mark before them.
   await expect(page.locator('.trace-summary > svg')).toHaveCount(0);
+  // A trace into the nested project: each project is a box with its name and path, with no line that
+  // says how it is nested.
+  await page.getByLabel('Arquivo de destino B').fill(at('equipes/pesquisa/nota.md'));
+  await page.getByRole('button', { name: 'Traçar', exact: true }).click();
+  await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
+  await expect(page.locator('.trace-pane .root-title')).toHaveText(['aurora', 'pesquisa']);
   await page.locator('.trace-clear').click();
   await expect(view.locator('.folder-map')).toBeVisible();
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
