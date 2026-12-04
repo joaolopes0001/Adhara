@@ -289,6 +289,16 @@ export type Stats = {
     }[];
   };
 };
+/**
+ * What one harness loads always in a session started at an opened project (`always_loaded` of server/harness.py,
+ * sent by the API only): each file once, by a rule of its table or through an `@` import of an earlier file
+ * (`via`). `complete` false: a size or a part of the imports is not known.
+ */
+export type AlwaysLoaded = {
+  table: string;
+  files: { node: string; source: 'convention' | 'import'; rule?: string; via?: string }[];
+  complete: boolean;
+};
 export type LogicalObject = {
   id: string;
   name: string;
@@ -312,6 +322,8 @@ export type Model = {
   /** Opened projects where editing is on and would not be refused now: project root → since when. */
   editing: Record<string, { at: string }>;
   restoreErrors: string[];
+  /** Opened project → harness → what it loads always (API only; absent from the CLI). */
+  alwaysLoaded?: Record<string, Partial<Record<Harness, AlwaysLoaded>>>;
   /** The phrase of each restore error made with parameters, in the same order (null for the others). */
   restoreErrorsPhrase?: (ServerPhrase | null)[];
   stats: Stats;

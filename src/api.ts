@@ -121,6 +121,7 @@ function normalizeModel(raw: ModelInput): Model {
     expected: raw.expected ?? {},
     editing: raw.editing ?? {},
     restoreErrors: raw.restoreErrors ?? [],
+    alwaysLoaded: raw.alwaysLoaded ?? {},
     delta: raw.delta
       ? {
           ...raw.delta,
@@ -175,6 +176,7 @@ function normalizeModel(raw: ModelInput): Model {
         ...stats.structure,
       },
       reachability,
+      conventions: stats.conventions,
     },
     policy: raw.policy ?? {
       excluded: [],

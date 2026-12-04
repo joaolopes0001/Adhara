@@ -16,6 +16,7 @@ from scanner import DIRECTORY_FLAGS, MAX_ROOTS, extract, kind as file_kind, open
 import delta as readings
 import editing
 import expected as marks
+import harness
 from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, legacy_state_dir, protected_paths
 from texts import is_text, of, plural, restored, say, unwire, wire
 
@@ -41,6 +42,18 @@ def interface_stats(stats):
         return stats
     inventory = {**stats['inventory'], 'entriesOmitted': {**omitted, 'paths': omitted['paths'][:ENTRIES_OMITTED_SHOWN]}}
     return {**stats, 'inventory': inventory}
+
+
+def always_loaded_by_root(model):
+    """{root: {harness: {table, files, complete}}}: what each harness loads always in a session started at one
+    opened root (`harness.always_loaded` on the model seen from that root alone). A root where no harness loads
+    anything is left out. Only the API sends it: the reader's model and the CLI's output stay as they are."""
+    result = {}
+    for root in model['roots']:
+        loaded = harness.always_loaded({**model, 'roots': [root]})
+        if loaded:
+            result[root['path']] = loaded
+    return result
 
 
 def state_problem(directory, exc):
@@ -239,10 +252,17 @@ class Workspace:
             self._annotation = (self.model, *marks.annotate(self.model))
         return self._annotation[1:]
 
+    def _always_loaded(self):
+        """`always_loaded_by_root` of the current model; computed once per model."""
+        if getattr(self, '_loaded', (None,))[0] is not self.model:
+            self._loaded = (self.model, always_loaded_by_root(self.model))
+        return self._loaded[1]
+
     def snapshot(self):
         issues, signals, _ = self._annotated()
         opened = [root['path'] for root in self.model['roots']]
         return {**self.model, 'issues': issues, 'signals': signals, 'stats': interface_stats(self.model['stats']),
+                'alwaysLoaded': self._always_loaded(),
                 'notes': self.state.get('notes', {}), 'restoreErrors': self.restore_errors,
                 'savedCases': [{'path': path, 'name': Path(path).name or path, 'available': self._available(path),
                                 'notes': sum(1 for key in self._own_notes(path) if self.state['notes'][key])}
