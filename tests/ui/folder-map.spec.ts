@@ -468,17 +468,13 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   // A folder without instructions starts with who references, with no title over the columns.
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await fromTree(page, at('sem-instrucoes'));
-  await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-    'Referências somadas entre os itens de sem-instrucoes',
-  );
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('sem-instrucoes');
   await expect(view.locator('g.folder-arrow')).not.toHaveCount(0);
   await expect(view.locator('.folder-lane')).toHaveCount(0);
   // Items that cite each other start the map too: each one is referenced.
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await fromTree(page, at('ciclo'));
-  await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-    'Referências somadas entre os itens de ciclo',
-  );
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('ciclo');
   await expect(view.locator('.folder-lane')).toHaveCount(0);
   for (const name of ['a.md', 'b.md'])
     await expect(
@@ -516,17 +512,18 @@ test('sixty folders that all reference each other, the limit of cards and a long
   ).length;
   expect(written).toBe(3 + 60 + 60 * 59);
 
-  // 24 cards; the header line says how many linked items and arrows the drawing leaves out, exact, and
-  // the count of the references that touch those items.
+  // 24 cards; the header line says how many linked items and arrows the drawing leaves out, exact, once
+  // each, and its tooltip the limit and the references that touch those items.
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
   await expect(view.locator('.map-head-undrawn')).toHaveText(
     '37 itens fora do mapa · 490 setas não desenhadas',
   );
-  const hidden = Number(
-    /([\d.]+) com itens fora do mapa/
-      .exec((await view.locator('.canvas-caption > span:last-child').textContent())!)![1]
-      .replaceAll('.', ''),
+  await expect(view.locator('.canvas-caption')).toHaveText('');
+  const undrawnTitle = (await view.locator('.map-head-undrawn').getAttribute('title'))!;
+  expect(undrawnTitle).toMatch(
+    /^Itens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências\n/,
   );
+  const hidden = Number(/com ([\d.]+) referências/.exec(undrawnTitle)![1].replaceAll('.', ''));
   const drawn = (await view
     .locator('g.folder-arrow')
     .evaluateAll((groups) =>

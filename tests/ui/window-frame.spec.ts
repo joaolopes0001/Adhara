@@ -83,11 +83,11 @@ const listHeight = (page: Page) =>
 
 /**
  * Horizontal bands of visible controls in the column of the views, outside the content (the Estrutura
- * list with the line at its foot, the map, the explorer and the inspector).
+ * list, the map, the explorer and the inspector).
  */
 const frameBands = (page: Page) =>
   page.evaluate(() => {
-    const content = '.structure-view, .scope-crossing, .react-flow, .explorer, .inspector';
+    const content = '.structure-view, .react-flow, .explorer, .inspector';
     const shown = (element: Element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);

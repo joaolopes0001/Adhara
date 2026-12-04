@@ -95,12 +95,6 @@
 .scope-pane > .canvas-wrap {
   min-height: 70px;
 }
-.scope-crossing {
-  flex-shrink: 0;
-  border-top: 1px solid var(--line);
-  background: var(--scope-panel);
-  min-height: 0;
-}
 .breadcrumb-segments {
   display: flex;
   align-items: center;

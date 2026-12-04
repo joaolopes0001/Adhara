@@ -348,6 +348,22 @@ test('summary logic: the items of a folder by kind', () => {
   expect(sums.items).toHaveLength(12);
 });
 
+test('summary logic: the lists of a folder, what leaves it and what arrives, leave out the scope relations', () => {
+  const model = fixture();
+  // A scope relation into docs/, as the reader writes one from an ancestor's instructions, and one out of it.
+  model.edges.push(
+    edge('/r/AGENTS.md', '/r/docs/d.md', 'scope'),
+    edge('/r/docs/d.md', '/r/AGENTS.md', 'scope'),
+    edge('/r/docs/d.md', '/r/a.md'),
+  );
+  const { sums } = folderFacts(model, '/r/docs');
+  const kinds = (groups: { relations: Relation[] }[]) =>
+    groups.flatMap((group) => group.relations.map((relation) => relation.kind));
+  expect(kinds(sums.outside)).toEqual(['markdown']);
+  expect(kinds(sums.inbound)).toEqual([]);
+  expect([sums.totals.written, sums.totals.outside, sums.totals.inbound]).toEqual([1, 1, 0]);
+});
+
 test('summary logic: a path from its project, with the name of another one', () => {
   const model = fixture();
   expect(placeOf(model, '/r/docs/d.md', '/r')).toBe('docs/d.md');

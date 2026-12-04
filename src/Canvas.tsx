@@ -1287,9 +1287,12 @@ export default function Canvas({
       .join(' · ');
     const undrawnTitle = [
       placed.omitted.length > 0 &&
-        t('Items left out of the map by its limit of {limit} cards', {
-          limit: placed.shown.length,
-        }),
+        pluralOf(
+          placed.hidden,
+          'Items left out of the map by its limit of {limit} cards, with {count} reference',
+          'Items left out of the map by its limit of {limit} cards, with {count} references',
+          { limit: placed.shown.length },
+        ),
       waiting > 0 && t('Drawn while the pointer or the keyboard focus is on one of their items'),
     ]
       .filter(Boolean)
@@ -1301,18 +1304,13 @@ export default function Canvas({
         data-crossings={placed.crossings}
         {...tileEvents}
       >
-        {header(
-          '',
-          '',
-          '',
-          {
-            note: folder.partial ? <PartialNote /> : undefined,
-            drawn: placed.cards.length > 0,
-            undrawn: undrawn || undefined,
-            undrawnTitle,
-            unnumbered: placed.routes.length > 0 && !placed.quiet,
-          },
-        )}
+        {header('', '', '', {
+          note: folder.partial ? <PartialNote /> : undefined,
+          drawn: placed.cards.length > 0,
+          undrawn: undrawn || undefined,
+          undrawnTitle,
+          unnumbered: placed.routes.length > 0 && !placed.quiet,
+        })}
         <div className="map-area folder-map-area" ref={areaRef}>
           {placed.cards.length ? (
             <>

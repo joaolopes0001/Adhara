@@ -13,7 +13,7 @@ file system → scanner/parser → architecture model → visualizer / debugger 
 - **Observations and signals:** audit observations (absences, ambiguities, limits, candidates without a path…) and structural signals (cycles, repetitions, many outgoing references) are kept in separate lists.
 - **Logical objects:** they group the declared meaning of files; they come from `agent-architecture.json`, from the `SKILL.md` convention and from the sub-agents (type `agent`, named by the `name:` of their frontmatter, else by the file name).
 - **Multiple directories:** a physical path has a single node, even with parent and child open. The canvas groups by the most specific open project; parent, child and level difference appear in the tree and in the canvas.
-- **Conventions** (`scope` relation): instruction files in ancestor directories have a scope relation with the descendants. The interface leaves them out of its maps, filters and counts (the scan summary counts every relation); they are excluded from the path search by default and do not claim configuration precedence or a runtime's behavior.
+- **Conventions** (`scope` relation): instruction files in ancestor directories have a scope relation with the descendants. The interface leaves them out of its maps, filters and counts, the Summary's included; they are excluded from the path search by default and do not claim configuration precedence or a runtime's behavior.
 - **Harness conventions:** the files a detected harness loads by itself (Claude Code, its plugins, the AGENTS.md harnesses) are starting points of the reading, with their origin; see [Harness conventions](#harness-conventions).
 
 Fields, node types, statuses and relation types: [SPECS §4](../SPECS.md#4-intermediate-model).
