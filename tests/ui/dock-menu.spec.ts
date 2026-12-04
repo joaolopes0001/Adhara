@@ -28,8 +28,8 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
   page.on('pageerror', (error) => errors.push(error.message));
   await openFixture(page);
   const dock = page.getByRole('navigation', { name: 'Ferramentas' });
+  // The Summary is a button of the top bar, not a tool of this one.
   await expect(dock.getByRole('button')).toHaveText([
-    'Resumo',
     'Caminho',
     'Auditoria',
     'Alterações',

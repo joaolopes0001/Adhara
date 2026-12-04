@@ -122,7 +122,8 @@ html .app-shell > .bar-notices {
 html .app-shell > .bar-notices .change-notice {
   max-width: 100%;
 }
-html .app-header .reread-button {
+html .app-header .reread-button,
+html .app-header .summary-button {
   flex: none;
   gap: 5px;
   padding: 5px 8px;
@@ -304,7 +305,8 @@ html .inspector .inspector-empty {
     margin-left: 4px;
   }
   html[data-theme] .app-header .bar-menu,
-  html .app-header .reread-button {
+  html .app-header .reread-button,
+  html .app-header .summary-button {
     padding: 4px 6px;
   }
   /* Rescan keeps only its icon, as the Summary beside it: the bar keeps room for the current item. */

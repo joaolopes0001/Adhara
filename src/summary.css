@@ -189,10 +189,6 @@ html .summary-popover-title > strong {
 html .summary-popover .summary-row {
   grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(3.5rem, max-content);
 }
-html .app-header .summary-button {
-  flex: none;
-  gap: 5px;
-}
 
 @media (max-width: 1023px) {
   html .summary-row {

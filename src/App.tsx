@@ -2420,7 +2420,7 @@ export default function App() {
           {!!model?.roots.length && (
             <button
               ref={summaryButton}
-              className={`icon-button reread-button summary-button${summaryBox ? ' active' : ''}`}
+              className={`icon-button summary-button${summaryBox ? ' active' : ''}`}
               data-tour="status"
               aria-label={t('Summary')}
               title={t('Summary')}
