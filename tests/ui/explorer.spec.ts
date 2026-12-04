@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { basename, delimiter, dirname, join, relative, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
-import { enterProject, sessionHeaders, setAs, showFileMap } from './helpers';
+import { enterProject, sessionHeaders, setAs, showFileMap, writeTree } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -427,4 +427,63 @@ test('search: a path cut at the start ends in an ellipsis and keeps its end, a s
     cut: true,
     end: true,
   });
+});
+
+test('Skills and agents: under the name of each project when more than one is open, each with the icon of its class; in the Structure a folder sums the problems and warnings of its files', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const base = mkdtempSync(join(tmpdir(), 'aae-objects-'));
+  const roots: string[] = [];
+  for (const name of ['alfa', 'beta']) {
+    writeTree(join(base, name), {
+      'AGENTS.md': '# Entrada\n[Guia](docs/guia.md)\n',
+      'docs/guia.md': '# Guia\n[Falta](falta.md)\n',
+      '.claude/skills/revisar/SKILL.md':
+        '---\nname: revisar\ndescription: Revisa.\n---\n# Revisar\n',
+      '.claude/agents/planejador.md':
+        '---\nname: planejador\ndescription: Planeja.\n---\n# Plano\n',
+    });
+    roots.push(join(base, name));
+  }
+  const headers = await sessionHeaders(page);
+  for (const old of (await (await page.request.get('/api/workspace', { headers })).json()).roots)
+    await page.request.post('/api/close', { headers, data: { path: old.path } });
+  for (const root of roots) await page.request.post('/api/open', { headers, data: { path: root } });
+  await page.goto('/');
+  await enterProject(page, 'alfa');
+  await page.locator('.explorer .small-tabs button', { hasText: /^Skills/ }).click();
+  const list = page.locator('.object-list');
+  // The same skill in two projects: each under the name of its project, the path of the project in the
+  // tooltip of the name.
+  await expect(list.locator('.object-project')).toHaveText(['alfa', 'beta']);
+  await expect(list.locator('.object-project').first()).toHaveAttribute('title', roots[0]);
+  await expect(list.locator('button')).toHaveCount(4);
+  for (const [name, kind, icon] of [
+    ['revisar', 'Skill', 'lucide-sparkles'],
+    ['planejador', 'Agente', 'lucide-bot'],
+  ]) {
+    const rows = list.locator('button', { hasText: name });
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      await expect(row.locator('.object-kind')).toHaveText(`${kind} · `);
+      await expect(row.locator(`svg[class*="${icon}"]`)).toHaveCount(1);
+    }
+  }
+  await list.screenshot({ path: test.info().outputPath('objects-by-project.png') });
+  // The Structure of alfa: docs sums the observation of guia.md, with its words in the tooltip; .claude,
+  // without observations, has none.
+  await page.locator('.explorer .small-tabs button', { hasText: /^Arquivos/ }).click();
+  const structure = page.getByRole('region', { name: 'Estrutura de alfa' });
+  const folder = (name: string) =>
+    structure
+      .locator('.structure-row')
+      .filter({ has: page.locator('.structure-open', { hasText: new RegExp(`^${name}`) }) });
+  const sum = folder('docs').locator('.observation-sum');
+  await expect(sum).toHaveCount(1);
+  await expect(sum.locator('[aria-hidden="true"]')).toHaveText('1');
+  await expect(sum).toHaveAttribute('title', /^1 problema nos arquivos desta pasta: /);
+  await expect(folder('\\.claude').locator('.observation-sum')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
