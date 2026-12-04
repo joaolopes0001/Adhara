@@ -71,7 +71,7 @@ A claim only moves from one stage to the next with the evidence of the previous 
 | 2. Model | Does the scanner agree with the manual expectations? Compare exact evidence, directed/inverse paths, classification, deduplication and negatives. Repeating the scan must produce the same model. |
 | 3. Boundaries | External links and symlinks must not bring content; exclusions must not generate evidence; size/decoding must produce diagnostics; notes must stay in the separate state. Compare the whole tree with the baseline after the operations. |
 | 4. API and UI | Exercise the isolated server and the real interface, check reading/evidence, audit, navigation, themes, persistence and creation at a new destination. Model contracts do not replace interaction tests. |
-| 5. Challenge | Try to falsify the conclusions: invert direction, turn off conventions, open/close the sibling root, use ambiguous paths, an existing destination and invalid parents. Record the concrete failure, the fix and the new run. |
+| 5. Challenge | Try to falsify the conclusions: invert direction, open/close the sibling root, use ambiguous paths, an existing destination and invalid parents. Record the concrete failure, the fix and the new run. |
 
 The main path is `AGENTS.md → fluxos/inicio.md → fluxos/revisao.md → memory/decisoes.md`, with three steps. The directed return does not exist; in both directions there are three inverse traversals. `AGENTS.md → convencao/CLAUDE.md` does not exist without conventions. A path A = A is valid and has zero steps.
 

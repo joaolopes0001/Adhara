@@ -198,8 +198,8 @@ html[data-theme] .contextual-canvas .outside-box .inbound-group:hover {
 }
 
 /* A folder without items: one sentence where the map would be. It fills the area
-   and scrolls inside it, never over the line under the map; in a low view the space above the sentence
-   gives way first (56 px from the top, 32 px at least). */
+   and scrolls inside it; in a low view the space above the sentence gives way first (56 px from the
+   top, 32 px at least). */
 .contextual-canvas .folder-map-empty {
   position: absolute;
   inset: 0;
