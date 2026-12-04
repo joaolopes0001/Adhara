@@ -282,7 +282,8 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
     'Referências somadas entre os itens de docs',
   );
   await expect(pane.locator('.react-flow__node-file')).toHaveCount(24);
-  await expect(pane.locator('.folder-strip')).toContainText('+10 itens');
+  await expect(pane.locator('.map-head-undrawn')).toContainText('10 itens fora do mapa');
+  await expect(pane.locator('.folder-strip')).toHaveCount(0);
   await expect(pane.locator('.canvas-caption > span:last-child')).toContainText('34 itens');
   await expect(pane.locator('.structure-view')).toHaveCount(0);
 

@@ -267,9 +267,9 @@ test('folder map columns: instructions first, what they reference next, cycles s
   ).toEqual({ E: 0, R: 0, A: 1 });
 });
 
-test('folder map column titles: a title says only what is true of every card of its column', () => {
-  /** The titles of the folder /t made of these files and arrows (one reference each unless repeated). */
-  const titles = (
+test('folder map over the card limit: the items with the most references stay, and a column is only its place', () => {
+  /** The layout of the folder /t made of these files and arrows (one reference each unless repeated). */
+  const layoutOf = (
     files: string[],
     arrows: [string, string][],
     { entry = '', limit = FOLDER_MAP_LIMIT }: { entry?: string; limit?: number } = {},
@@ -289,112 +289,33 @@ test('folder map column titles: a title says only what is true of every card of 
       WIDE,
       limit,
     );
-    return {
-      columns: layout.columns.map((c) =>
-        c.kind === 'range'
-          ? `range ${c.steps}-${c.upTo}`
-          : c.kind === 'steps'
-            ? `steps ${c.steps}`
-            : c.kind,
-      ),
-      others: layout.others,
-      shown: layout.shown.map((id) => id.slice(3, -3)).sort(),
-    };
+    return { layout, shown: layout.shown.map((id) => id.slice(3, -3)).sort() };
   };
-  // Negative: no cycle, no instructions; nobody references S and P, A is one step away.
-  expect(
-    titles(
-      ['S', 'P', 'A'],
-      [
-        ['S', 'A'],
-        ['P', 'A'],
-      ],
-    ).columns,
-  ).toEqual(['sources', 'direct']);
-  // A cycle alone: each one references and is referenced, so "without being referenced" would lie.
-  expect(
-    titles(
-      ['A', 'B'],
-      [
-        ['A', 'B'],
-        ['B', 'A'],
-      ],
-    ).columns,
-  ).toEqual(['both']);
-  // The cycle leads on: C is one step from B.
-  expect(
-    titles(
-      ['A', 'B', 'C'],
-      [
-        ['A', 'B'],
-        ['B', 'A'],
-        ['B', 'C'],
-      ],
-    ).columns,
-  ).toEqual(['both', 'direct']);
-  // A source beside a cycle: all they share is that each references.
-  expect(
-    titles(
-      ['S', 'P', 'Q', 'A'],
-      [
-        ['S', 'A'],
-        ['P', 'Q'],
-        ['Q', 'P'],
-      ],
-    ).columns,
-  ).toEqual(['referencing', 'direct']);
-  // With instructions: 2 steps for every card of column 2, 1 for column 1.
-  expect(
-    titles(
-      ['E', 'Y', 'W'],
-      [
-        ['E', 'Y'],
-        ['Y', 'W'],
-      ],
-      { entry: 'E' },
-    ).columns,
-  ).toEqual(['entries', 'direct', 'steps 2']);
-  // A cycle in column 1: B is reached from E through A.
-  expect(
-    titles(
-      ['E', 'A', 'B'],
-      [
-        ['E', 'A'],
-        ['A', 'B'],
-        ['B', 'A'],
-      ],
-      { entry: 'E' },
-    ).columns,
-  ).toEqual(['entries', 'range 1-2']);
-  // Over the limit: X is referenced only by items left out, so it starts the map referencing nothing.
   const omitted = (extra: [string, string][], files: string[]) =>
-    titles(['X', 'Y1', 'Y2', 'Y3', ...files], [['Y1', 'X'], ['Y2', 'X'], ['Y3', 'X'], ...extra], {
+    layoutOf(['X', 'Y1', 'Y2', 'Y3', ...files], [['Y1', 'X'], ['Y2', 'X'], ['Y3', 'X'], ...extra], {
       limit: 3,
     });
-  // Beside a pair that cites each other, all that holds is that each card is referenced.
-  const pair = omitted(
-    [
+  expect(
+    omitted(
+      [
+        ['P', 'Q'],
+        ['P', 'Q'],
+        ['Q', 'P'],
+        ['Q', 'P'],
+      ],
       ['P', 'Q'],
-      ['P', 'Q'],
-      ['Q', 'P'],
-      ['Q', 'P'],
-    ],
-    ['P', 'Q'],
-  );
-  expect(pair.shown).toEqual(['P', 'Q', 'X']);
-  expect(pair.columns).toEqual(['referenced']);
-  // Beside a source, nothing holds for both: no title.
-  const source = omitted(
-    [
+    ).shown,
+  ).toEqual(['P', 'Q', 'X']);
+  expect(
+    omitted(
+      [
+        ['S', 'T'],
+        ['S', 'T'],
+      ],
       ['S', 'T'],
-      ['S', 'T'],
-    ],
-    ['S', 'T'],
-  );
-  expect(source.shown).toEqual(['S', 'T', 'X']);
-  expect(source.columns).toEqual(['none', 'direct']);
-  // With instructions, the label above the others says they reference only when each one does.
-  const others = titles(
+    ).shown,
+  ).toEqual(['S', 'T', 'X']);
+  const withEntry = layoutOf(
     ['E', 'A', 'X', 'Y1', 'Y2', 'Y3'],
     [
       ['E', 'A'],
@@ -405,20 +326,12 @@ test('folder map column titles: a title says only what is true of every card of 
     ],
     { entry: 'E', limit: 3 },
   );
-  expect(others.shown).toEqual(['A', 'E', 'X']);
-  expect(others.others).toMatchObject({ referencing: false });
-  expect(
-    titles(
-      ['E', 'R', 'A'],
-      [
-        ['R', 'E'],
-        ['E', 'A'],
-      ],
-      { entry: 'E' },
-    ).others,
-  ).toMatchObject({
-    referencing: true,
-  });
+  expect(withEntry.shown).toEqual(['A', 'E', 'X']);
+  expect(withEntry.layout.omitted).toHaveLength(3);
+  // The map draws no title over its columns: a column says where it is, and nothing about its cards.
+  for (const column of withEntry.layout.columns)
+    expect(Object.keys(column).sort()).toEqual(['column', 'x']);
+  expect(withEntry.layout).not.toHaveProperty('others');
 });
 
 /** Points of an SVG path made of M, L, Q and C commands (the shapes the layout writes). */
@@ -565,14 +478,7 @@ test('folder map layout: arrows to the next column, across a column, inside a co
     // One reference: no number.
     expect(ab.label).toBeNull();
     expect(layout.outsideBox).not.toBeNull();
-    // The titles say only what holds for every card: B is reached from E through A (2 steps) though
-    // it shares column 1 with what E references; Z, referenced by E, is pushed to W's column (2 steps).
-    expect(layout.columns.map((c) => [c.kind, c.steps, c.upTo])).toEqual([
-      ['entries', 0, 0],
-      ['range', 1, 2],
-      ['range', 1, 2],
-    ]);
-    expect(layout.others).toMatchObject({ referencing: true });
+    expect(layout.columns.map((c) => c.column)).toEqual([0, 1, 2]);
     checkRoutes(layout);
   }
 });
@@ -1499,7 +1405,7 @@ test('folder map sums from outside: by where the file that writes is, with the f
   expect(parent.inbound.map((g) => [g.kind, g.targets])).toEqual([['other-project', ['/r/tools']]]);
 });
 
-test('folder map layout from outside: the box sits above the first column, over its title, and moves no card', () => {
+test('folder map layout from outside: the box sits above the first column and moves no card', () => {
   const arrows: [string, string, number][] = [
     ['AGENTS.md', 'a.md', 2],
     ['a.md', 'b.md', 1],
@@ -1526,7 +1432,7 @@ test('folder map layout from outside: the box sits above the first column, over 
       width: geometry.cardWidth,
       height,
     });
-    // The titles of the columns are 32 px above the cards: the box ends 16 px above them.
+    // The band over the columns is 32 px high: the box ends 16 px above it.
     expect(layout.inboundBox!.y + height).toBeLessThanOrEqual(-32 - 16);
     expect(layout.top).toBe(layout.inboundBox!.y);
     const plain = folderLayout(
@@ -1601,11 +1507,11 @@ test('folder map without arrows between its items: every item a card, in columns
     expect(layout.omitted).toEqual(names.slice(19, 25).map((n) => `/r/g/${n}`));
     expect(layout.unlinked).toEqual([]);
     const columns = Math.ceil(FOLDER_MAP_LIMIT / GRID_ROWS);
-    expect(layout.columns.map((c) => [c.x, c.kind])).toEqual(
-      Array.from({ length: columns }, (_, c) => [
-        c * (geometry.cardWidth + geometry.corridor),
-        'none',
-      ]),
+    expect(layout.columns).toEqual(
+      Array.from({ length: columns }, (_, c) => ({
+        column: c,
+        x: c * (geometry.cardWidth + geometry.corridor),
+      })),
     );
     layout.cards.forEach((card, i) => {
       expect(card.id).toBe(layout.shown[i]);

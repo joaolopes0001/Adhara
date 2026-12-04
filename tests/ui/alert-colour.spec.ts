@@ -14,7 +14,6 @@ import {
   readable,
   selectFile,
   sessionHeaders,
-  showFileMap,
   showMap,
   statusRow,
   statusTrigger,
@@ -280,7 +279,16 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
   const { root, close } = await open(page);
   try {
     await enterProject(page, 'tons');
+    // so-info.md has no reference with the other items of its folder: no card on the folder map. With
+    // the view on Map, choosing it in the search shows its map.
+    await showMap(page);
+    await expect(
+      page.locator('.folder-map .react-flow__node-file', {
+        has: page.locator(`strong[title="${join(root, 'so-info.md')}"]`),
+      }),
+    ).toHaveCount(0);
     await selectFile(page, join(root, 'so-info.md'));
+    await expect(page.locator('.folder-map')).toHaveCount(0);
     const block = page.locator('.inspector .file-observations');
     await expect(block.locator('.observations-count')).toHaveText(['2 informativos']);
     await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
@@ -296,7 +304,6 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
     );
     await expect(page.locator('.explorer .tree-file-row svg').first()).toBeVisible();
     // Its tile in the map of the file has no badge; the inspector above still lists them.
-    await showFileMap(page);
     const tile = page.locator('.react-flow__node-file', {
       has: page.locator(`strong[title="${join(root, 'so-info.md')}"]`),
     });

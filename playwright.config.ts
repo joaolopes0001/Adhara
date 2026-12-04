@@ -77,9 +77,6 @@ export default defineConfig({
           origin: baseURL,
           localStorage: [
             { name: 'aae-lang', value: 'pt' },
-            // The line under the map of a folder starts folded; the specs that assert what it lists
-            // read it open. tests/ui/folder-strip-fold.spec.ts removes this and checks the default.
-            { name: 'aae-folder-strip', value: 'open' },
             // The first-run tour opens by itself on the first view of a project and takes the focus;
             // tests/ui/tour.spec.ts starts without this key.
             { name: 'aae-tour', value: 'seen' },

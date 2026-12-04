@@ -313,7 +313,7 @@ export function ScopePane({
           selected={folderShown ? '' : view.selected}
           marked={folderShown && node?.kind !== 'directory' ? view.selected : undefined}
           trace={null}
-          // On the map of the folder of the selected file, a click on that file (card or strip) shows its map.
+          // On the map of the folder of the selected file, a click on its card shows its map.
           onSelect={(id) =>
             view.folderMap && node?.kind !== 'directory' && id === view.selected
               ? onFileContext()
@@ -323,7 +323,7 @@ export function ScopePane({
           showConventions={showConventions}
         />
       )}
-      {/* The map of a folder shows its own references that leave it (and the line under it). */}
+      {/* The map of a folder shows its own references that leave it. */}
       {crossing.length > 0 && !(mode === 'map' && folderShown) && (
         <div className="scope-crossing">
           <button

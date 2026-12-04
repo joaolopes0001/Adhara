@@ -634,8 +634,8 @@ export function inboundBoxHeight(groups: InboundGroup[]) {
   );
 }
 /**
- * From the bottom of the box "from outside this folder" to the top of the first card: room for the
- * title of the first column (32 px above the cards) and a gap.
+ * From the bottom of the box "from outside this folder" to the top of the first card: the band over
+ * the columns where no number goes (32 px above the cards) and a gap.
  */
 const INBOUND_ABOVE = 48;
 /** Cards in a column of the grid of a folder without arrows between its items. */
@@ -695,35 +695,8 @@ export type CardPlace = {
   /** `entry`: instructions of the folder; `source`: others in column 0; `cited`: the rest. */
   group: 'entry' | 'source' | 'cited';
 };
-/**
- * What the title of a column says: only what is true of every card in it (its ↙ and ↗ count the
- * references with every other item of the folder, those left out by the limit included).
- *
- * - Column 0 with instructions: `entries`. Without: `sources` (each references, none is referenced),
- *   `both` (each references and is referenced: items that cite each other in a cycle), `referencing`
- *   (each references), `referenced` (each is referenced, by items left out by the limit) or `none`
- *   (no title).
- * - Another column, by the fewest steps from a card of column 0 to each card (arrows of the map):
- *   `direct` (1 for every card), `steps` (`steps` for every card) or `range` (from `steps` to `upTo`).
- *   A cycle or a card pushed right by an arrow of its column mixes them.
- */
-export type ColumnTitleKind =
-  | 'entries'
-  | 'sources'
-  | 'both'
-  | 'referencing'
-  | 'referenced'
-  | 'none'
-  | 'direct'
-  | 'steps'
-  | 'range';
-export type ColumnTitle = {
-  column: number;
-  x: number;
-  kind: ColumnTitleKind;
-  steps: number;
-  upTo: number;
-};
+/** A column of the map: its index and its left edge. */
+export type ColumnPlace = { column: number; x: number };
 /** The box of the number of an arrow, by its centre. */
 export type NumberBox = {
   x: number;
@@ -752,15 +725,10 @@ export type Route = {
 export type FolderLayout = {
   geometry: Geometry;
   cards: CardPlace[];
-  columns: ColumnTitle[];
-  /**
-   * The label above the items of column 0 that are not instructions: "Others that reference" when each
-   * of them references (`referencing`), else only "Other items".
-   */
-  others: { x: number; y: number; referencing: boolean } | null;
+  columns: ColumnPlace[];
   routes: Route[];
   outsideBox: { x: number; y: number; width: number; height: number } | null;
-  /** The box of the references from outside: above the first column, over its title. */
+  /** The box of the references from outside: above the first column. */
   inboundBox: { x: number; y: number; width: number; height: number } | null;
   /**
    * The whole drawing, lanes outside the columns included: what a framing has to fit. The first column
@@ -771,7 +739,7 @@ export type FolderLayout = {
   top: number;
   width: number;
   height: number;
-  /** No arrow between the items: the cards in a grid, without titles, ports or arrows. */
+  /** No arrow between the items: the cards in a grid, without ports or arrows. */
   grid: boolean;
   /** Items with at least one arrow; those drawn; those left out by the limit; those without arrows. */
   linked: string[];
@@ -1028,65 +996,6 @@ function segmentsOf(route: Route): Segment[] {
   return segments;
 }
 
-/**
- * The title of each column, true of every card in it (see `ColumnTitle`), and whether every item of
- * column 0 that is not an instruction references. `sums` gives the ↙ and ↗ of a card; the steps run
- * on the arrows of the map, from the cards of column 0.
- */
-export function columnTitles(
-  shown: string[],
-  arrows: { source: string; target: string }[],
-  layers: Map<string, number>,
-  entries: Set<string>,
-  sums: Map<string, { incoming: number; outgoing: number }>,
-) {
-  const count = shown.length ? Math.max(...shown.map((id) => layers.get(id)!)) + 1 : 0;
-  const steps = new Map<string, number>();
-  const next = new Map<string, string[]>();
-  for (const arrow of arrows) {
-    const list = next.get(arrow.source);
-    if (list) list.push(arrow.target);
-    else next.set(arrow.source, [arrow.target]);
-  }
-  const queue = shown.filter((id) => layers.get(id) === 0);
-  queue.forEach((id) => steps.set(id, 0));
-  for (let i = 0; i < queue.length; i++)
-    for (const target of next.get(queue[i]) ?? [])
-      if (!steps.has(target)) {
-        steps.set(target, steps.get(queue[i])! + 1);
-        queue.push(target);
-      }
-  const every = (ids: string[], test: (item: { incoming: number; outgoing: number }) => boolean) =>
-    ids.every((id) => test(sums.get(id)!));
-  const titles = Array.from({ length: count }, (_, column) => {
-    const ids = shown.filter((id) => layers.get(id) === column);
-    if (column === 0) {
-      const kind: ColumnTitleKind = entries.size
-        ? 'entries'
-        : every(ids, (item) => !item.incoming)
-          ? 'sources'
-          : every(ids, (item) => item.incoming > 0 && item.outgoing > 0)
-            ? 'both'
-            : every(ids, (item) => item.outgoing > 0)
-              ? 'referencing'
-              : every(ids, (item) => item.incoming > 0)
-                ? 'referenced'
-                : 'none';
-      return { kind, steps: 0, upTo: 0 };
-    }
-    const found = ids.map((id) => steps.get(id) ?? Infinity);
-    const least = Math.min(...found),
-      most = Math.max(...found);
-    // Every card of a later column is referenced by another card: a cycle shares a column, and a
-    // component outside column 0 has an arrow into it. Unreachable would mean a broken layering.
-    if (!Number.isFinite(most)) return { kind: 'referenced' as const, steps: 0, upTo: 0 };
-    const kind: ColumnTitleKind = least !== most ? 'range' : least === 1 ? 'direct' : 'steps';
-    return { kind, steps: least, upTo: most };
-  });
-  const others = shown.filter((id) => layers.get(id) === 0 && !entries.has(id));
-  return { titles, othersReference: every(others, (item) => item.outgoing > 0) };
-}
-
 /** The box from outside above the first column (at x 0), or null without references from outside. */
 function inboundPlace(sums: FolderSums, cardWidth: number) {
   if (!sums.inbound.length) return null;
@@ -1154,8 +1063,7 @@ function gridLayout(sums: FolderSums, geometry: Geometry, limit: number): Folder
   return {
     geometry,
     cards,
-    columns: lefts.map((x, column) => ({ column, x, kind: 'none', steps: 0, upTo: 0 })),
-    others: null,
+    columns: lefts.map((x, column) => ({ column, x })),
     routes: [],
     outsideBox,
     inboundBox,
@@ -1343,7 +1251,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     index();
   }
   index();
-  // "Others that reference": a label above the first item of column 0 that is not an instruction.
+  // A slot above the first item of column 0 that is not an instruction: it sets the instructions apart.
   let othersLabel: Slot | null = null;
   if (columns.length) {
     const first = columns[0].findIndex((s) => s.kind === 'card' && group(s.id) === 'source');
@@ -2135,8 +2043,9 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       waits: true,
     };
   };
-  // Where a number may not go: cards, the box outside, the titles. (In focus the numbers of the other
-  // arrows are not shown.)
+  // Where a number may not go: cards, the boxes outside, the band over each column and the slot between
+  // the instructions and the other items of column 0. (In focus the numbers of the other arrows are not
+  // shown.)
   const solid: Box[] = [
     ...cards.map((card) => ({
       left: card.x,
@@ -2279,14 +2188,10 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       return route ? placeNumbers([route], () => 'end')[0] : null;
     },
   };
-  const titled = columnTitles(shown, arrows, layers, entries, byItem);
   const layout: FolderLayout = {
     geometry,
     cards,
-    columns: titled.titles.map((title, c) => ({ column: c, x: lefts[c], ...title })),
-    others: othersLabel
-      ? { x: lefts[0], y: othersLabel.y, referencing: titled.othersReference }
-      : null,
+    columns: lefts.map((x, column) => ({ column, x })),
     routes,
     outsideBox,
     inboundBox,

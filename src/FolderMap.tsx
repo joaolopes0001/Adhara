@@ -1,16 +1,14 @@
 // The pieces of the map of a folder drawn by Canvas. The numbers come from src/folderMap.ts.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
-import { ChevronDown, ChevronRight, FileSymlink, FileText, Folder, X } from 'lucide-react';
+import { FileSymlink, FileText, Folder, X } from 'lucide-react';
 import type { FileNode, Relation } from './types';
 import { relations as relationKinds } from './types';
 import type {
   FolderArrow,
   FolderItem,
-  FolderLayout,
-  FolderSums,
   InboundGroup,
   InboundKind,
   OutsideGroup,
@@ -201,33 +199,9 @@ export function ItemCard({
 }
 
 export type LaneData = { text: string };
-/** The title of a column (and of the group "others that reference" in the first one). */
+/** The sentence over the cards of a folder without arrows between its items. */
 export function LaneTitle({ data }: NodeProps<Node<LaneData>>) {
   return <span className="folder-lane">{data.text}</span>;
-}
-
-/** The titles of the columns, about references: only what is true of every card ('' says nothing). */
-export function columnTitle(t: T, column: FolderLayout['columns'][number]) {
-  switch (column.kind) {
-    case 'entries':
-      return t('Instructions of this folder');
-    case 'sources':
-      return t('Reference without being referenced');
-    case 'both':
-      return t('Reference and are referenced');
-    case 'referencing':
-      return t('Reference other items');
-    case 'referenced':
-      return t('Referenced by other items');
-    case 'none':
-      return '';
-    case 'direct':
-      return t('Referenced directly');
-    case 'steps':
-      return t('Referenced in {steps} steps', { steps: column.steps });
-    case 'range':
-      return t('Referenced in {from} to {to} steps', { from: column.steps, to: column.upTo });
-  }
 }
 
 export type OutsideData = {
@@ -536,204 +510,6 @@ export function FolderEvidenceList({
         )}
       </div>
     </section>
-  );
-}
-
-const STRIP_PAGE = 30;
-
-// Whether the line under the map is folded to one line: a preference of the person, the same in every
-// view, kept in `localStorage['aae-folder-strip']`. It starts folded: only `open` opens it.
-const STRIP_KEY = 'aae-folder-strip';
-function readFolded() {
-  try {
-    return localStorage.getItem(STRIP_KEY) !== 'open';
-  } catch {
-    return true;
-  }
-}
-let folded = readFolded();
-const foldListeners = new Set<() => void>();
-function setFolded(value: boolean) {
-  folded = value;
-  for (const listener of foldListeners) listener();
-  try {
-    localStorage.setItem(STRIP_KEY, value ? 'folded' : 'open');
-  } catch {
-    /* Still usable without storage, for this session. */
-  }
-}
-function useFolded() {
-  return useSyncExternalStore(
-    (listener) => {
-      foldListeners.add(listener);
-      return () => void foldListeners.delete(listener);
-    },
-    () => folded,
-    () => folded,
-  );
-}
-/**
- * Under the map: the items that have no arrow with another item of the folder (references to or from
- * outside it do not count: they leave the grid, and the line says so), the items left out by the
- * limit, and what an arrow without a number means. A map without arrows between the items has every
- * item as a card (up to the limit): only those left out are here.
- */
-export function FolderStrip({
-  sums,
-  layout,
-  onSelect,
-}: {
-  sums: FolderSums;
-  layout: FolderLayout | null;
-  onSelect: (id: string) => void;
-}) {
-  const { t, plural } = useI18n();
-  const [all, setAll] = useState(false);
-  const [showOmitted, setShowOmitted] = useState(false);
-  const isFolded = useFolded();
-  const byId = new Map(sums.items.map((item) => [item.id, item]));
-  const unlinked = (layout?.unlinked ?? sums.items.map((item) => item.id)).map(
-    (id) => byId.get(id)!,
-  );
-  const omitted = (layout?.omitted ?? []).map((id) => byId.get(id)!);
-  const describe = (item: FolderItem) => {
-    const parts = [
-      item.folder
-        ? plural(item.files, '{count} file', '{count} files')
-        : item.node.kind === 'symlink'
-          ? t('symbolic link')
-          : classWord(t, item.node.kind) || readingWord(t, item.node),
-    ];
-    if (item.internal) parts.push(plural(item.internal, '{count} inside', '{count} inside'));
-    return parts.filter(Boolean).join(' · ');
-  };
-  const button = (item: FolderItem) => (
-    <button
-      key={item.id}
-      className="folder-strip-item"
-      title={item.node.path}
-      onClick={() => onSelect(item.id)}
-    >
-      {item.folder ? (
-        <Folder size={13} aria-hidden="true" />
-      ) : item.node.kind === 'symlink' ? (
-        <FileSymlink size={13} aria-hidden="true" />
-      ) : (
-        <FileText size={13} aria-hidden="true" />
-      )}
-      <span>{item.node.name}</span>
-      {describe(item) && <small>{describe(item)}</small>}
-    </button>
-  );
-  const shown = all ? unlinked : unlinked.slice(0, STRIP_PAGE);
-  // What waits for the focus: the arrows without room for a lane, the numbers without a free place.
-  const undrawn = layout?.undrawn.length ?? 0,
-    quiet = layout?.quiet ?? 0;
-  const inFocus = t('Drawn while the pointer or the keyboard focus is on one of their items');
-  if (!unlinked.length && !omitted.length && !layout?.routes.length && !undrawn) return null;
-  const toggle = (
-    <button
-      className="folder-strip-fold"
-      aria-expanded={!isFolded}
-      aria-label={isFolded ? t('Show the line') : t('Fold the line')}
-      title={isFolded ? t('Show the line') : t('Fold the line')}
-      onClick={() => setFolded(!isFolded)}
-    >
-      {isFolded ? (
-        <ChevronRight size={14} aria-hidden="true" />
-      ) : (
-        <ChevronDown size={14} aria-hidden="true" />
-      )}
-    </button>
-  );
-  if (isFolded) {
-    const parts = [
-      omitted.length > 0 &&
-        (layout?.grid
-          ? plural(omitted.length, '+{count} item', '+{count} items')
-          : `${plural(omitted.length, '+{count} item', '+{count} items')} · ${plural(
-              layout?.hidden ?? 0,
-              '{count} reference not drawn',
-              '{count} references not drawn',
-            )}`),
-      unlinked.length > 0 && t('Not linked · {count}', { count: unlinked.length }),
-      undrawn > 0 && plural(undrawn, '{count} arrow not drawn', '{count} arrows not drawn'),
-      quiet > 0 && plural(quiet, '{count} number not drawn', '{count} numbers not drawn'),
-      !!layout?.routes.length && !quiet && t('Arrow without a number: 1 reference'),
-    ].filter(Boolean);
-    const summary = parts.join(' · ');
-    return (
-      <div
-        className="scope-crossing folder-strip folder-strip-folded"
-        aria-label={t('Items without a card')}
-      >
-        {toggle}
-        <span className="folder-strip-summary" title={summary}>
-          {summary}
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div className="scope-crossing folder-strip" aria-label={t('Items without a card')}>
-      {toggle}
-      <div className="folder-strip-body">
-        {omitted.length > 0 && (
-          <div className="folder-strip-line">
-            <button
-              className="folder-strip-toggle"
-              aria-expanded={showOmitted}
-              title={
-                layout?.grid
-                  ? t('Items left out of the map by its limit of {limit} cards', {
-                      limit: layout.shown.length,
-                    })
-                  : t('Linked items left out of the map by its limit of {limit} cards', {
-                      limit: layout?.shown.length ?? 0,
-                    })
-              }
-              onClick={() => setShowOmitted((value) => !value)}
-            >
-              {plural(omitted.length, '+{count} item', '+{count} items')}
-              {/* Without arrows between the items, no reference is left undrawn by the limit. */}
-              {!layout?.grid &&
-                ` · ${plural(
-                  layout?.hidden ?? 0,
-                  '{count} reference not drawn',
-                  '{count} references not drawn',
-                )}`}
-            </button>
-            {showOmitted && omitted.map(button)}
-          </div>
-        )}
-        {unlinked.length > 0 && (
-          <div className="folder-strip-line">
-            <span className="folder-strip-label">
-              {t('Not linked to other items of this folder')}
-            </span>
-            {shown.map(button)}
-            {unlinked.length > shown.length && (
-              <button className="folder-strip-toggle" onClick={() => setAll(true)}>
-                {plural(unlinked.length - shown.length, '+{count} more', '+{count} more')}
-              </button>
-            )}
-          </div>
-        )}
-        {undrawn > 0 && (
-          <span className="folder-strip-undrawn" title={inFocus}>
-            {plural(undrawn, '{count} arrow not drawn', '{count} arrows not drawn')}
-          </span>
-        )}
-        {quiet > 0 && (
-          <span className="folder-strip-undrawn folder-strip-quiet" title={inFocus}>
-            {plural(quiet, '{count} number not drawn', '{count} numbers not drawn')}
-          </span>
-        )}
-        {!!layout?.routes.length && !quiet && (
-          <span className="folder-strip-legend">{t('Arrow without a number: 1 reference')}</span>
-        )}
-      </div>
-    </div>
   );
 }
 

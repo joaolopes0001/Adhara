@@ -232,16 +232,9 @@ export async function showMap(page: Page) {
   await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
-/**
- * On the map of the folder of the selected file, the click on that file that shows its map: on its
- * marked card, or on its line under the map when it has no card.
- */
+/** On the map of the folder of the selected file, the click on its marked card that shows its map. */
 export async function clickMarked(page: Page) {
-  const path = await page.locator('.breadcrumbs [aria-current="location"]').getAttribute('title');
-  const file = page
-    .locator('.folder-map .file-tile.item-tile.focused')
-    .or(page.locator(`.folder-map .folder-strip-item[title="${path}"]`))
-    .first();
+  const file = page.locator('.folder-map .file-tile.item-tile.focused').first();
   await expect(file).toBeVisible();
   await file.click();
 }

@@ -37,29 +37,32 @@ export function zoomStore(): ZoomStore {
 }
 
 /**
- * What gives way when the line has no room, first to last: the counts, "Focus selection" and the zoom
- * level leave whole for the "…" menu at the end of the line; then the name of the map shrinks to
- * NAME_EM (as the top bar shrinks the name of the project before the item shown); then "Fit"
- * leaves too, and only then the name ends where there is room. The legend and the zoom stay. A name cut
- * ends in an ellipsis and is whole in its tooltip.
+ * What gives way when the line has no room, first to last: the counts, what the map does not draw,
+ * "Focus selection" and the zoom level leave whole for the "…" menu at the end of the line; then the
+ * name of the map shrinks to NAME_EM (as the top bar shrinks the name of the project before the item
+ * shown); then "Fit" leaves too, and only then the name ends where there is room. The legend and the
+ * zoom stay. A name cut ends in an ellipsis and is whole in its tooltip.
  */
-const LEAVING = ['count', 'focus', 'level', 'name', 'fit'] as const;
+const LEAVING = ['count', 'undrawn', 'focus', 'level', 'name', 'fit'] as const;
 type Leaving = (typeof LEAVING)[number];
 const NAME_EM = 14;
 
 /**
  * The header line of a map, in the place and height of the Structure's: what the map shows and its
- * counts on the left; the legend, the zoom, "Fit" and "Focus selection" on the right. Nothing of it is
- * drawn over the map.
+ * counts on the left; what the drawing leaves out, the legend, the zoom, "Fit" and "Focus selection" on
+ * the right. Nothing of it is drawn over the map.
  */
 export function MapHeader({
   label,
   note,
   count,
   countTitle,
+  undrawn,
+  undrawnTitle,
   drawn,
   conventions,
   summed = false,
+  unnumbered = false,
   zoom,
   minZoom,
   maxZoom,
@@ -75,11 +78,16 @@ export function MapHeader({
   /** Counts of what is drawn, and their explanation in the tooltip. */
   count: string;
   countTitle: string;
+  /** What the drawing leaves out (cards, arrows and numbers), when it leaves out anything. */
+  undrawn?: string;
+  undrawnTitle?: string;
   /** A map is drawn (a folder without references between its items says so in words instead). */
   drawn: boolean;
   conventions: boolean;
   /** The map of a folder: the legend also says what the width of an arrow is. */
   summed?: boolean;
+  /** Every arrow with more than one reference has its number drawn: an arrow without one has one. */
+  unnumbered?: boolean;
   zoom: ZoomStore;
   minZoom: number;
   maxZoom: number;
@@ -141,7 +149,7 @@ export function MapHeader({
     const used = () =>
       name(out.includes('name')) +
       (out.includes('count') ? 0 : captionGap + width(slot('count'))) +
-      ['legend', 'zoom', 'fit', 'focus']
+      ['undrawn', 'legend', 'zoom', 'fit', 'focus']
         .filter((key) => slot(key) && !out.includes(key as Leaving))
         .reduce((sum, key) => sum + gap + own(key), 0) -
       (out.includes('level') ? levelWidth : 0) +
@@ -229,6 +237,9 @@ export function MapHeader({
   const fact = () => {};
   const menu: MenuAction[] = [
     ...(away('count') ? [{ label: count, info: true, title: countTitle, onSelect: fact }] : []),
+    ...(away('undrawn') && undrawn
+      ? [{ label: undrawn, info: true, title: undrawnTitle, onSelect: fact }]
+      : []),
     ...(away('focus') && onFocus
       ? [{ label: t('Focus selection'), icon: Crosshair, onSelect: onFocus }]
       : []),
@@ -257,6 +268,11 @@ export function MapHeader({
           {count}
         </span>
       </div>
+      {undrawn && (
+        <span className="map-head-undrawn" title={undrawnTitle} {...slot('undrawn')}>
+          {undrawn}
+        </span>
+      )}
       {drawn && (
         <>
           <details
@@ -294,6 +310,7 @@ export function MapHeader({
               <span>↗ {t('Files it references')}</span>
               {conventions && <span>┄ {t('Convention / hierarchy')}</span>}
               {summed && <small>{t('Thicker arrow: more references')}</small>}
+              {summed && unnumbered && <small>{t('Arrow without a number: 1 reference')}</small>}
               {summed && <small>{t('“inside” on a card: references between its own files')}</small>}
               <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer">
                 React Flow

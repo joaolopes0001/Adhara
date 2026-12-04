@@ -62,7 +62,7 @@ html .map-head [data-hidden] {
   pointer-events: none;
 }
 /* The buttons of the line are the quiet buttons of the top bar: icon and name, a soft fill on hover. */
-html .map-head > :is(.canvas-legend, .map-zoom, .map-tool, .map-more) {
+html .map-head > :is(.map-head-undrawn, .canvas-legend, .map-zoom, .map-tool, .map-more) {
   flex: none;
 }
 html[data-theme] .map-head :is(.map-tool, .canvas-legend > summary, .map-more .bar-menu) {

@@ -51,9 +51,7 @@ import type { FolderArrow, FolderItem, FolderSums, InboundGroup, OutsideGroup } 
 import {
   ArrowHead,
   arrowSentence,
-  columnTitle,
   FolderEvidenceList,
-  FolderStrip,
   InboundBox,
   InboundCard,
   inboundWord,
@@ -685,16 +683,7 @@ export default function Canvas({
     const items = new Map(sums.items.map((item) => [item.id, item]));
     const { cardWidth } = placed.geometry;
     const fixed = { draggable: false, selectable: false, focusable: false };
-    const nodes: Node[] = placed.columns
-      .map((column) => ({ column, text: columnTitle(t, column) }))
-      .filter(({ text }) => text)
-      .map(({ column, text }) => ({
-        id: `lane:${column.column}`,
-        type: 'lane',
-        position: { x: column.x, y: -32 },
-        data: { text },
-        ...fixed,
-      }));
+    const nodes: Node[] = [];
     // The lanes that run outside the columns count for the framing: a node without content each.
     const first = placed.columns[0]?.x ?? 0,
       last = (placed.columns.at(-1)?.x ?? 0) + cardWidth;
@@ -718,14 +707,6 @@ export default function Canvas({
         type: 'lane',
         position: { x: 0, y: -32 },
         data: { text: noArrowsSentence(t, sums) },
-        ...fixed,
-      });
-    if (placed.others)
-      nodes.push({
-        id: 'lane:others',
-        type: 'lane',
-        position: { x: placed.others.x, y: placed.others.y + 6 },
-        data: { text: placed.others.referencing ? t('Others that reference') : t('Other items') },
         ...fixed,
       });
     for (const card of placed.cards) {
@@ -1080,9 +1061,9 @@ export default function Canvas({
     (trace?.found ? trace.nodes[0] : '') ||
     graph.files.find((file) => file.kind === 'entry')?.id ||
     graph.files[0]?.id;
-  // From the top of the folder map: the titles of the columns and the first row of cards; then the box
-  // from outside above them, which joins only when the view has room for it with that row (a short
-  // view keeps the cards, and Fit says part of the map is out of view); then the other rows.
+  // From the top of the folder map: the sentence of a map without arrows and the first row of cards;
+  // then the box from outside above them, which joins only when the view has room for it with that row
+  // (a short view keeps the cards, and Fit says part of the map is out of view); then the other rows.
   const rows = folder ? [...folder.layout.cards].sort((a, b) => a.y - b.y || a.x - b.x) : [];
   const firstRow = rows.filter((card) => card.y < (rows[0]?.y ?? 0) + (rows[0]?.height ?? 0));
   const framedIds = folder
@@ -1262,16 +1243,31 @@ export default function Canvas({
     label: string,
     count: string,
     countTitle: string,
-    { note, drawn = true }: { note?: ReactNode; drawn?: boolean } = {},
+    {
+      note,
+      drawn = true,
+      undrawn,
+      undrawnTitle,
+      unnumbered = false,
+    }: {
+      note?: ReactNode;
+      drawn?: boolean;
+      undrawn?: string;
+      undrawnTitle?: string;
+      unnumbered?: boolean;
+    } = {},
   ) => (
     <MapHeader
       label={label}
       note={note}
       count={count}
       countTitle={countTitle}
+      undrawn={undrawn}
+      undrawnTitle={undrawnTitle}
       drawn={drawn}
       conventions={showConventions}
       summed={!!folder}
+      unnumbered={unnumbered}
       zoom={zoom}
       minZoom={MIN_ZOOM}
       maxZoom={MAX_ZOOM}
@@ -1304,6 +1300,28 @@ export default function Canvas({
     const count = sums.totals.inbound
       ? `${written} · ${pluralOf(sums.totals.inbound, '{count} from outside', '{count} from outside')}`
       : written;
+    // What the drawing leaves out: the cards beyond the limit, and the arrows and the numbers that wait
+    // for the focus on one of their cards.
+    const waiting = placed.undrawn.length + placed.quiet;
+    const undrawn = [
+      placed.omitted.length > 0 &&
+        pluralOf(placed.omitted.length, '{count} item not drawn', '{count} items not drawn'),
+      placed.undrawn.length > 0 &&
+        pluralOf(placed.undrawn.length, '{count} arrow not drawn', '{count} arrows not drawn'),
+      placed.quiet > 0 &&
+        pluralOf(placed.quiet, '{count} number not drawn', '{count} numbers not drawn'),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const undrawnTitle = [
+      placed.omitted.length > 0 &&
+        t('Items left out of the map by its limit of {limit} cards', {
+          limit: placed.shown.length,
+        }),
+      waiting > 0 && t('Drawn while the pointer or the keyboard focus is on one of their items'),
+    ]
+      .filter(Boolean)
+      .join('\n');
     return (
       <div
         ref={containerRef}
@@ -1317,7 +1335,13 @@ export default function Canvas({
           t(
             'Arrows: between items · box at the end: to outside · on a card: inside the item · box at the start: from other files',
           ),
-          { note: folder.partial ? <PartialNote /> : undefined, drawn: placed.cards.length > 0 },
+          {
+            note: folder.partial ? <PartialNote /> : undefined,
+            drawn: placed.cards.length > 0,
+            undrawn: undrawn || undefined,
+            undrawnTitle,
+            unnumbered: placed.routes.length > 0 && !placed.quiet,
+          },
         )}
         <div className="map-area folder-map-area" ref={areaRef}>
           {placed.cards.length ? (
@@ -1347,12 +1371,6 @@ export default function Canvas({
             />
           )}
         </div>
-        <FolderStrip
-          key={overviewPath}
-          sums={sums}
-          layout={placed.cards.length ? placed : null}
-          onSelect={(id) => onSelect(id)}
-        />
       </div>
     );
   }

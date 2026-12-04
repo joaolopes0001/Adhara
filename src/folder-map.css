@@ -1,9 +1,7 @@
 /* The map of a folder (src/FolderMap.tsx). It reuses the card of the map (.file-tile, .tile-name,
-   .tile-foot), the label of an arrow (.relation-bundle), the footer of a view (.scope-crossing), the
-   evidence picker and the note of a partial reading (.structure-listing); only sizes are set here. */
-
-/* The strip of items without references takes its own place under the map, never over it (the area of
-   the map and the header line above it are in canvas.css). */
+   .tile-foot), the label of an arrow (.relation-bundle), the evidence picker and the note of a partial
+   reading (.structure-listing); only sizes are set here. The area of the map and the header line above
+   it are in canvas.css. */
 
 .contextual-canvas .file-tile.item-tile {
   height: 100%;
@@ -231,87 +229,6 @@ html[data-theme] .contextual-canvas .outside-box .inbound-group:hover {
   text-align: left;
 }
 
-.contextual-canvas .folder-strip {
-  display: flex;
-  align-items: flex-start;
-  max-height: 34%;
-  overflow: auto;
-  padding: 4px 12px;
-  color: var(--scope-muted);
-  font-size: var(--fs-meta);
-}
-.contextual-canvas .folder-strip-body {
-  display: flex;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 16px;
-  min-width: 0;
-}
-.contextual-canvas .folder-strip-folded {
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
-.contextual-canvas .folder-strip-summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html[data-theme] .contextual-canvas .folder-strip button.folder-strip-fold {
-  flex: none;
-  justify-content: center;
-  width: 24px;
-  margin: 0 4px 0 -6px;
-  padding: 0;
-  color: var(--scope-muted);
-  text-decoration: none;
-}
-html[data-theme] .contextual-canvas .folder-strip button.folder-strip-fold:hover {
-  color: var(--scope-text);
-}
-.contextual-canvas .folder-strip-line {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 14px;
-  min-width: 0;
-}
-.contextual-canvas .folder-strip-label {
-  font-weight: 600;
-  color: var(--scope-text);
-}
-html[data-theme] .contextual-canvas .folder-strip button {
-  gap: 4px;
-  min-height: 24px;
-  padding: 4px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--scope-accent);
-  font-size: var(--fs-meta);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-html[data-theme] .contextual-canvas .folder-strip button:hover {
-  text-decoration-thickness: 2px;
-}
-.contextual-canvas .folder-strip button svg {
-  align-self: center;
-}
-.contextual-canvas .folder-strip button small {
-  color: var(--scope-muted);
-  font-size: var(--fs-meta);
-}
-.contextual-canvas .folder-strip-legend {
-  margin-left: auto;
-  white-space: nowrap;
-}
-.contextual-canvas .folder-strip-undrawn {
-  white-space: nowrap;
-}
 /* The partial reading stays whole after the name of the map, which gives way first. */
 .contextual-canvas .canvas-caption .folder-partial {
   flex: none;

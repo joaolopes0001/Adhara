@@ -170,8 +170,8 @@ test('23 arrows between seven items: no number over another number or over a car
     const map = await mapOf(page, root);
     const found = await room(map);
     // 7 cards and the box of what leaves the folder. 17 loops between the five items share one
-    // corridor, which draws 16 at rest (12 in the narrow map of the small window): the line under the
-    // map counts the others.
+    // corridor, which draws 16 at rest (12 in the narrow map of the small window): the header line
+    // counts the others.
     expect({ ...found, numbers: 0 }).toEqual({
       cards: 8,
       numbers: 0,
@@ -181,20 +181,25 @@ test('23 arrows between seven items: no number over another number or over a car
       cardCard: 0,
       astray: 0,
     });
-    await expect(map.locator('.folder-strip-undrawn:not(.folder-strip-quiet)')).toHaveText(
-      size.undrawn,
+    const undrawn = map.locator('.map-head-undrawn');
+    await expect(undrawn).toHaveText(
+      new RegExp(`^${size.undrawn}( · \\d+ números? não desenhados?)?$`),
     );
-    // A number for each arrow drawn with more than one reference, but those the line counts as waiting.
+    await expect(map.locator('.folder-strip')).toHaveCount(0);
+    // A number for each arrow drawn with more than one reference, but those the header counts as
+    // waiting; while one waits, the legend does not say that an arrow without a number has one.
     const counts = await map
       .locator('g.folder-arrow')
       .evaluateAll((groups) => groups.map((group) => Number(group.getAttribute('data-count'))));
     const quiet = Number(
-      /\d+/.exec((await map.locator('.folder-strip-quiet').allTextContents()).join(''))?.[0] ?? 0,
+      /(\d+) números? não desenhad/.exec((await undrawn.textContent()) ?? '')?.[1] ?? 0,
     );
     expect(found.numbers).toBe(counts.filter((count) => count > 1).length - quiet);
-    if (!quiet)
-      await expect(map.locator('.folder-strip-legend')).toHaveText('Seta sem número: 1 referência');
-    else await expect(map.locator('.folder-strip-legend')).toHaveCount(0);
+    await map.locator('.canvas-legend summary').click();
+    await expect(
+      map.locator('.canvas-legend > div > small', { hasText: 'Seta sem número: 1 referência' }),
+    ).toHaveCount(quiet ? 0 : 1);
+    await page.keyboard.press('Escape');
     // The pointer on a card shows its 5 arrows, the one that waits included, and their 4 numbers
     // (templates → knowledge has one reference), apart from each other and from the lines.
     if (size.width < 1000) await map.getByRole('button', { name: /^Enquadrar/ }).click();
@@ -222,10 +227,12 @@ test('23 arrows between seven items: no number over another number or over a car
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(0);
   // The legend says what the width of an arrow is and names the library that draws the map.
   await map.locator('.canvas-legend summary').click();
-  await expect(map.locator('.canvas-legend > div > small')).toHaveText([
+  await expect(map.locator('.canvas-legend > div > small').first()).toHaveText(
     'Seta mais grossa: mais referências',
+  );
+  await expect(map.locator('.canvas-legend > div > small').last()).toHaveText(
     '“dentro” num cartão: referências entre os arquivos dele',
-  ]);
+  );
   await expect(map.locator('.canvas-legend > div > a')).toHaveText('React Flow');
 });
 
@@ -251,8 +258,8 @@ test('sixty folders that all reference each other: cards apart, the arrows count
   expect(rest.cards).toBe(24);
   expect([rest.numberNumber, rest.numberCard, rest.cardCard, rest.astray]).toEqual([0, 0, 0, 0]);
   // 23 folders in one column reference each other: 506 arrows; the corridor draws the 16 with the
-  // most references at rest (each has one or two), the line under the map counts the others.
-  await expect(map.locator('.folder-strip-undrawn')).toHaveText('490 setas não desenhadas');
+  // most references at rest (each has one or two), the header line counts the others.
+  await expect(map.locator('.map-head-undrawn')).toContainText('490 setas não desenhadas');
   expect(rest.arrows).toBe(16 + 3);
   // The pointer on a folder lights its 22 arrows out and its 22 arrows in, numbers apart.
   const folder = map.locator('.react-flow__node-file', {
@@ -450,13 +457,12 @@ test('a small window frames every column, also when the second one starts far do
   await page.setViewportSize({ width: 749, height: 396 });
   const map = await mapOf(page, root);
   const area = (await map.locator('.folder-map-area').boundingBox())!;
-  const title = (await map.locator('.react-flow__node-lane[data-id="lane:1"]').boundingBox())!;
-  // The title of the second column and the place of its cards are inside the area, left and right.
-  const zoom = await map
-    .locator('.react-flow__viewport')
-    .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
-  expect(title.x).toBeGreaterThanOrEqual(area.x);
-  expect(title.x + 216 * zoom).toBeLessThanOrEqual(area.x + area.width + 1);
+  const second = (await map
+    .locator('.react-flow__node-file', { has: page.locator('strong', { hasText: /^tools$/ }) })
+    .boundingBox())!;
+  // The place of the cards of the second column is inside the area, left and right.
+  expect(second.x).toBeGreaterThanOrEqual(area.x);
+  expect(second.x + second.width).toBeLessThanOrEqual(area.x + area.width + 1);
   // Its card is below the rows in view: the header line says part of the map is out of view.
   await expect(map.locator('.canvas-offscreen')).toHaveCount(1);
   const found = await room(map);

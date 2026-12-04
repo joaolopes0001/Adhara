@@ -1067,17 +1067,6 @@ export const ptBR: Pack = {
   '{count} with items not drawn | {count} with items not drawn':
     '{count} com itens fora do mapa | {count} com itens fora do mapa',
   'Partial scan: the sums may be incomplete': 'Leitura parcial: as somas podem estar incompletas',
-  'Instructions of this folder': 'Instruções desta pasta',
-  'Reference without being referenced': 'Citam sem ser citados',
-  'Reference and are referenced': 'Citam e são citados',
-  'Reference other items': 'Citam outros itens',
-  'Referenced by other items': 'Citados por outros itens',
-  'Others that reference': 'Outros que citam',
-  'Other items': 'Outros itens',
-  'Referenced directly': 'Citados diretamente',
-  'Referenced in {steps} steps': 'Citados em {steps} passos',
-  'Referenced in {from} to {to} steps': 'Citados em {from} a {to} passos',
-  'symbolic link': 'link simbólico',
   '{count} inside | {count} inside': '{count} dentro | {count} dentro',
   '{count} to itself | {count} to itself': '{count} para si mesmo | {count} para si mesmo',
   'own {name}': '{name} próprio',
@@ -1110,20 +1099,12 @@ export const ptBR: Pack = {
   'Close the references of the arrow': 'Fechar as referências da seta',
   '{file} · line {line}': '{file} · linha {line}',
   'Show {count} more · {left} left': 'Mostrar mais {count} · faltam {left}',
-  'Items without a card': 'Itens sem cartão',
-  'Fold the line': 'Recolher a linha',
-  'Show the line': 'Mostrar a linha',
-  'Not linked · {count}': 'Sem ligação · {count}',
-  'Linked items left out of the map by its limit of {limit} cards':
-    'Itens com referências que ficaram fora do mapa pelo limite de {limit} cartões',
   'Items left out of the map by its limit of {limit} cards':
     'Itens que ficaram fora do mapa pelo limite de {limit} cartões',
-  '+{count} item | +{count} items': '+{count} item | +{count} itens',
-  '{count} reference not drawn | {count} references not drawn':
-    '{count} referência não desenhada | {count} referências não desenhadas',
-  'Not linked to other items of this folder': 'Sem ligação com outros itens desta pasta',
   '+{count} more | +{count} more': 'mais {count} | mais {count}',
   'Arrow without a number: 1 reference': 'Seta sem número: 1 referência',
+  '{count} item not drawn | {count} items not drawn':
+    '{count} item fora do mapa | {count} itens fora do mapa',
   '{count} arrow not drawn | {count} arrows not drawn':
     '{count} seta não desenhada | {count} setas não desenhadas',
   '{count} number not drawn | {count} numbers not drawn':
