@@ -1277,7 +1277,11 @@ export default function Canvas({
     const waiting = placed.undrawn.length + placed.quiet;
     const undrawn = [
       placed.omitted.length > 0 &&
-        pluralOf(placed.omitted.length, '{count} item not drawn', '{count} items not drawn'),
+        pluralOf(
+          placed.omitted.length,
+          '{count} item over the card limit',
+          '{count} items over the card limit',
+        ),
       placed.undrawn.length > 0 &&
         pluralOf(placed.undrawn.length, '{count} arrow not drawn', '{count} arrows not drawn'),
       placed.quiet > 0 &&

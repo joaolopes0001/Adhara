@@ -1083,8 +1083,8 @@ export const ptBR: Pack = {
     'Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referência | Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referências',
   '+{count} more | +{count} more': 'mais {count} | mais {count}',
   'Arrow without a number: 1 reference': 'Seta sem número: 1 referência',
-  '{count} item not drawn | {count} items not drawn':
-    '{count} item fora do mapa | {count} itens fora do mapa',
+  '{count} item over the card limit | {count} items over the card limit':
+    '{count} item além do limite de cartões | {count} itens além do limite de cartões',
   '{count} arrow not drawn | {count} arrows not drawn':
     '{count} seta não desenhada | {count} setas não desenhadas',
   '{count} number not drawn | {count} numbers not drawn':

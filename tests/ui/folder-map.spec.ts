@@ -516,9 +516,12 @@ test('sixty folders that all reference each other, the limit of cards and a long
   // each, and its tooltip the limit and the references that touch those items.
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
   await expect(view.locator('.map-head-undrawn')).toHaveText(
-    '37 itens fora do mapa · 490 setas não desenhadas',
+    '37 itens além do limite de cartões · 490 setas não desenhadas',
   );
   await expect(view.locator('.canvas-caption')).toHaveText('');
+  // 62 items, 38 without a card: the line counts only the 37 beyond the limit, not lista, which has no
+  // reference with the other items.
+  expect((await folderSummary(page)).items).toBe('62');
   const undrawnTitle = (await view.locator('.map-head-undrawn').getAttribute('title'))!;
   expect(undrawnTitle).toMatch(
     /^Itens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências\n/,
