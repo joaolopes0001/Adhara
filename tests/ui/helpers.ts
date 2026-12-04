@@ -41,7 +41,7 @@ export function contrast(a: string, b: string) {
  * The lucide icons that say a tone or a state by their drawing (problem, warning, error, refusal,
  * information, done, working), by the class lucide gives each, whatever name it was imported under
  * (`AlertCircle` draws `lucide-circle-alert`). Scope it to an alert surface: the "i" is also the icon of a
- * few controls (the details of a view, the Status menu button). tests/test_alert_icons.py checks the
+ * few controls (the Status menu button). tests/test_alert_icons.py checks the
  * imports of every module of `src/`.
  */
 export const ALERT_ICONS = [

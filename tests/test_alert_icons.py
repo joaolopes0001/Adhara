@@ -28,9 +28,8 @@ FORBIDDEN = {form for name in ALERT_ICONS for form in (name, f'{name}Icon', f'Lu
 
 # Uses of `Info` that are a control, never a tone nor a fact: file, how many times the icon is rendered
 # there, and why. A fact of a menu has no icon.
-INFO_EXCEPTIONS = {
-    'src/ScopeWorkspace.tsx': (1, 'the ⓘ button that opens the details of a view'),
-}
+# The ⓘ of a view's header, which opened its details, is gone: none is left.
+INFO_EXCEPTIONS = {}
 # Uses of `Check` that are part of a control, never the mark of a state.
 CHECK_EXCEPTIONS = {
     'src/Dialogs.tsx': (1, 'the icon of the "Create and open" button of the creation dialog'),
