@@ -1393,17 +1393,17 @@ export const ptBR: Pack = {
   'Open a project': 'Abrir um projeto',
   'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it; <b>Open project</b> lists the saved projects.':
     'No menu <b>Projetos</b>, <b>Adicionar pasta</b> salva uma pasta como projeto e a abre; <b>Abrir projeto</b> lista os projetos salvos.',
-  'The app does not rescan by itself: after changing files in another program, use <b>Rescan</b>.':
-    'O app não relê sozinho: depois de mudar arquivos em outro programa, use <b>Reler</b>.',
+  'The app does not rescan by itself: after editing files elsewhere, use <b>Rescan</b>.':
+    'O app não relê sozinho: depois de mudar arquivos fora dele, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
   'Shows the text and observations of the selected file; “Loaded by …” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
     'Mostra o texto e as observações do arquivo selecionado; “Carregado pelo …” sob o nome: o harness o carrega sozinho. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
-  '<b>Summary</b>: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.':
-    '<b>Resumo</b>: os números da leitura, em <b>Leitura</b>, <b>Carregado</b> e <b>Referências</b>.',
+  '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.':
+    '<b>Resumo</b>, na barra de cima: os números da leitura, em <b>Leitura</b>, <b>Carregado</b> e <b>Referências</b>.',
   'Audit': 'Auditoria',
-  'Lists the observations of the open projects by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.':
-    'Lista as observações dos projetos abertos por nível: Problemas, Avisos, Informativos e Todas. Sinais (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
+  'Lists the observations by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.':
+    'Lista as observações por nível: Problemas, Avisos, Informativos e Todas. Sinais (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
   'Without a path: no reference leads to the file from the entry points. Orphan: no file references it; island: only files without a path do.':
     'Sem caminho: nenhuma referência leva ao arquivo a partir dos pontos de entrada. Órfão: nenhum arquivo o cita; ilha: só arquivos sem caminho o citam.',
   'The line number opens the file at that line; the rest of the row opens the detail, with <b>Mark as expected</b> (out of the counts, in this app only) and <b>Declare in project…</b> (the excerpt for agent-architecture.json).':
@@ -1416,7 +1416,7 @@ export const ptBR: Pack = {
   'Filters': 'Filtros',
   'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The tab beside Files lists the skills and the objects declared in agent-architecture.json.':
     'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba ao lado de Arquivos lista as skills e os objetos declarados no agent-architecture.json.',
-  '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in a view of their own.':
+  '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in their own view.':
     '<b>Filtros</b>, na barra de baixo, escolhe arquivos pelo caminho e mostra as relações deles ou os caminhos entre eles, em destaque no mapa ou numa vista própria.',
   'Create an architecture': 'Criar uma arquitetura',
   '<b>New architecture</b> creates a new folder with files, types and relations, after you review each file; it never overwrites a folder.':
@@ -1426,8 +1426,8 @@ export const ptBR: Pack = {
   '{items} items divided among the open projects, {file} MiB per file, {text} MiB of text per scan. Symbolic links are not followed.':
     '{items} itens repartidos pelos projetos, {file} MiB por arquivo, {text} MiB de texto por leitura. Links simbólicos não são seguidos.',
   'Ignored folders: {folders}.': 'Pastas ignoradas: {folders}.',
-  'A partial scan shows in the bottom bar, which opens the Summary, or in a strip at the top, which opens the Audit.':
-    'Uma leitura parcial aparece na barra de baixo, que abre o Resumo, ou numa faixa no topo, que abre a Auditoria.',
+  'A partial scan shows in the bottom bar, which opens the Summary, or in a strip that opens the Audit.':
+    'Uma leitura parcial aparece na barra de baixo, que abre o Resumo, ou numa faixa que abre a Auditoria.',
 
   // Header of a view, Structure | Map, the view opened by the scope rule (src/ScopeWorkspace.tsx)
   'View mode of {name}': 'Modo da vista {name}',

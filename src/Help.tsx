@@ -31,7 +31,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              'The app does not rescan by itself: after changing files in another program, use <b>Rescan</b>.',
+              'The app does not rescan by itself: after editing files elsewhere, use <b>Rescan</b>.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -81,7 +81,7 @@ export function HelpDialog({
           <summary>{t('Summary')}</summary>
           <p>
             {rich(
-              '<b>Summary</b>: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.',
+              '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -90,7 +90,7 @@ export function HelpDialog({
           <summary>{t('Audit')}</summary>
           <p>
             {t(
-              'Lists the observations of the open projects by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.',
+              'Lists the observations by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.',
             )}
           </p>
           <p>
@@ -131,7 +131,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in a view of their own.',
+              '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in their own view.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -168,7 +168,7 @@ export function HelpDialog({
               ? ` ${t('Ignored folders: {folders}.', { folders: policy.excluded.join(', ') })}`
               : ''}{' '}
             {t(
-              'A partial scan shows in the bottom bar, which opens the Summary, or in a strip at the top, which opens the Audit.',
+              'A partial scan shows in the bottom bar, which opens the Summary, or in a strip that opens the Audit.',
             )}
           </p>
         </details>

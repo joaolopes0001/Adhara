@@ -12,7 +12,7 @@ import {
   showFileMap,
   writeTree,
 } from './helpers';
-import { runMoreAction } from './more-menu';
+import { runMenuAction, runMoreAction } from './more-menu';
 
 // Geometry, contrast and fixed text of the interface: grab area of the dividers,
 // gray text and the A/B labels at 4.5:1, click targets of 24×24px, text buttons underlined, the active
@@ -291,10 +291,21 @@ test('compact window 749×396: the audit shows at least two observation rows whe
   await close();
 });
 
-test('help: topics collapsed, at most 600 words, nothing the screen no longer has', async ({
+test('help: topics collapsed, at most 600 words in each language, nothing the screen no longer has', async ({
   page,
 }) => {
   await page.goto('/');
+  // English first: the words of the dialog, counted as in Portuguese below.
+  await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
+  await page.reload();
+  await runMenuAction(page, 'More', 'Help');
+  const english = page.getByRole('dialog', { name: 'Help' });
+  await expect(english).toBeVisible();
+  const count = (text: string) =>
+    text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  expect(count((await english.textContent()) ?? ''), 'words in English').toBeLessThanOrEqual(600);
+  await page.evaluate(() => localStorage.setItem('aae-lang', 'pt'));
+  await page.reload();
   await runMoreAction(page, 'Ajuda');
   const help = page.getByRole('dialog', { name: 'Ajuda' });
   await expect(help).toBeVisible();
@@ -303,8 +314,7 @@ test('help: topics collapsed, at most 600 words, nothing the screen no longer ha
   for (let index = 0; index < (await topics.count()); index++)
     await expect(topics.nth(index)).not.toHaveAttribute('open', '');
   const text = (await help.textContent()) ?? '';
-  const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
-  expect(words.length, 'words in the help dialog').toBeLessThanOrEqual(600);
+  expect(count(text), 'words in Portuguese').toBeLessThanOrEqual(600);
   for (const stale of ['Explicar', 'chips', 'chip', 'Rastreie', 'comentários', 'por que importa'])
     expect(text, stale).not.toContain(stale);
   // A topic opens with a click and the focus stays inside the dialog.
