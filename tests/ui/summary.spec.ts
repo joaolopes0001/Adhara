@@ -427,6 +427,9 @@ test('Summary: the targets not found of one project open the Audit in that proje
   await openSummary(page, 'references');
   await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');
   await summaryRow(page, 'unresolved').getByRole('button').click();
+  // The Audit takes the place of the box, which closes.
+  await expect(page.getByRole('dialog', { name: /^Resumo/ })).toHaveCount(0);
+  await expect(page.locator('.audit-content')).toBeVisible();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(two);
   const counting = page.locator('details.audit-counting');
   await counting.locator('summary').click();
