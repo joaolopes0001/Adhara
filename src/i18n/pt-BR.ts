@@ -1078,6 +1078,7 @@ export const ptBR: Pack = {
   'Close the references of the arrow': 'Fechar as referências da seta',
   '{file} · line {line}': '{file} · linha {line}',
   'Show {count} more · {left} left': 'Mostrar mais {count} · faltam {left}',
+  'Show more ({count})': 'Mostrar mais ({count})',
   'Items left out of the map by its limit of {limit} cards, with {count} reference | Items left out of the map by its limit of {limit} cards, with {count} references':
     'Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referência | Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referências',
   '+{count} more | +{count} more': 'mais {count} | mais {count}',
