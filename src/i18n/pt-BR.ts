@@ -986,7 +986,6 @@ export const ptBR: Pack = {
     'citado por {count} arquivo | citado por {count} arquivos',
   'Referenced by {count} file (distinct) | Referenced by {count} files (distinct)':
     'Citado por {count} arquivo (distintos) | Citado por {count} arquivos (distintos)',
-  'Show more ({count})': 'Mostrar mais ({count})',
   'Structure of {name}': 'Estrutura de {name}',
   'The filter above the tree applies to the tree and the Structure; the map does not change':
     'O filtro acima da árvore vale para a árvore e a Estrutura; o mapa não muda',

@@ -201,7 +201,18 @@ export function SummaryContent({
 }) {
   const { t, plural, formatNumber, formatDate } = useI18n();
   const tabs = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Record<string, number>>({});
+  // The row that takes the focus once it is drawn: the first of the page that "Show more" brought.
+  const [focusRow, setFocusRow] = useState('');
+  useEffect(() => {
+    if (!focusRow) return;
+    const row = panel.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(focusRow)}"]`);
+    const target = row?.querySelector<HTMLElement>('button') ?? row;
+    if (target && !target.matches('button')) target.tabIndex = -1;
+    target?.focus();
+    setFocusRow('');
+  }, [focusRow, open]);
   const several = model.roots.length > 1;
   const only = model.roots.find((root) => root.path === project);
   const chosen = only?.path ?? everyProject;
@@ -273,11 +284,15 @@ export function SummaryContent({
     if (!limit) return [];
     const nested = !first;
     const rows = items.slice(0, limit).map((item, index) => ({ ...row(item, index), nested }));
-    if (items.length > limit)
+    const left = items.length - limit;
+    if (left > 0)
       rows.push({
         key: `${key}-more`,
-        name: t('Show more ({count})', { count: items.length - limit }),
-        onSelect: () => more(key),
+        name: t('Show {count} more · {left} left', { count: Math.min(PAGE, left), left }),
+        onSelect: () => {
+          more(key);
+          setFocusRow(row(items[limit], limit).key);
+        },
         nested,
       });
     return rows;
@@ -861,6 +876,7 @@ export function SummaryContent({
         )}
       </div>
       <div
+        ref={panel}
         id="summary-tabpanel"
         className="summary-tabpanel"
         role="tabpanel"

@@ -176,6 +176,41 @@ test('Summary: a layout saved while the Summary was a tool of the bottom panel l
   expect(errors).toEqual([]);
 });
 
+test('Summary: "Show more" brings the next page of a list, in the format of the other lists, and gives the focus to its first row', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-more-')), 'muitos');
+  writeTree(root, {
+    'CLAUDE.md': '# Muitos\n[x](x/f0.md)\n',
+    'y/alvo.md': '# Alvo\n',
+    ...Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [
+        `x/f${index}.md`,
+        `# F${index}\n[y](../y/alvo.md)\n`,
+      ]),
+    ),
+  });
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'muitos');
+  await page.locator('.structure-open', { hasText: /^x$/ }).first().click();
+  const button = page.locator('.app-header').getByRole('button', { name: 'Resumo', exact: true });
+  const box = page.getByRole('dialog', { name: 'Resumo · muitos' });
+  await button.click();
+  await box.getByRole('tab', { name: 'Referências', exact: true }).click();
+  await summaryRow(page, 'leave').getByRole('button').click();
+  const listed = box.locator('[data-row^="edge-"]');
+  await expect(listed).toHaveCount(30);
+  const more = box.getByRole('button', { name: 'Mostrar mais 10 · faltam 10', exact: true });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(listed).toHaveCount(40);
+  await expect(more).toHaveCount(0);
+  await expect(listed.nth(30).getByRole('button').first()).toBeFocused();
+  await expect(box).toBeVisible();
+  await close();
+});
+
 /** Every text of the box that its column cuts: it ends in an ellipsis, and its tooltip holds it whole. */
 const cutTexts = (page: Page) =>
   page.locator('.summary-popover').evaluate((box) =>
