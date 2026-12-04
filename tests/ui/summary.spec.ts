@@ -357,6 +357,66 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await close();
 });
 
+/**
+ * The quantities on the screen, as "number word" keys (the number and the stem of the last word of what it
+ * counts): the counts of the bottom bar's tools, the bar's right side, the Structure's header and every row
+ * and heading of the Summary's tabs. "2 não lidos" is 2:lido; the row "Lidos em busca de referências" with 8
+ * is 8:refe.
+ */
+async function quantities(page: Page) {
+  const parts: string[] = await page.evaluate(() => {
+    const found: string[] = [];
+    for (const tool of document.querySelectorAll('.dock-tools > button')) {
+      const count = tool.querySelector('.tool-count');
+      if (count) found.push(`${count.textContent!.replace('·', '').trim()} ${tool.ariaLabel}`);
+    }
+    found.push(...document.querySelector('.status-bar')!.textContent!.split(' · '));
+    found.push(...(document.querySelector('.structure-summary')?.textContent ?? '').split(' · '));
+    return found.map((part) => part.trim()).filter((part) => /\d/.test(part));
+  });
+  for (const tab of ['scan', 'loaded', 'references'] as const) {
+    const content = await openSummary(page, tab);
+    for (const line of await content
+      .locator('.summary-heading, .summary-row:not(.is-nested)')
+      .evaluateAll((items) =>
+        items.map((item) => {
+          const number = item.querySelector('.summary-number')?.textContent ?? '';
+          const name = item.querySelector('.summary-name, span:first-child')?.textContent ?? '';
+          return `${number} ${name}`;
+        }),
+      ))
+      if (/^\d/.test(line)) parts.push(line);
+  }
+  await closeSummary(page);
+  return parts.map((part) => {
+    const number = part.match(/\d[\d.]*/)![0];
+    const word = part
+      .replace(/[^\p{L} ]/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .at(-1)!
+      .toLowerCase();
+    return { part, key: `${number}:${word.slice(0, 4)}` };
+  });
+}
+
+test('Summary: no quantity is said twice among the tools, the bottom bar, the Structure header and the Summary (the lab)', async ({
+  page,
+}) => {
+  const close = await openOnly(page, lab());
+  await page.goto('/');
+  await enterProject(page, 'aurora');
+  // The root of aurora, then a folder with files that were not read.
+  for (const folder of [null, 'limites']) {
+    if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
+    const found = await quantities(page);
+    const keys = found.map((item) => item.key);
+    expect(found.length).toBeGreaterThan(8);
+    expect(new Set(keys).size, found.map((item) => item.part).join(' | ')).toBe(keys.length);
+  }
+  await close();
+});
+
 test('Summary: the targets not found of one project open the Audit in that project, and its note counts them there', async ({
   page,
 }) => {

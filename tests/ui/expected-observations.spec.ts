@@ -423,6 +423,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(orphans).toHaveCount(0);
     await expect(summary).toContainText('1 esperada');
     await expect(summary).not.toContainText('sem observação correspondente');
+    // The Summary counts the target again at once, before any new reading.
+    await expectUnresolved(page, '3', 'destino escrito sem arquivo');
     // The confirmation speaks of this reading: an edit on disk and a new reading clear it.
     await expect(audit.locator('.audit-expected-status')).toContainText('Marcação removida');
     writeFileSync(join(root, 'notas/nova.md'), '# Nova\n');
