@@ -213,12 +213,12 @@ test('the bottom bar is one line that keeps view tabs, restoration and the tools
       { width: 749, height: 396 },
     ]) {
       await page.setViewportSize(size);
-      // One line, whole in view, with the four tools; no control collapses it.
+      // One line, whole in view, with the five tools; no control collapses it.
       expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(36);
       await expect(footer).toBeInViewport({ ratio: 1 });
       await expect(
         footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button'),
-      ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
+      ).toHaveText(['Resumo', 'Caminho', 'Auditoria', 'Alterações', 'Filtros']);
       await expect(page.getByRole('button', { name: /barra de ferramentas/ })).toHaveCount(0);
       await noPageOverflow(page);
       const activateAlpha = page.getByRole('button', { name: 'Ativar vista alpha', exact: true });

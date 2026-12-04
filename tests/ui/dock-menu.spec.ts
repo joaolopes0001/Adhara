@@ -29,6 +29,7 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
   await openFixture(page);
   const dock = page.getByRole('navigation', { name: 'Ferramentas' });
   await expect(dock.getByRole('button')).toHaveText([
+    'Resumo',
     'Caminho',
     'Auditoria',
     'Alterações',
@@ -73,7 +74,9 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
   // From the keyboard, the arrow opens it too; a click outside closes it.
   await page.keyboard.press('ArrowDown');
   await expect(menu).toBeVisible();
-  await page.locator('.status-bar').click();
+  // Outside: the empty middle of the bottom bar (with the whole scan its status says nothing).
+  const bar = (await page.locator('.app-footer').boundingBox())!;
+  await page.mouse.click(bar.x + bar.width * 0.6, bar.y + bar.height / 2);
   await expect(menu).toHaveCount(0);
 
   // Each action does what its old button did.

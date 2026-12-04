@@ -81,6 +81,7 @@ test('portuguese in the source: the detector sees the whole pack and none of the
     'link Markdown',
     '3 e 3',
     'no-3',
+    'Harnesses do AGENTS.md',
   ]);
   expect(englishForms().filter(isPortuguese)).toEqual([]);
   // Unaccented Portuguese of the pack, and accented Portuguese that is not in it.
