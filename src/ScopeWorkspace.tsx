@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowRight, ChevronRight, FolderOpen, ListTree, Network } from 'lucide-react';
+import { ChevronRight, FolderOpen, ListTree, Network } from 'lucide-react';
 import Canvas from './Canvas';
 import StructureView from './StructureView';
 import type { Model } from './types';
@@ -96,13 +96,11 @@ export function ScopePane({
   header: boolean;
   controls: ReactNode;
 }) {
-  const { t, plural } = useI18n();
-  const [expanded, setExpanded] = useState(false);
+  const { t } = useI18n();
   const inspect = (id: string) => {
     onSelect(view.selected);
     onEdge(id);
   };
-  const [limit, setLimit] = useState(30);
   const node = model.nodes.find((n) => n.id === view.selected);
   const mode = viewMode(model, view);
   // The Map of a folder: a folder selected, or a file whose view was switched to Map (its folder).
@@ -158,22 +156,6 @@ export function ScopePane({
     };
     return scoped;
   }, [model, paths, scope, view.selected, node?.kind]);
-  // The references that cross the edge of the folder on the screen (the Structure's folder), at any depth.
-  const crossing = useMemo(
-    () =>
-      model.edges.filter(
-        (edge) =>
-          within(edge.source, folder) !== within(edge.target, folder) && edge.kind !== 'scope',
-      ),
-    [model.edges, folder],
-  );
-  /** The whole path of an end, from its open project (`acme/teams/billing/AGENTS.md`), never cut to a name. */
-  const place = (path: string) => {
-    const root = model.roots
-      .filter((item) => within(path, item.path))
-      .sort((a, b) => b.path.length - a.path.length)[0];
-    return root ? `${root.name}/${path.slice(root.path.length + 1)}`.replace(/\/$/, '') : path;
-  };
   return (
     <section
       className={`scope-pane ${parallel ? 'parallel' : ''}`}
@@ -222,57 +204,6 @@ export function ScopePane({
           }
           onEdge={inspect}
         />
-      )}
-      {/* The map of a folder shows its own references that leave it. */}
-      {crossing.length > 0 && !(mode === 'map' && folderShown) && (
-        <div className="scope-crossing">
-          <button
-            className="scope-crossing-toggle"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <ArrowRight size={13} />
-            {plural(
-              crossing.length,
-              '{count} reference between this folder and another',
-              '{count} references between this folder and others',
-            )}{' '}
-            <ChevronRight size={12} />
-          </button>
-          {expanded && (
-            <div className="scope-crossing-list">
-              {crossing.slice(0, limit).map((edge) => (
-                <div key={edge.id}>
-                  <button
-                    className="path-tail"
-                    title={edge.source}
-                    onClick={() => onSelect(edge.source)}
-                  >
-                    <bdi>{place(edge.source)}</bdi>
-                  </button>
-                  <button
-                    aria-label={t('View the evidence of the reference {id}', { id: edge.id })}
-                    onClick={() => inspect(edge.id)}
-                  >
-                    →
-                  </button>
-                  <button
-                    className="path-tail"
-                    title={edge.target}
-                    onClick={() => onSelect(edge.target)}
-                  >
-                    <bdi>{place(edge.target)}</bdi>
-                  </button>
-                </div>
-              ))}
-              {crossing.length > limit && (
-                <button onClick={() => setLimit((value) => value + 30)}>
-                  {t('Show more ({count})', { count: crossing.length - limit })}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
       )}
     </section>
   );

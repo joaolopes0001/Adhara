@@ -11,6 +11,7 @@ import {
   closeSummary,
   colorOf,
   enterProject,
+  folderSummary,
   newProfile,
   openOnly,
   openSummary,
@@ -307,9 +308,11 @@ test('Summary: it opens on the project of the active view, with the folder of th
     );
     await closeSummary(page);
   }
-  // The Structure counts the folder shown; "not read" only where a limit or a failure kept files out.
+  // The header of the Structure says only "not read", where a limit or a failure kept files out; the
+  // Summary counts the folder shown.
   const header = page.locator('.structure-summary').first();
-  await expect(header).toHaveText('0 pastas · 2 arquivos · 2 não lidos');
+  await expect(header).toHaveText('2 não lidos');
+  expect((await folderSummary(page)).kinds).toBe('0 pastas · 2 arquivos');
   const unread = header.locator('.structure-unread');
   expect(await colorOf(unread)).toBe(await toneColor(page, 'warning'));
   await expect(unread).toHaveAttribute(
@@ -455,8 +458,9 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
     [join(root, 'AGENTS.md'), join(root, 'docs', 'atalho.md'), join(root, 'docs', 'b.md')].sort(),
   );
   const header = page.locator('.structure-summary').first();
-  // No link in the root: the header does not name any.
-  await expect(header).toHaveText('1 pasta · 1 arquivo');
+  // No link in the root: the Summary does not name any, and the header of the Structure says nothing.
+  await expect(header).toHaveText('');
+  expect((await folderSummary(page)).kinds).toBe('1 pasta · 1 arquivo');
   await classes.selectOption('other');
   await expect.poll(listed).toEqual([join(root, 'docs', 'b.md')]);
   await expect(header).toHaveText('Filtro de classe: 1 arquivo nesta pasta e nas subpastas (de 2)');
@@ -464,7 +468,7 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
   await expect.poll(listed).toHaveLength(3);
   // The folder with the link: one file, and the link apart, as the Summary names it.
   await page.locator('.structure-open', { hasText: /^docs$/ }).click();
-  await expect(header).toHaveText('0 pastas · 1 arquivo · 1 link simbólico');
+  await expect(header).toHaveText('');
   await openSummary(page, 'scan');
   await expect(summaryRow(page, 'symlinks').locator('.summary-number')).toHaveText('1');
   await openSummary(page, 'references');

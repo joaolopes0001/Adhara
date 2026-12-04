@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, newProfile, openOnly, writeTree } from './helpers';
+import { enterProject, folderSummary, newProfile, openOnly, writeTree } from './helpers';
 import { menuButton, runMenuAction } from './more-menu';
 
 // The interface language in the dialogs, the explorer and the Structure view: English from the code,
@@ -141,7 +141,8 @@ test('language: the explorer and the Structure view change language at once, wit
     'Referenced by',
     'Observations',
   ]);
-  await expect(structure.locator('.structure-summary')).toContainText('1 folder · 2 files');
+  // The counts of the folder, in English, are in the Summary.
+  expect((await folderSummary(page)).kinds).toBe('1 folder · 2 files');
   await expect(structure.getByRole('button', { name: 'Show contents of docs' })).toBeVisible();
   expect(await rawPhrases(page)).toEqual([]);
 

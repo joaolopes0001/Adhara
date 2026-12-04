@@ -350,10 +350,6 @@
 .pane-arrange:not([open]) > div {
   display: none;
 }
-.scope-crossing-toggle {
-  padding: 5px 10px;
-  font-size: var(--fs-meta);
-}
 .contextual-canvas .file-tile.filter-dimmed {
   opacity: 0.25;
 }

@@ -488,15 +488,12 @@ test.describe('one change per click', () => {
     await start(page, root);
     // In the map of a folder, the tile of a folder shows the map of that folder.
     await mode(page, 'Mapa').click();
-    await expect(page.locator('.canvas-caption')).toContainText(
-      `Referências somadas entre os itens de ${name}`,
-    );
+    await expect(page.locator('.folder-map')).toBeVisible();
+    await expect(location(page)).toHaveText(name);
     await tile(page, join(root, 'docs')).click();
     await expect(location(page)).toHaveText('docs');
     await expect(mode(page, 'Mapa')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.canvas-caption')).toContainText(
-      'Referências somadas entre os itens de docs',
-    );
+    await expect(page.locator('.folder-map')).toBeVisible();
     await expect(tile(page, guia)).toBeVisible();
     // From a file in the map to another; then the Estrutura, chosen by its switch.
     await treeItem(page, agents).click();

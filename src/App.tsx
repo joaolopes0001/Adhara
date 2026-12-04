@@ -2011,7 +2011,7 @@ export default function App() {
     }
   }
   /**
-   * Before the scan summary, what writes (RF-28): the editor's line and column, then "Editing on: project ·
+   * Before the state of the scan, what writes (RF-28): the editor's line and column, then "Editing on: project ·
    * N unsaved", or only "N unsaved" while no open project has editing on. A narrow window has the short
    * forms ("12:5", "Editing on · 1 unsaved"), whole in the tooltip and in the menu. What does not fit in
    * the room the tools leave gives way as `fitStatus` decides.

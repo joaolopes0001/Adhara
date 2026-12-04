@@ -47,7 +47,7 @@ function readingState(node: FileNode) {
   };
 }
 
-/** Why a listed text was not read, as the scan summary words each cause. */
+/** Why a listed text was not read, as the Summary words each cause. */
 function unreadReason(node: FileNode) {
   return node.skippedBy === 'size'
     ? t('larger than the size limit')
@@ -280,11 +280,8 @@ export default function StructureView({
   }, [highlight, directory]);
   const isRoot = model.roots.some((root) => root.path === directory);
   const parent = dirname(directory);
+  // The counts of the folder are in the Summary; its header says only what was not read.
   const top = (children.get(directory) || []).filter(shown);
-  const folders = top.filter((node) => node.kind === 'directory').length;
-  // On the base of the coverage: a symbolic link is counted apart, as the scan summary does.
-  const files = top.filter(isCountedFile).length;
-  const symlinks = top.filter((node) => node.kind === 'symlink').length;
   // Files of this folder a limit or a failure kept from being read: the only "not read" of the summary
   // (a type the reader does not read says so in the class column, and a symbolic link is not a file read).
   const unread = top.filter(
@@ -514,30 +511,22 @@ export default function StructureView({
                 })}
               </span>
             ) : (
-              <span>
-                {plural(folders, '{count} folder', '{count} folders')} ·{' '}
-                {plural(files, '{count} file', '{count} files')}
-                {symlinks > 0 && ` · ${plural(symlinks, '{count} symlink', '{count} symlinks')}`}
-                {unread.length > 0 && (
-                  <>
-                    {' · '}
-                    <span
-                      className="structure-unread"
-                      title={unread
-                        .slice(0, 10)
-                        .map((node) => `${node.name}: ${unreadReason(node)}`)
-                        .concat(
-                          unread.length > 10
-                            ? [plural(unread.length - 10, '+{count} more', '+{count} more')]
-                            : [],
-                        )
-                        .join('\n')}
-                    >
-                      {plural(unread.length, '{count} not read', '{count} not read')}
-                    </span>
-                  </>
-                )}
-              </span>
+              unread.length > 0 && (
+                <span
+                  className="structure-unread"
+                  title={unread
+                    .slice(0, 10)
+                    .map((node) => `${node.name}: ${unreadReason(node)}`)
+                    .concat(
+                      unread.length > 10
+                        ? [plural(unread.length - 10, '+{count} more', '+{count} more')]
+                        : [],
+                    )
+                    .join('\n')}
+                >
+                  {plural(unread.length, '{count} not read', '{count} not read')}
+                </span>
+              )
             )}
             {/* Reading state of the folder shown (not read, read in part), with or without a class filter. */}
             {here && <Listing state={here} />}

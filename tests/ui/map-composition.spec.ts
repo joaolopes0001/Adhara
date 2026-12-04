@@ -190,18 +190,22 @@ const headerProblems = (page: Page, height: number) =>
       if (line.closest('[data-minimized="true"]')) continue;
       const box = line.getBoundingClientRect();
       if (Math.abs(box.height - height) > 0.5) problems.push(`height ${box.height}`);
-      // The order of giving way: the counts, the selection and the level leave before the name is cut;
-      // the name shrinks to 14em before "Enquadrar" leaves.
-      const text = line.querySelector<HTMLElement>('.map-head-text')!;
+      // The order of giving way: what was not drawn and the selection leave before the name of a state
+      // (a trace, a filter) is cut; the name shrinks to 14em before "Enquadrar" leaves. The usual map
+      // has no name on its line.
+      const text = line.querySelector<HTMLElement>('.map-head-text');
       const on = (key: string) => !!line.querySelector(`[data-key="${key}"]:not([data-hidden])`);
-      if (text.scrollWidth > text.clientWidth + 1)
-        for (const key of ['count', 'focus', 'level'])
+      if (text && text.scrollWidth > text.clientWidth + 1)
+        for (const key of ['count', 'focus'])
           if (on(key)) problems.push(`name cut with ${key} on the line`);
       // "Enquadrar" leaves only when the name at 14em would still leave no room for it.
       const em = parseFloat(getComputedStyle(line).fontSize);
       const fit = line.querySelector('[data-key="fit"][data-hidden]');
       const gap = parseFloat(getComputedStyle(line).columnGap);
-      if (fit && text.clientWidth - 14 * em >= fit.getBoundingClientRect().width + gap + 1)
+      if (
+        fit &&
+        (!text || text.clientWidth - 14 * em >= fit.getBoundingClientRect().width + gap + 1)
+      )
         problems.push('Enquadrar left before the name gave way');
       for (const element of line.querySelectorAll<HTMLElement>('*')) {
         if (element.closest('[data-hidden], .visually-hidden, details:not([open]) > :not(summary)'))
@@ -353,14 +357,22 @@ test('legend, zoom, Enquadrar, Focar seleção and the out-of-view warning are i
   await open(page, [root], SIZES[0]);
   await fileMap(page, join(root, 'AGENTS.md'));
   const line = head(page);
-  const percent = async () => parseInt((await line.locator('.map-zoom-level').textContent())!);
+  // The level is in the tooltip of − and +.
+  const percent = async () =>
+    parseInt(
+      /(\d+)%/.exec(
+        (await line
+          .getByRole('button', { name: 'Afastar mapa', exact: true })
+          .getAttribute('title'))!,
+      )![1],
+    );
   const viewport = () =>
     page
       .locator('.react-flow__viewport')
       .evaluate((element) =>
         Math.round(new DOMMatrix(getComputedStyle(element).transform).a * 100),
       );
-  // The zoom said in the line is the zoom of the map.
+  // The zoom said in the tooltip of − and + is the zoom of the map.
   await expect.poll(async () => (await percent()) === (await viewport())).toBe(true);
   // Tab goes through the controls in the order they appear.
   const names: string[] = [];
@@ -756,7 +768,14 @@ test('negative: a manual zoom, then another selection: the map frames the new on
     await open(page, [root], size);
     await fileMap(page, join(root, 'AGENTS.md'));
     const line = head(page);
-    const percent = async () => parseInt((await line.locator('.map-zoom-level').textContent())!);
+    const percent = async () =>
+      parseInt(
+        /(\d+)%/.exec(
+          (await line
+            .getByRole('button', { name: 'Afastar mapa', exact: true })
+            .getAttribute('title'))!,
+        )![1],
+      );
     const viewport = () =>
       page
         .locator('.react-flow__viewport')

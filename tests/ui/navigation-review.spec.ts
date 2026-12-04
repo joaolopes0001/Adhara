@@ -103,16 +103,15 @@ test('navigation review: dense parallel canvas discloses omitted relations', asy
   await choose(page, join(root, 'AGENTS.md'));
   const counter = parent.locator('.canvas-caption > span:last-child');
   await expect(counter).toContainText('no inspetor');
-  // Two views leave no room for the counts in the header line of the map: they leave it whole for
-  // its "…" menu, which shows them, the omission included.
-  await expect(counter).toHaveAttribute('data-hidden', '');
-  await parent
-    .locator('.map-head')
-    .getByRole('button', { name: 'Mais controles do mapa', exact: true })
-    .click();
+  // Only what the map did not draw is on the left of its line: two views leave it room, whole, with what
+  // it leaves out in the tooltip, and the "…" menu has nothing to take.
+  await expect(counter).toHaveText('+9 no inspetor');
+  await expect(counter).not.toHaveAttribute('data-hidden', '');
+  await expect(counter).toBeVisible();
+  await expect(counter).toHaveAttribute('title', /\+9: relações do arquivo no inspetor$/);
   await expect(
-    page
-      .getByRole('menu', { name: 'Mais controles do mapa' })
-      .getByRole('menuitem', { name: /\+9 no inspetor/ }),
-  ).toBeVisible();
+    parent
+      .locator('.map-head')
+      .getByRole('button', { name: 'Mais controles do mapa', exact: true }),
+  ).toBeHidden();
 });

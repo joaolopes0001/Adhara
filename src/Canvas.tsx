@@ -1272,28 +1272,8 @@ export default function Canvas({
   );
   if (folder) {
     const { sums, layout: placed } = folder;
-    const drawn = sums.totals.between - placed.hidden;
-    // A file that references itself is inside an item too, not inside a folder.
-    const insideWords = sums.totals.selfReferences
-      ? pluralOf(sums.totals.internal, '{count} inside items', '{count} inside items')
-      : pluralOf(sums.totals.internal, '{count} inside folders', '{count} inside folders');
-    const name = overviewPath.split('/').at(-1) || overviewPath;
-    const itemsWords = pluralOf(sums.items.length, '{count} item', '{count} items');
-    const writtenWords = pluralOf(sums.totals.written, '{count} reference', '{count} references');
-    const outsideWords = pluralOf(sums.totals.outside, '{count} outside', '{count} outside');
-    // Without arrows between the items, the sentence of the map says so: the count does not say it
-    // again ("0 between items"), and without any reference written here it is the items alone. The
-    // references from outside are not written in the folder: a figure of their own, after.
-    const written = sums.arrows.length
-      ? `${itemsWords} · ${writtenWords} (${pluralOf(drawn, '{count} between items', '{count} between items')} · ${outsideWords} · ${insideWords}${placed.hidden > 0 ? ` · ${pluralOf(placed.hidden, '{count} with items not drawn', '{count} with items not drawn')}` : ''})`
-      : sums.totals.written
-        ? `${itemsWords} · ${writtenWords} (${outsideWords} · ${insideWords})`
-        : itemsWords;
-    const count = sums.totals.inbound
-      ? `${written} · ${pluralOf(sums.totals.inbound, '{count} from outside', '{count} from outside')}`
-      : written;
-    // What the drawing leaves out: the cards beyond the limit, and the arrows and the numbers that wait
-    // for the focus on one of their cards.
+    // The counts of the folder are in the Summary; the line only says what the drawing leaves out: the
+    // cards beyond the limit, and the arrows and the numbers that wait for the focus on one of their cards.
     const waiting = placed.undrawn.length + placed.quiet;
     const undrawn = [
       placed.omitted.length > 0 &&
@@ -1322,11 +1302,9 @@ export default function Canvas({
         {...tileEvents}
       >
         {header(
-          t('Summed references between the items of {folder}', { folder: name }),
-          count,
-          t(
-            'Arrows: between items · box at the end: to outside · on a card: inside the item · box at the start: from other files',
-          ),
+          '',
+          '',
+          '',
           {
             note: folder.partial ? <PartialNote /> : undefined,
             drawn: placed.cards.length > 0,
@@ -1373,24 +1351,17 @@ export default function Canvas({
       {...tileEvents}
     >
       {header(
+        // Only a map that is not the usual one says what it shows: the cards are on the screen.
         filter
           ? isolate
             ? t('Only the filter')
             : t('Filter highlighted · other relations dimmed')
           : trace?.found
             ? t('Trace + context')
-            : selected
-              ? t('Context of the file')
-              : overviewPath
-                ? t('Items of this folder')
-                : t('Entry points'),
-        `${pluralOf(graph.files.length, '{count} element', '{count} elements')} · ${pluralOf(
-          graph.bundles.reduce((total, bundle) => total + bundle.relations.length, 0),
-          '{count} relation',
-          '{count} relations',
-        )}${graph.hidden > 0 ? ` · ${t('+{count} in the inspector', { count: graph.hidden })}` : ''}`,
+            : '',
+        graph.hidden > 0 ? t('+{count} in the inspector', { count: graph.hidden }) : '',
         graph.hidden === 0
-          ? t('Elements and relations drawn in this view')
+          ? ''
           : overviewPath && !selected && !trace
             ? t(
                 'Elements and relations drawn in this view · +{count}: items of this folder in the inspector',

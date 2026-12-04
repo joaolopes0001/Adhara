@@ -1012,14 +1012,10 @@ export const ptBR: Pack = {
   'Empty folder.': 'Pasta vazia.',
 
   // Header line of a map and the selected card (src/MapHeader.tsx, src/Canvas.tsx)
-  'Context of the file': 'Contexto do arquivo',
   'Trace + context': 'Caminho + contexto',
   'Only the filter': 'Somente o filtro',
   'Filter highlighted · other relations dimmed': 'Filtro em destaque · demais relações atenuadas',
-  'Items of this folder': 'Itens desta pasta',
-  'Entry points': 'Pontos de entrada',
   '+{count} in the inspector': '+{count} no inspetor',
-  'Elements and relations drawn in this view': 'Elementos e relações desenhados nesta vista',
   'Elements and relations drawn in this view · +{count}: items of this folder in the inspector':
     'Elementos e relações desenhados nesta vista · +{count}: itens desta pasta no inspetor',
   'Elements and relations drawn in this view · +{count}: relations of the file in the inspector':
@@ -1031,7 +1027,8 @@ export const ptBR: Pack = {
   'Zoom of the map': 'Zoom do mapa',
   'Zoom out of the map': 'Afastar mapa',
   'Zoom in on the map': 'Aproximar mapa',
-  'Zoom {percent}': 'Zoom {percent}',
+  'Zoom out of the map · {percent}': 'Afastar mapa · {percent}',
+  'Zoom in on the map · {percent}': 'Aproximar mapa · {percent}',
   'Fit': 'Enquadrar',
   'Fit the map': 'Enquadrar mapa',
   'Part of the map out of view': 'Parte do mapa fora da vista',
@@ -1049,19 +1046,10 @@ export const ptBR: Pack = {
   // Map of a folder (src/Canvas.tsx, src/FolderMap.tsx, src/ScopeWorkspace.tsx)
   'Map: the references between the items of this folder, summed':
     'Mapa: as referências entre os itens desta pasta, somadas',
-  'Summed references between the items of {folder}':
-    'Referências somadas entre os itens de {folder}',
-  'Arrows: between items · box at the end: to outside · on a card: inside the item · box at the start: from other files':
-    'Setas: entre itens · quadro do fim: para fora · num cartão: dentro do item · quadro do início: de outros arquivos',
-  '{count} from outside | {count} from outside': '{count} de fora | {count} de fora',
-  '{count} between items | {count} between items': '{count} entre itens | {count} entre itens',
-  '{count} outside | {count} outside': '{count} para fora | {count} para fora',
-  '{count} inside folders | {count} inside folders':
-    '{count} dentro de pastas | {count} dentro de pastas',
-  '{count} inside items | {count} inside items':
-    '{count} dentro de itens | {count} dentro de itens',
-  '{count} with items not drawn | {count} with items not drawn':
-    '{count} com itens fora do mapa | {count} com itens fora do mapa',
+  '{count} reference with items not drawn | {count} references with items not drawn':
+    '{count} referência com itens fora do mapa | {count} referências com itens fora do mapa',
+  'References between items of the map and items beyond its card limit':
+    'Referências entre itens do mapa e itens além do limite de cartões',
   'Partial scan: the sums may be incomplete': 'Leitura parcial: as somas podem estar incompletas',
   '{count} inside | {count} inside': '{count} dentro | {count} dentro',
   '{count} to itself | {count} to itself': '{count} para si mesmo | {count} para si mesmo',
@@ -1459,8 +1447,6 @@ export const ptBR: Pack = {
   'Child of {parent} · +{count} level | Child of {parent} · +{count} levels':
     'Filho de {parent} · +{count} nível | Filho de {parent} · +{count} níveis',
   'Folder panel: {path}': 'Painel da pasta {path}',
-  '{count} reference between this folder and another | {count} references between this folder and others':
-    '{count} referência entre esta pasta e outra | {count} referências entre esta pasta e outras',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',
 
   // Grid of views: tabs, arrangement, minimizing (src/MapWorkspace.tsx)

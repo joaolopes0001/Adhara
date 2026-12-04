@@ -37,20 +37,21 @@ export function zoomStore(): ZoomStore {
 }
 
 /**
- * What gives way when the line has no room, first to last: the counts, what the map does not draw,
- * "Focus selection" and the zoom level leave whole for the "…" menu at the end of the line; then the
- * name of the map shrinks to NAME_EM (as the top bar shrinks the name of the project before the item
- * shown); then "Fit" leaves too, and only then the name ends where there is room. The legend and the
- * zoom stay. A name cut ends in an ellipsis and is whole in its tooltip.
+ * What gives way when the line has no room, first to last: what was not drawn and "Focus selection"
+ * leave whole for the "…" menu at the end of the line; then the name of the state shrinks to NAME_EM (as
+ * the top bar shrinks the name of the project before the item shown); then "Fit" leaves too, and only
+ * then the name ends where there is room. The legend and the zoom stay. A name cut ends in an ellipsis
+ * and is whole in its tooltip.
  */
-const LEAVING = ['count', 'undrawn', 'focus', 'level', 'name', 'fit'] as const;
+const LEAVING = ['count', 'undrawn', 'focus', 'name', 'fit'] as const;
 type Leaving = (typeof LEAVING)[number];
 const NAME_EM = 14;
 
 /**
- * The header line of a map, in the place and height of the Structure's: what the map shows and its
- * counts on the left; what the drawing leaves out, the legend, the zoom, "Fit" and "Focus selection" on
- * the right. Nothing of it is drawn over the map.
+ * The header line of a map, in the place and height of the Structure's: on the left, only what makes this
+ * map other than the usual one (the trace or the filter it shows, a partial scan, what is in the inspector
+ * instead); what the map of a folder does not draw, the legend, the zoom, "Fit" and "Focus selection" on
+ * the right. The counts of a folder are in the Summary. Nothing of it is drawn over the map.
  */
 export function MapHeader({
   label,
@@ -71,13 +72,14 @@ export function MapHeader({
   onFit,
   onFocus,
 }: {
+  /** The state the map shows when it is not the usual one (a trace, a filter); '' for none. */
   label: string;
   /** Said whole after the name (a partial reading). */
   note?: ReactNode;
-  /** Counts of what is drawn, and their explanation in the tooltip. */
+  /** What the map of a file left for the inspector ('' when it drew everything), and its tooltip. */
   count: string;
   countTitle: string;
-  /** What the drawing leaves out (cards, arrows and numbers), when it leaves out anything. */
+  /** What the map of a folder does not draw (cards, arrows and numbers), when it leaves out anything. */
   undrawn?: string;
   undrawnTitle?: string;
   /** A map is drawn (a folder without references between its items says so in words instead). */
@@ -98,6 +100,7 @@ export function MapHeader({
   onFocus?: () => void;
 }) {
   const { t } = useI18n();
+  // The level is not on the line: it is in the tooltip of − and +.
   const level = useSyncExternalStore(zoom.subscribe, () => zoom.value);
   const percent = `${Math.round(level * 100)}%`;
   const outsideNote = useId();
@@ -138,19 +141,13 @@ export function MapHeader({
         : 0;
     const caption = head.querySelector<HTMLElement>('.canvas-caption');
     const captionGap = caption ? parseFloat(getComputedStyle(caption).columnGap) || 0 : 0;
-    const levelWidth = width(slot('level'));
-    // The zoom group as it is with its level: the level may be out of the line now.
-    const own = (key: string) =>
-      width(slot(key)) +
-      (key === 'zoom' && slot('level')?.hasAttribute('data-hidden') ? levelWidth : 0);
     const out: Leaving[] = [];
     const used = () =>
       name(out.includes('name')) +
-      (out.includes('count') ? 0 : captionGap + width(slot('count'))) +
+      (out.includes('count') || !slot('count') ? 0 : captionGap + width(slot('count'))) +
       ['undrawn', 'legend', 'zoom', 'fit', 'focus']
         .filter((key) => slot(key) && !out.includes(key as Leaving))
-        .reduce((sum, key) => sum + gap + own(key), 0) -
-      (out.includes('level') ? levelWidth : 0) +
+        .reduce((sum, key) => sum + gap + width(slot(key)), 0) +
       (out.some((key) => key !== 'name') ? gap + width(slot('more')) : 0);
     for (const key of LEAVING) {
       if (used() <= room + 0.5) break;
@@ -241,9 +238,6 @@ export function MapHeader({
     ...(away('focus') && onFocus
       ? [{ label: t('Focus selection'), icon: Crosshair, onSelect: onFocus }]
       : []),
-    ...(away('level')
-      ? [{ label: t('Zoom {percent}', { percent }), info: true, onSelect: fact }]
-      : []),
     ...(away('fit')
       ? [
           {
@@ -257,14 +251,18 @@ export function MapHeader({
   return (
     <div className="map-head" ref={box}>
       <div className="canvas-caption">
-        <span className="map-head-label" title={label}>
-          <Layers size={13} aria-hidden="true" />
-          <span className="map-head-text">{label}</span>
-          {note}
-        </span>
-        <span className="map-head-count" title={countTitle} {...slot('count')}>
-          {count}
-        </span>
+        {(label || note) && (
+          <span className="map-head-label" title={label || undefined}>
+            {label && <Layers size={13} aria-hidden="true" />}
+            {label && <span className="map-head-text">{label}</span>}
+            {note}
+          </span>
+        )}
+        {count && (
+          <span className="map-head-count" title={countTitle} {...slot('count')}>
+            {count}
+          </span>
+        )}
       </div>
       {undrawn && (
         <span className="map-head-undrawn" title={undrawnTitle} {...slot('undrawn')}>
@@ -318,19 +316,16 @@ export function MapHeader({
             <button
               className="map-tool"
               aria-label={t('Zoom out of the map')}
-              title={t('Zoom out of the map')}
+              title={t('Zoom out of the map · {percent}', { percent })}
               disabled={level <= minZoom}
               onClick={onZoomOut}
             >
               <Minus size={12} aria-hidden="true" />
             </button>
-            <span className="map-zoom-level" title={t('Zoom of the map')} {...slot('level')}>
-              {percent}
-            </span>
             <button
               className="map-tool"
               aria-label={t('Zoom in on the map')}
-              title={t('Zoom in on the map')}
+              title={t('Zoom in on the map · {percent}', { percent })}
               disabled={level >= maxZoom}
               onClick={onZoomIn}
             >

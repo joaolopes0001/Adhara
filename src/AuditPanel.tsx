@@ -46,7 +46,7 @@ import { formatNumber, plural, rich, t, useI18n } from './i18n';
 export type AuditLevel = Tone | 'all' | 'signals';
 export type AuditView = { level: AuditLevel | ''; type: string };
 export const defaultAuditView: AuditView = { level: '', type: '' };
-/** Not a model code: the references whose destination was not resolved, opened from the scan summary. */
+/** Not a model code: the references whose destination was not resolved, opened from the Summary. */
 export const unresolvedFilter = 'unresolved-targets';
 /** Value of the project filter that keeps every opened project. */
 export const allProjects = '';
@@ -182,7 +182,7 @@ function fileGroups(items: (Issue | Signal)[], signalView: boolean, roots: Root[
   );
 }
 
-/** How the scan summary's count (distinct unresolved destinations) relates to the references the audit lists. */
+/** How the Summary's count (distinct unresolved destinations) relates to the references the audit lists. */
 function unresolvedNote(
   destinations: Map<string, number>,
   references: Map<string, number>,

@@ -320,6 +320,29 @@ export async function expectSummaryRow(
   await expect(summaryRow(page, key).locator('.summary-number')).toHaveText(number);
   await closeSummary(page);
 }
+/**
+ * The block of the folder of the view on the Summary's References tab, as its map sums it: the title, the
+ * items (and their kinds) and each number as the screen writes it; the Summary is left closed.
+ */
+export async function folderSummary(page: Page) {
+  await openSummary(page, 'references');
+  const block = page.locator('.summary-content [data-block="folder-references"]');
+  await expect(block).toBeVisible();
+  const text = async (locator: Locator) => (await locator.textContent())!.trim();
+  const number = (key: string) => text(block.locator(`[data-row="${key}"] > .summary-number`));
+  const facts = {
+    title: await text(block.locator('.summary-heading > span').first()),
+    items: await number('items'),
+    kinds: await text(block.locator('[data-row="items"] > .summary-detail')),
+    written: await number('written-here'),
+    between: await number('between'),
+    inside: await number('inside'),
+    leave: await number('leave'),
+    arrive: await number('arrive'),
+  };
+  await closeSummary(page);
+  return facts;
+}
 /** The files listed and read, from the Summary's Scan tab, which is left closed. */
 export async function scanCounts(page: Page) {
   await openSummary(page, 'scan');

@@ -8,7 +8,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, newProfile, openOnly, readable, sessionHeaders, writeTree } from './helpers';
+import {
+  enterProject,
+  folderSummary,
+  newProfile,
+  openOnly,
+  readable,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
 
 /** The synthetic audit laboratory, created for this run. */
@@ -110,6 +118,10 @@ async function routeProblems(scope: Locator) {
   });
 }
 
+/** What the Summary says of the folder of the view: its title, in Portuguese, and the numbers of its rows. */
+const inFolder = (name: string) =>
+  `Na pasta ${name}: referências escritas nos seus arquivos e subpastas`;
+
 /** The numbers written on the cards ("2 dentro"), summed. */
 async function internalOnCards(scope: Locator) {
   const facts = await scope.locator('.item-tile .item-facts').allTextContents();
@@ -142,13 +154,17 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
       edge.source.startsWith(root + '/') && edge.kind !== 'scope',
   ).length;
   expect(written).toBe(42);
-  const caption = view.locator('.canvas-caption');
-  await expect(caption.locator('> span').first()).toHaveText(
-    'Referências somadas entre os itens de aurora',
-  );
-  await expect(caption.locator('> span:last-child')).toHaveText(
-    '18 itens · 42 referências (33 entre itens · 3 para fora · 6 dentro de pastas)',
-  );
+  // The line of the map says none of it: the counts are in the Summary, for the folder of the view.
+  await expect(view.locator('.canvas-caption')).toHaveText('');
+  expect(await folderSummary(page)).toMatchObject({
+    title: inFolder('aurora'),
+    items: '18',
+    written: '42',
+    between: '33',
+    leave: '3',
+    inside: '6',
+    arrive: '0',
+  });
   const drawn = (await view
     .locator('g.folder-arrow')
     .evaluateAll((groups) =>
@@ -235,9 +251,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   await expect(page.locator('.inspector')).toContainText('[Destino 3](hub/destino-03.md)');
   await runMoreAction(page, 'Recolher inspetor');
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
-  await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-    'Referências somadas entre os itens de aurora',
-  );
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('aurora');
 
   // Items without any reference with the other items are not on the map, and no line under it lists
   // them: the Structure and the tree do.
@@ -290,7 +304,6 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const selector of [
-      '.canvas-caption > span:last-child',
       '.item-tile .tile-name strong',
       '.item-tile .item-facts',
       '.outside-group .outside-kind',
@@ -311,9 +324,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     'aria-pressed',
     'true',
   );
-  await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-    'Referências somadas entre os itens de fluxos',
-  );
+  expect((await folderSummary(page)).title).toBe(inFolder('fluxos'));
   await expect(arrow(view, at('fluxos/inicio.md'), at('fluxos/revisao.md'))).toHaveAttribute(
     'data-count',
     '2',
@@ -394,7 +405,20 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   await expect(view.locator(`g.folder-arrow[data-source="${at('si.md')}"]`)).toHaveCount(0);
   await expect(card(view, at('si.md')).locator('.item-facts')).toHaveText('1 para si mesmo');
   await expect(card(view, at('interna'))).toHaveCount(0);
-  await expect(view.locator('.canvas-caption > span:last-child')).toContainText('dentro de itens');
+  // The reference of si.md to itself is inside an item, as those of interna are: the Summary counts both.
+  const own = await (
+    await page.request.get('/api/workspace', { headers: await sessionHeaders(page) })
+  ).json();
+  const itemOf = (path: string) => path.slice(root.length + 1).split('/')[0];
+  const insideAnItem = own.edges.filter(
+    (edge: { source: string; target: string; kind: string }) =>
+      edge.kind !== 'scope' &&
+      edge.source.startsWith(root + '/') &&
+      edge.target.startsWith(root + '/') &&
+      itemOf(edge.source) === itemOf(edge.target),
+  );
+  expect(insideAnItem.some((edge: { source: string }) => edge.source === at('si.md'))).toBe(true);
+  expect((await folderSummary(page)).inside).toBe(String(insideAnItem.length));
 
   // The folder itself goes outside as "Esta pasta (.)".
   await expect(view.locator('.outside-group[data-kind="self"]')).toHaveText(
@@ -435,8 +459,9 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
     'Nenhuma referência entre os itens desta pasta.',
   );
   await expect(view.locator('.folder-map-empty')).toHaveCount(0);
-  // The sentence says it once: the count does not add "0 referências (0 entre itens …)".
-  await expect(view.locator('.canvas-caption > span:last-child')).toHaveText('2 itens');
+  // The sentence says it once: the line of the map adds no count, and the Summary says 2 items, 0 written.
+  await expect(view.locator('.canvas-caption')).toHaveText('');
+  expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '0' });
   await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(card(view, at('solta/p.md')).locator('.tile-foot')).toHaveText('');
@@ -534,9 +559,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
 
   // A long list loads in pages.
   await fromTree(page, join(root, 'lista'));
-  await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-    'Referências somadas entre os itens de lista',
-  );
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('lista');
   await view
     .getByRole('button', { name: '60 referências escritas de muitas.md para alvo.md' })
     .click();
@@ -556,18 +579,32 @@ test('no conventions, filters and trace beside the folder map; the Estrutura sum
   // Aurora and its nested project equipes/pesquisa, both open: the same sums.
   const view = await mapOf(page, [root, at('equipes/pesquisa')]);
   // compartilhado is not open here: its contract is outside the open projects, still one reference out.
-  await expect(view.locator('.canvas-caption > span:last-child')).toHaveText(
-    '18 itens · 42 referências (33 entre itens · 3 para fora · 6 dentro de pastas)',
-  );
+  expect(await folderSummary(page)).toMatchObject({
+    items: '18',
+    written: '42',
+    between: '33',
+    leave: '3',
+    inside: '6',
+  });
   await expect(card(view, at('equipes')).locator('.item-facts')).toHaveText(
     '2 arquivos · 1 dentro',
   );
 
-  // The convention relations are never summed, and there is no box to add them: the count stays, and
-  // no arrow is dashed.
+  // The convention relations are never summed, and there is no box to add them: what the map sums
+  // (arrows, the box at the end, the cards) stays on 42, and no arrow is dashed.
+  const summed = async () =>
+    (
+      (await view
+        .locator('g.folder-arrow')
+        .evaluateAll((groups) =>
+          groups.map((group) => Number(group.getAttribute('data-count'))),
+        )) as number[]
+    ).reduce((a, b) => a + b, 0) +
+    Number(await view.locator('.outside-total').textContent()) +
+    (await internalOnCards(view));
   await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
   await expect(page.locator('.convention-toggle')).toHaveCount(0);
-  await expect(view.locator('.canvas-caption > span:last-child')).toContainText('42 referências');
+  await expect.poll(summed).toBe(42);
   await expect(view.locator('[style*="dasharray"]')).toHaveCount(0);
   await expect(view.locator('.canvas-legend')).not.toContainText('Convenção');
   expect((await routeProblems(view)).problems).toEqual([]);
@@ -749,7 +786,8 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   await expect(view.locator('.inbound-group[data-kind="project"]')).toHaveText(
     'Em outro lugar deste projeto · 1../AGENTS.mdpara a.png',
   );
-  await expect(view.locator('.canvas-caption > span:last-child')).toHaveText('2 itens · 1 de fora');
+  await expect(view.locator('.canvas-caption')).toHaveText('');
+  expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '1' });
 
   // A reading cut by the inventory limit (served by a mocked API, as reader-limits.spec does).
   const fixture = '/tmp/aae-folder-partial-fixture';
@@ -916,12 +954,14 @@ test.describe('in English', () => {
     await enterProject(page, 'aurora');
     await page.getByRole('button', { name: 'Map of aurora', exact: true }).click();
     const view = pane(page, root);
-    await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-      'Summed references between the items of aurora',
-    );
-    await expect(view.locator('.canvas-caption > span:last-child')).toHaveText(
-      '18 items · 42 references (33 between items · 3 outside · 6 inside folders)',
-    );
+    expect(await folderSummary(page)).toMatchObject({
+      title: 'In the folder aurora: references written in its files and subfolders',
+      items: '18',
+      written: '42',
+      between: '33',
+      leave: '3',
+      inside: '6',
+    });
     // No title over the columns and no line under the map.
     await expect(view.locator('.folder-lane')).toHaveCount(0);
     await expect(view.locator('.folder-strip')).toHaveCount(0);
@@ -936,8 +976,8 @@ test.describe('in English', () => {
     }
     // ciclos: a.md and b.md cite each other, with no title over their column.
     await card(view, join(root, 'ciclos')).click();
-    await expect(view.locator('.canvas-caption > span').first()).toHaveText(
-      'Summed references between the items of ciclos',
+    expect((await folderSummary(page)).title).toBe(
+      'In the folder ciclos: references written in its files and subfolders',
     );
     await expect(view.locator('.folder-lane')).toHaveCount(0);
     await view.locator('.canvas-legend summary').click();

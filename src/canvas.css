@@ -149,12 +149,6 @@ html[data-theme] .map-head .map-zoom .map-tool {
   margin: -1px 0;
   padding: 0;
 }
-html .map-head .map-zoom-level {
-  min-width: 34px;
-  text-align: center;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
 /* A 1 px line in the gap between the legend, the zoom, "Fit" and "Focus selection". */
 html .map-head > :is(.map-zoom, .map-fit, .focus-selection):not([data-hidden]) {
   position: relative;

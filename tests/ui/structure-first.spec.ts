@@ -7,6 +7,7 @@ import {
   clickMarked,
   closeAllProjects,
   enterProject,
+  folderSummary,
   openBeside,
   readable,
   scanDone,
@@ -119,10 +120,12 @@ test('structure first: opening a project selects no file and lists the folder un
     'CLAUDE.md',
     'package.json',
   ]);
-  // One header of columns: the folder summary, then the words of the columns, said once for the list.
+  // One header of columns: the words of the columns, said once for the list. Everything here read or of
+  // a type the reader does not read: no "não lidos" before them, and the counts of the folder are in the
+  // Summary.
   const columns = structure.locator('.structure-columns');
-  // Everything here read or of a type the reader does not read: no "não lidos" in the summary.
-  await expect(columns.locator('.structure-summary')).toHaveText('4 pastas · 5 arquivos');
+  await expect(columns.locator('.structure-summary')).toHaveText('');
+  expect((await folderSummary(page)).kinds).toBe('4 pastas · 5 arquivos');
   // Headings in sentence case, like every label.
   await expect(columns.locator('.structure-heading')).toHaveText([
     'Classe',
@@ -248,7 +251,6 @@ test('structure first: opening a project selects no file and lists the folder un
       ['class', row(structure, 'CLAUDE.md').locator('.structure-kind')],
       ['state', script.locator('.structure-state')],
       ['references', references.first()],
-      ['summary', structure.locator('.structure-summary')],
       ['header', structure.locator('.structure-heading').first()],
     ] as const)
       expect(await readable(cell), `${label} (${theme})`).toBeGreaterThanOrEqual(4.5);
@@ -279,13 +281,14 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
 
   // With a folder selected, Mapa shows its direct children, up to 24, with the omission count.
   await page.getByRole('button', { name: 'Mapa de loja', exact: true }).click();
-  await expect(pane.locator('.canvas-caption')).toContainText(
-    'Referências somadas entre os itens de docs',
-  );
+  await expect(pane.locator('.folder-map')).toBeVisible();
   await expect(pane.locator('.react-flow__node-file')).toHaveCount(24);
   await expect(pane.locator('.map-head-undrawn')).toContainText('10 itens fora do mapa');
   await expect(pane.locator('.folder-strip')).toHaveCount(0);
-  await expect(pane.locator('.canvas-caption > span:last-child')).toContainText('34 itens');
+  expect(await folderSummary(page)).toMatchObject({
+    title: 'Na pasta docs: referências escritas nos seus arquivos e subpastas',
+    items: '34',
+  });
   await expect(pane.locator('.structure-view')).toHaveCount(0);
 
   // A new selection returns to the default of what it shows: a file opens its map.
@@ -525,9 +528,7 @@ test('vistas estáveis: switching view, mode or selection frames the map by widt
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(location(page)).toHaveText('loja');
   await page.getByRole('button', { name: 'Mapa de loja', exact: true }).click();
-  await expect(pane.locator('.canvas-caption')).toContainText(
-    'Referências somadas entre os itens de loja',
-  );
+  await expect(pane.locator('.folder-map')).toBeVisible();
   await expect.poll(() => cutOnTheRight(pane)).toBe(0);
   // Back to the structure and to the map again: framed again.
   await page.getByRole('button', { name: 'Estrutura de loja', exact: true }).click();

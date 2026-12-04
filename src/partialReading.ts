@@ -9,7 +9,7 @@ import { plural, t } from './i18n';
  */
 export type PartialCause = 'inventory' | 'relations' | 'text' | 'unreadable' | 'depth';
 
-/** The causes in the order the scan summary lists them. */
+/** The causes in the order the Summary lists them. */
 const causeOrder: PartialCause[] = ['inventory', 'text', 'unreadable', 'depth', 'relations'];
 /** Words of one cause, in the active language. */
 function causeWord(cause: PartialCause) {
@@ -58,7 +58,7 @@ export function partialReading(model: Model | undefined): PartialReading {
   };
 }
 
-/** The tooltip of the scan summary's trigger: the causes found, and what they mean for absent observations. */
+/** The tooltip of “Partial scan” in the bottom bar: the causes found, and what they mean for absent observations. */
 export function describePartial(reading: PartialReading) {
   const words = causeOrder.filter((cause) => reading.causes.includes(cause)).map(causeWord);
   return words.length
@@ -66,7 +66,7 @@ export function describePartial(reading: PartialReading) {
     : t('Partial scan: an observation may be missing.');
 }
 
-/** One cause of a partial scan as the scan summary lists it: the fact with its count, and its base. */
+/** One cause of a partial scan as the Summary lists it: the fact with its count, and its base. */
 export type PartialFact = { cause: PartialCause; text: string; base: string };
 
 /**

@@ -262,15 +262,14 @@ test('map first: directory identity, manual highlight, independent views, themes
   await expect(
     page.getByRole('button', { name: 'Mapa de large-house', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.canvas-caption')).toContainText(
-    'Referências somadas entre os itens de large-house',
-  );
+  // The map of the folder (its line has no title: the trail says the folder).
+  await expect(page.locator('.folder-map')).toBeVisible();
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
   await page.getByRole('button', { name: 'Estrutura de large-house', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Estrutura de large-house' })).toBeVisible();
   await page.getByRole('button', { name: 'Mapa de large-house', exact: true }).click();
-  await expect(page.locator('.canvas-caption')).toContainText(
-    'Referências somadas entre os itens de large-house',
-  );
+  await expect(page.locator('.folder-map')).toBeVisible();
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
   const paths = await page
     .locator('.workspace-pane:not([aria-hidden="true"]) .file-tile .tile-name strong')
     .evaluateAll((elements) => elements.map((element) => element.getAttribute('title')));

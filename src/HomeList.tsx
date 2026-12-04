@@ -72,7 +72,7 @@ export default function HomeList({
     return byRoot;
   }, [model, observations]);
   const cap = observations.find((issue) => !issue.node && issue.code === 'limit');
-  // In the words and numbers of the scan summary.
+  // In the words and numbers of the Summary.
   const capFact = cap && partialFacts(model).find((fact) => fact.cause === 'relations');
   const opened = new Set(model.roots.map((root) => root.path));
   const closed = model.savedCases.filter((item) => !opened.has(item.path));

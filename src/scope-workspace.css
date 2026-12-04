@@ -101,45 +101,6 @@
   background: var(--scope-panel);
   min-height: 0;
 }
-.scope-crossing-toggle {
-  border: 0;
-  background: none;
-  color: var(--scope-muted);
-  font-size: var(--fs-meta);
-  padding: 8px 10px;
-  white-space: normal;
-  text-align: left;
-  justify-content: flex-start;
-  width: 100%;
-}
-.scope-crossing-list {
-  max-height: 110px;
-  overflow: auto;
-  padding: 0 10px 5px;
-}
-.scope-crossing-list > div {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.scope-crossing-list button {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--scope-accent);
-  font-size: var(--fs-meta);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
-.scope-crossing-list > div button:not(:nth-child(2)) {
-  flex: 1;
-  text-align: left;
-}
-.scope-crossing-list > div button:nth-child(2) {
-  padding: 4px 8px;
-  flex-shrink: 0;
-}
 .breadcrumb-segments {
   display: flex;
   align-items: center;
@@ -192,9 +153,6 @@
   }
   .scope-location {
     padding: 2px 9px;
-  }
-  .scope-crossing-toggle {
-    padding: 5px 8px;
   }
   .scope-pane > .canvas-wrap {
     min-height: 60px;

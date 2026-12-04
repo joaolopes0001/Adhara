@@ -116,7 +116,7 @@ html .app-footer .dock-tools > button .tool-count > .dock-count.tone-warning {
   color: var(--tone-warning);
 }
 
-/* "· 1 not read" in the Structure's header: only when a limit or a failure kept a file from being read. */
+/* "1 not read" in the Structure's header: only when a limit or a failure kept a file from being read. */
 html .structure-summary .structure-unread {
   color: var(--tone-warning);
 }

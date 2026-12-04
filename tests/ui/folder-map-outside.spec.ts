@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, newProfile, openOnly, writeTree } from './helpers';
+import { enterProject, folderSummary, newProfile, openOnly, writeTree } from './helpers';
 
 test.use({ storageState: newProfile });
 
@@ -62,9 +62,15 @@ test('a folder whose single child holds every reference shows that child as a ca
   );
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.react-flow__node-inbound')).toHaveCount(0);
-  await expect(view.locator('.canvas-caption > span:last-child')).toHaveText(
-    '1 item · 2 references (0 outside · 2 inside folders)',
-  );
+  // The counts are in the Summary; the line of the map adds none.
+  await expect(view.locator('.canvas-caption')).toHaveText('');
+  expect(await folderSummary(page)).toMatchObject({
+    items: '1',
+    written: '2',
+    between: '0',
+    leave: '0',
+    inside: '2',
+  });
   await close();
 });
 
@@ -79,10 +85,8 @@ test('a folder with one unread file referenced from outside: the box from outsid
   await expect(view.locator('.folder-lane')).toHaveText(
     'No references between the items of this folder. None of its files was read for references.',
   );
-  // The count of the header: the items, then the references from outside as a figure of their own.
-  await expect(view.locator('.canvas-caption > span:last-child')).toHaveText(
-    '1 item · 3 from outside',
-  );
+  // The counts of the Summary: the items, then the references from outside as a figure of their own.
+  expect(await folderSummary(page)).toMatchObject({ items: '1', written: '0', arrive: '3' });
   const box = view.locator('.react-flow__node-inbound');
   await expect(box.locator('.tile-name')).toHaveText('Point to this folder3');
   const group = box.locator('.inbound-group[data-kind="project"]');
