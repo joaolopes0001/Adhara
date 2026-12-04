@@ -57,6 +57,16 @@ export function readFilters(): MapFilter[] {
     return [];
   }
 }
+/**
+ * Saves the filters in this browser. Each one goes with `conventions: false`: the versions that still had
+ * that option drop a saved filter without it, and save the list again without that filter.
+ */
+export function writeFilters(filters: MapFilter[]) {
+  localStorage.setItem(
+    'aae-map-filters',
+    JSON.stringify(filters.map((filter) => ({ ...filter, conventions: false }))),
+  );
+}
 
 /** Incident references, or a deterministic shortest path per pair (both ordered pairs when directed).
  * Bounds are explicit; a path is accepted whole or omitted whole, never severed for rendering.

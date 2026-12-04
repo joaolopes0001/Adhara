@@ -79,7 +79,7 @@ import ChangesPanel, {
   notCompared,
 } from './ChangesPanel';
 import { FilterDialog } from './MapFilters';
-import { readFilters } from './mapFilters';
+import { readFilters, writeFilters } from './mapFilters';
 import type { MapFilter } from './mapFilters';
 import {
   activeMode,
@@ -467,7 +467,7 @@ export default function App() {
   const [filterViews, setFilterViews] = useState<string[]>([]);
   useEffect(() => {
     try {
-      localStorage.setItem('aae-map-filters', JSON.stringify(filters));
+      writeFilters(filters);
     } catch {
       /* Optional browser persistence. */
     }

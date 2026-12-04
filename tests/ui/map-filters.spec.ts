@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluateFilter, readFilters, FILTER_NODE_LIMIT } from '../../src/mapFilters';
+import { evaluateFilter, readFilters, writeFilters, FILTER_NODE_LIMIT } from '../../src/mapFilters';
 import type { MapFilter } from '../../src/mapFilters';
 import { contextualGraph, pathLayers } from '../../src/graphLayout';
 import { folderSums } from '../../src/folderMap';
@@ -183,24 +183,68 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   // Browser storage can be unavailable (including when evaluated outside a browser).
   expect(readFilters()).toEqual([]);
   // A filter saved with the former `conventions` option loads, without it; one without the field too.
-  const saved = (stored: unknown) => {
-    const storage = new Map([['aae-map-filters', JSON.stringify(stored)]]);
+  const storage = new Map<string, string>();
+  const withStorage = <T>(run: () => T) => {
     const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
-      value: { getItem: (key: string) => storage.get(key) ?? null },
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      },
     });
     try {
-      return readFilters();
+      return run();
     } finally {
       if (own) Object.defineProperty(globalThis, 'localStorage', own);
       else delete (globalThis as { localStorage?: unknown }).localStorage;
     }
   };
+  const saved = (stored: unknown) => {
+    storage.set('aae-map-filters', JSON.stringify(stored));
+    return withStorage(readFilters);
+  };
   const old = { id: 'f1', name: 'Old', files: ['/r/a.md'], kind: 'connections', direction: 'both' };
   expect(saved([{ ...old, conventions: true }])).toEqual([old]);
   expect(saved([{ ...old, conventions: false }])).toEqual([old]);
   expect(saved([old])).toEqual([old]);
+  // What this version saves, an earlier one still reads: the check of its reader (2.0.1 and 2.1.0)
+  // drops a filter whose `conventions` is not a boolean, and the list is saved again without it.
+  const earlier = (filter: Record<string, unknown>) =>
+    typeof filter.id === 'string' &&
+    typeof filter.name === 'string' &&
+    !!filter.name.trim() &&
+    Array.isArray(filter.files) &&
+    filter.files.length > 0 &&
+    filter.files.every((path: unknown) => typeof path === 'string' && path.startsWith('/')) &&
+    ['connections', 'paths'].includes(filter.kind as string) &&
+    ['outgoing', 'incoming', 'both'].includes(filter.direction as string) &&
+    typeof filter.conventions === 'boolean';
+  const ours: MapFilter[] = [
+    old as MapFilter,
+    {
+      id: 'f2',
+      name: 'Paths',
+      files: ['/r/a.md', '/r/b.md'],
+      kind: 'paths',
+      direction: 'outgoing',
+    },
+  ];
+  withStorage(() => writeFilters(ours));
+  const written = JSON.parse(storage.get('aae-map-filters')!);
+  expect(written.map((filter: Record<string, unknown>) => filter.conventions)).toEqual([
+    false,
+    false,
+  ]);
+  expect(written.filter(earlier)).toHaveLength(2);
+  // And back: read here again, the same filters.
+  expect(withStorage(readFilters)).toEqual(ours);
+  // A filter of an earlier version, opened here and saved, goes back to it with the field.
+  expect(saved([{ ...old, conventions: true }])).toEqual([old]);
+  withStorage(() => writeFilters(readFilters()));
+  expect(JSON.parse(storage.get('aae-map-filters')!).filter(earlier)).toEqual([
+    { ...old, conventions: false },
+  ]);
 });
 
 test('directory map: immediate children, current directory excluded, nested scopes and limits explicit', () => {
