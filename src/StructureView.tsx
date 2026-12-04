@@ -482,7 +482,10 @@ export default function StructureView({
             style={{ marginLeft: 8 + depth * 18 }}
             onClick={() => setLimits((previous) => ({ ...previous, [folder]: limit + PAGE }))}
           >
-            {t('Show more ({count})', { count: items.length - limit })}
+            {t('Show {count} more · {left} left', {
+              count: Math.min(PAGE, items.length - limit),
+              left: items.length - limit,
+            })}
           </button>
         </li>,
       );

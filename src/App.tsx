@@ -3047,8 +3047,9 @@ export default function App() {
                           className="load-more"
                           onClick={() => setDirectoryLimit(directoryLimit + 100)}
                         >
-                          {t('Show more ({count})', {
-                            count: directoryChildren.length - directoryLimit,
+                          {t('Show {count} more · {left} left', {
+                            count: Math.min(100, directoryChildren.length - directoryLimit),
+                            left: directoryChildren.length - directoryLimit,
                           })}
                         </button>
                       )}
