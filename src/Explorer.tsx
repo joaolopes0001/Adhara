@@ -43,7 +43,7 @@ import {
 import { ItemDecorationsContext } from './itemDecorations';
 import { ClassIcon, classKeys, classLabel, classOf } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
-import { nodeIndex, showsMarker } from './observations';
+import { joinList, nodeIndex, projectOf, showsMarker } from './observations';
 import { t as translate, useI18n } from './i18n';
 
 const SEARCH_LIMIT = 150;
@@ -52,7 +52,26 @@ const SEARCH_LIMIT = 150;
  * when it is called.
  */
 export const removeProjectHintText = () =>
-  translate('Close: closes the project; it stays saved, with its notes and the Changes baseline.');
+  translate('Close: closes the project; it stays saved, with its notes and its saved scan.');
+/**
+ * The logical objects in the order of the model; with more than one open project, grouped by the project
+ * that holds each one (in the order of the projects), the root null for a single project.
+ */
+function objectGroups(model: Model) {
+  if (model.roots.length < 2) return [{ root: null, objects: model.objects }];
+  const groups = new Map<string, Model['objects']>();
+  for (const object of model.objects) {
+    const root = projectOf(model.roots, object.node)?.path ?? '';
+    groups.set(root, [...(groups.get(root) ?? []), object]);
+  }
+  return [...model.roots, null]
+    .map((root) => ({ root, objects: groups.get(root?.path ?? '') ?? [] }))
+    .filter((group) => group.objects.length);
+}
+
+/** The instruction files among a folder's children, joined as a list ("AGENTS.md and CLAUDE.md"). */
+const ownEntries = (children: FileNode[] | undefined) =>
+  joinList((children ?? []).filter((child) => child.kind === 'entry').map((child) => child.name));
 /**
  * One row of the tree (file or folder, without its children). Memoized: a render of the workspace that
  * does not change the item skips it, so a large expanded tree (as a class filter leaves it) stays fast.
@@ -72,7 +91,8 @@ const TreeRow = memo(function TreeRow({
   depth: number;
   open: boolean;
   current: boolean;
-  ownEntry: boolean;
+  /** The instruction files of a folder with its own instructions, as a list; empty otherwise. */
+  ownEntry: string;
   note: boolean;
   marker?: (node: FileNode) => ReactNode;
   toggle: (path: string) => void;
@@ -118,9 +138,9 @@ const TreeRow = memo(function TreeRow({
         {ownEntry && (
           <small
             className="entry-directory-badge"
-            title={t('Folder with its own instructions (AGENTS.md or CLAUDE.md)')}
+            title={t('Folder with its own instructions: {names}', { names: ownEntry })}
           >
-            {t('Instructions')}
+            {t('own instructions')}
           </small>
         )}
         {note && <NotebookPen size={12} />}
@@ -449,7 +469,7 @@ export default function Explorer({
               depth={depth}
               open={open}
               current={selected === n.id}
-              ownEntry={!!isDir && !!children.get(n.path)?.some((child) => child.kind === 'entry')}
+              ownEntry={isDir ? ownEntries(children.get(n.path)) : ''}
               note={!!model.notes[n.id]}
               marker={marker}
               toggle={toggle}
@@ -648,28 +668,39 @@ export default function Explorer({
           </>
         ) : tab === 'objects' ? (
           <div className="object-list">
-            {model.objects.map((o) => (
-              // Name and path on one line each, at a fixed height: the name ends in an ellipsis, the path is
-              // cut at the start; both whole in the tooltip.
-              <button
-                key={o.id}
-                className={selected === o.node ? 'selected' : ''}
-                aria-current={selected === o.node ? 'true' : undefined}
-                title={`${o.name}\n${o.node}`}
-                onClick={() => select(o.node)}
-              >
-                <Layers size={14} />
-                <span className="list-item-text">
-                  <span className="list-item-name">{o.name}</span>
-                  <small>
-                    <span className="object-kind">{objectType(o.type)} · </span>
-                    <span className="path-tail">
-                      <bdi>{nodes.get(o.node)?.relative ?? o.node}</bdi>
+            {objectGroups(model).map(({ root, objects }) => [
+              // With more than one project, the objects of each under its name.
+              root && (
+                <p key={`project:${root.path}`} className="object-project" title={root.path}>
+                  {root.name}
+                </p>
+              ),
+              ...objects.map((o) => {
+                const node = nodes.get(o.node);
+                return (
+                  // Name and path on one line each, at a fixed height: the name ends in an ellipsis, the path is
+                  // cut at the start; both whole in the tooltip.
+                  <button
+                    key={o.id}
+                    className={selected === o.node ? 'selected' : ''}
+                    aria-current={selected === o.node ? 'true' : undefined}
+                    title={`${o.name}\n${o.node}`}
+                    onClick={() => select(o.node)}
+                  >
+                    {node ? <ClassIcon node={node} /> : <Layers size={14} />}
+                    <span className="list-item-text">
+                      <span className="list-item-name">{o.name}</span>
+                      <small>
+                        <span className="object-kind">{objectType(o.type)} · </span>
+                        <span className="path-tail">
+                          <bdi>{node?.relative ?? o.node}</bdi>
+                        </span>
+                      </small>
                     </span>
-                  </small>
-                </span>
-              </button>
-            ))}
+                  </button>
+                );
+              }),
+            ])}
             {!model.objects.length && <p className="empty-small">{t('No logical objects.')}</p>}
           </div>
         ) : !model.roots.length ? (

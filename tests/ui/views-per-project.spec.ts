@@ -100,7 +100,7 @@ async function removeFromTree(page: Page, path: string) {
   // Home has no tree: the tree is in a project.
   await expect(page.locator('.home-list, .map-workspace').first()).toBeVisible();
   if (await page.locator('.home-list').count()) await enterProject(page);
-  await page.getByRole('button', { name: `Remover ${nameOf(path)} da tela`, exact: true }).click();
+  await page.getByRole('button', { name: `Fechar ${nameOf(path)}`, exact: true }).click();
   await expect(page.getByText(`${nameOf(path)} saiu da tela`)).toBeVisible();
 }
 /**
@@ -171,7 +171,7 @@ test('removing a project that is a folder of another open project does not bring
   // A file of beta is selected when beta leaves the screen.
   await betaPane.locator('.structure-open', { hasText: 'notas.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('notas.md');
-  // Forgotten from Abrir projeto, its view still on the screen (the tree keeps "Remover da tela").
+  // Forgotten from Abrir projeto, its view still on the screen (the tree keeps "Fechar").
   await forgetFromOpenProject(page, beta);
   expect(await expectOneViewPerProject(page, 'beta removed')).toEqual([alfa]);
   await expect(betaPane).toHaveCount(0);

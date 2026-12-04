@@ -160,12 +160,15 @@ export function ScopePane({
             <FolderOpen size={14} />
             <strong>{view.path.split('/').at(-1)}</strong>
           </button>
-          <div className="scope-location" title={view.selected}>
-            <ChevronRight size={12} />
-            <button onClick={() => onSelect(view.selected)}>
-              {view.selected === view.path ? '.' : view.selected.slice(view.path.length + 1)}
-            </button>
-          </div>
+          {/* At the folder of the view, its name alone. */}
+          {view.selected !== view.path && (
+            <div className="scope-location" title={view.selected}>
+              <ChevronRight size={12} />
+              <button onClick={() => onSelect(view.selected)}>
+                {view.selected.slice(view.path.length + 1)}
+              </button>
+            </div>
+          )}
           <ViewModeToggle model={model} view={view} onMode={onMode} />
           {controls}
         </header>

@@ -240,6 +240,11 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     .click();
   const list = view.getByRole('region', { name: 'Referências da seta' });
   await expect(list.locator('> div > button')).toHaveCount(12);
+  // Where the arrow leaves and arrives, relative to the project, after its name; the absolute path is the
+  // tooltip.
+  await expect(list.locator(':scope > p')).toHaveText(['aurora/hub.md', '→ aurora/hub']);
+  await expect(list.locator(':scope > p').first()).toHaveAttribute('title', at('hub.md'));
+  await expect(list.locator(':scope > p').last()).toHaveAttribute('title', at('hub'));
   await expect(list.locator('> div > button').first()).toContainText('hub.md · linha 2');
   await expect(list.locator('> div > button').first()).toContainText(
     '[Destino 0](hub/destino-00.md)',
@@ -281,7 +286,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   // A folder says how many files it has, its own instructions and its internal references; the sums.
   const facts = (relative: string) => card(view, at(relative)).locator('.item-facts');
   await expect(facts('fluxos')).toHaveText('2 arquivos · 2 dentro');
-  await expect(facts('convencao')).toHaveText('2 arquivos · CLAUDE.md próprio');
+  await expect(facts('convencao')).toHaveText('2 arquivos · instruções próprias');
   await expect(facts('equipes')).toHaveText('2 arquivos · 1 dentro');
   await expect(facts('hub')).toHaveText('12 arquivos');
   await expect(facts('AGENTS.md')).toHaveText('Instruções');
@@ -785,8 +790,8 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
     'Nenhuma referência entre os itens desta pasta. Nenhum dos arquivos dela foi lido em busca de referências.',
   );
   await expect(view.locator('.react-flow__node-file .item-facts')).toHaveText([
-    'não lido',
-    'não lido',
+    'outro tipo',
+    'outro tipo',
   ]);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.inbound-group[data-kind="project"]')).toHaveText(

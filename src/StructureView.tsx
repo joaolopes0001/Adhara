@@ -8,6 +8,7 @@ import { ItemDecorationsContext } from './itemDecorations';
 import { plural, t, useI18n } from './i18n';
 import { listingCauses, omittedAtLeast } from './partialReading';
 import { ClassIcon } from './fileClasses';
+import { joinList } from './observations';
 import { fileTallies, folderBoundary } from './folderMap';
 import './structure.css';
 
@@ -30,20 +31,23 @@ function readingState(node: FileNode) {
       label: t('partly read'),
       title: t('Text partly read: the limits are in the Audit.'),
     };
-  if (node.analysis === 'skipped')
+  // The words of the Scan tab of the Summary: a read failure, a text not read by a limit, another type.
+  if (node.skippedBy === 'unreadable')
+    return {
+      label: t('read failure'),
+      title: t('Read failure: {reason} (see the Audit).', { reason: unreadReason(node) }),
+    };
+  if (node.analysis === 'skipped' || node.skippedBy)
     return {
       label: t('not read'),
-      title: t('Text listed but not read: size limit or read failure (see the Audit).'),
+      title: t('Not read: {reason} (see the Audit).', { reason: unreadReason(node) }),
     };
   return {
-    label: t('not read'),
-    title: t(
-      'Type not read ({extension}): the reader only looks for references in {extensions}. Other files can still be referenced.',
-      {
-        extension: extension(node.name) || t('no extension'),
-        extensions: analyzedExtensions.join(', '),
-      },
-    ),
+    label: t('other type'),
+    title: t('Other type ({extension}): references are looked for only in {extensions}.', {
+      extension: extension(node.name) || t('no extension'),
+      extensions: analyzedExtensions.join(', '),
+    }),
   };
 }
 
@@ -221,7 +225,7 @@ export default function StructureView({
   onSelect: (id: string) => void;
 }) {
   const { t, plural } = useI18n();
-  const { marker, include, filterName } = useContext(ItemDecorationsContext);
+  const { marker, folderMarker, include, filterName } = useContext(ItemDecorationsContext);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
   const list = useRef<HTMLDivElement>(null);
@@ -316,13 +320,7 @@ export default function StructureView({
           .filter((child) => child.kind === 'entry')
           .map((child) => child.name)
       : [];
-    const ownEntry = entries.length
-      ? plural(entries.length, 'own {names}', 'own {names}', {
-          names: entries.reduce((list, name) =>
-            t('{first} and {second}', { first: list, second: name }),
-          ),
-        })
-      : '';
+    const ownEntry = entries.length ? t('own instructions') : '';
     const items = folder ? (children.get(node.path) || []).filter(shown).length : 0;
     const itemsText = items ? plural(items, '{count} item', '{count} items') : t('empty');
     const listing = listingState(node, bounded);
@@ -387,7 +385,9 @@ export default function StructureView({
                   as="em"
                   className="structure-own-entry"
                   text={ownEntry}
-                  note={t('Folder with its own entry point')}
+                  note={t('Folder with its own instructions: {names}', {
+                    names: joinList(entries),
+                  })}
                 />
               )
             ) : (
@@ -463,7 +463,7 @@ export default function StructureView({
             </>
           )}
           <span className="structure-marker" data-slot="marker">
-            {marker?.(node)}
+            {folder ? folderMarker?.(node) : marker?.(node)}
           </span>
         </div>
         {open && <ul className="structure-list">{rows(node.path, depth + 1)}</ul>}
@@ -554,7 +554,9 @@ export default function StructureView({
           <span
             className="structure-heading is-number"
             aria-hidden="true"
-            title={t('Problems and warnings of the Audit about the item')}
+            title={t(
+              'Problems and warnings of the Audit about the item; on a folder, about the files inside it',
+            )}
           >
             {t('Observations')}
           </span>

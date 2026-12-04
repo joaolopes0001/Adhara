@@ -187,8 +187,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await form.getByLabel('Motivo (opcional)').fill('😀'.repeat(501));
     await expect(form).toContainText('500/500');
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('😀'.repeat(500));
-    // One sentence: where the mark holds.
-    await expect(form.locator('p')).toHaveText(['Só neste aplicativo; a CLI continua relatando.']);
+    // No sentence beyond the field: that the CLI keeps reporting it is in the user guide.
+    await expect(form.locator('p')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(form).toHaveCount(0);
     // Cancelled, the focus goes back to the button that opened the form.
@@ -200,9 +200,11 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('');
     await form.getByLabel('Motivo (opcional)').fill('Criado pelo agente durante a execução');
     await expect(form).toContainText('37/500');
+    // No sentence about the CLI under the field.
+    await expect(form).not.toContainText('aae');
     await inBothThemes(
       page,
-      ['.expected-form label', '.expected-form > p', '.expected-form-field small'],
+      ['.expected-form label', '.expected-form-field small'],
       'expected-form',
     );
     await form.getByRole('button', { name: 'Marcar como esperada', exact: true }).click();
@@ -215,10 +217,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(summary).not.toContainText('sem observação correspondente');
     await expect(markRelatorio).toHaveCount(0);
     await expect(treeRow(claude).locator('.observation-marker')).toHaveText('1');
-    // The CLI still reports it: the note says so.
-    await expect(audit.locator('.audit-cli-note')).toContainText(
-      'conta 6: estas 5 observações e 1 marcada como esperada neste app',
-    );
+    // The CLI still reports it; the screen does not mention the CLI.
+    await expect(audit).not.toContainText('aae audit');
     // The Summary counts the target apart, as expected.
     await openSummary(page, 'references');
     const unresolved = summaryRow(page, 'unresolved');

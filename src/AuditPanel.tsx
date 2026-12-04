@@ -20,7 +20,6 @@ import {
   inconclusive,
   inconclusiveNote,
   issueInfo,
-  joinList,
   nodeIndex,
   projectOf,
   projectPath,
@@ -36,7 +35,6 @@ import {
   splitExpected,
 } from './expected';
 import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
-import { partialReading } from './partialReading';
 import { formatNumber, plural, rich, t, useI18n } from './i18n';
 
 /**
@@ -64,7 +62,7 @@ function levelName(level: AuditLevel) {
     case 'all':
       return t('All');
     case 'signals':
-      return t('Signals');
+      return t('Patterns');
   }
 }
 /** One signal in words, by kind, in the order the signal list opens. */
@@ -84,33 +82,9 @@ const signalTitle = (code: string) => {
 const signalRank = new Map(signalCodes.map((code, index) => [code, index]));
 const titleOf = (code: string) => signalTitle(code) ?? codeTitle(code) ?? codeInfo(code).title;
 const absorbing = new Set(['runtimeWorkspace', 'localFiles']);
-// Resolution modes the CLI audit reports as info findings (BY_NAME in server/audit.py).
-const byNameModes = new Set([
-  'basename',
-  'skill-basename',
-  'suffix',
-  'skill-suffix',
-  'root-dot',
-  'root-up',
-  'extension',
-]);
 /** Files shown per page, and lines per file, before "Show more". */
 const FILES = 20;
 const ROWS = 10;
-
-/** Findings `aae audit` adds to the model issues: name/suffix resolutions, declared absorptions and the partial-analysis notice. */
-export function cliExtras(model: Model) {
-  let byName = 0,
-    absorbed = 0;
-  for (const edge of model.edges) {
-    // Declared manifest relationships repeat a value the JSON pass already extracted.
-    if (edge.kind === 'scope' || edge.kind === 'declared') continue;
-    if (edge.resolvedBy && byNameModes.has(edge.resolvedBy)) byName++;
-    else if (edge.declared) absorbed++;
-  }
-  // The same rule as `analysis-partial` (src/partialReading.ts).
-  return { byName, absorbed, partial: partialReading(model).partial ? 1 : 0 };
-}
 
 /**
  * The relation an observation is about: same origin, line and destination as written (`target` = edge `raw`),
@@ -515,7 +489,6 @@ export default function AuditPanel({
   const starting = patterns.filter((pattern) => !absorbing.has(pattern.kind));
   const unused = patterns.filter((pattern) => !pattern.references && !pattern.files).length;
   const name = (id: string) => projectPath(model.roots, id);
-  const extras = useMemo(() => cliExtras(model), [model]);
   // The Summary counts distinct destinations, the Audit lists references, each with its line; both in the
   // project of the filter. Destinations whose references are all marked as expected leave the count, as in
   // the Summary.
@@ -542,20 +515,6 @@ export default function AuditPanel({
   }, [issuesHere]);
   const unreachable = split.issues.some((item) => item.code === 'unreachable');
   const unresolvedText = unresolvedNote(placeholders, references, settled);
-  const notes = [
-    extras.byName &&
-      plural(
-        extras.byName,
-        '{count} resolution not by the written path',
-        '{count} resolutions not by the written path',
-      ),
-    extras.absorbed &&
-      plural(
-        extras.absorbed,
-        '{count} reference absorbed by the declared scope',
-        '{count} references absorbed by the declared scope',
-      ),
-  ].filter(Boolean) as string[];
   const observed = issuesHere.length;
   // Only levels with observations (and the chosen one), then every observation.
   const levels: AuditLevel[] = [
@@ -668,7 +627,7 @@ export default function AuditPanel({
           <div className="audit-choices">
             {!(observed > 0 || signalView) ? null : types.length > 1 || view.type ? (
               <select
-                aria-label={signalView ? t('Signal type') : t('Observation type')}
+                aria-label={signalView ? t('Pattern type') : t('Observation type')}
                 value={view.type}
                 onChange={(e) => {
                   setView({ level, type: e.target.value });
@@ -677,8 +636,8 @@ export default function AuditPanel({
                 }}
               >
                 <option value="">
-                  {signalView ? t('All signals') : t('All types')} ({formatNumber(levelPool.length)}
-                  )
+                  {signalView ? t('All patterns') : t('All types')} (
+                  {formatNumber(levelPool.length)})
                 </option>
                 {types.map(([code, title, n]) => (
                   <option key={code} value={code}>
@@ -734,9 +693,7 @@ export default function AuditPanel({
       ) : (
         !items.length && (
           <p className="empty-small audit-empty">
-            {signalView
-              ? t('No structural signals in this selection.')
-              : t('No observations of this type.')}
+            {signalView ? t('No patterns in this selection.') : t('No observations of this type.')}
             {expectedItems.length ? ` ${stayBelow(expectedItems.length)}` : ''}
           </p>
         )
@@ -914,7 +871,7 @@ export default function AuditPanel({
                                 {(!single || !text) && (
                                   <small
                                     className="file-observation-type"
-                                    title={t('Code in aae audit: {code}', { code: item.code })}
+                                    title={issueInfo(item as Issue).meaning}
                                   >
                                     {type}
                                   </small>
@@ -1027,68 +984,47 @@ export default function AuditPanel({
           </button>
         )}
       </div>
-      <details className="audit-counting">
-        <summary>{t('How these numbers are counted')}</summary>
-        {(notes.length > 0 || extras.partial > 0 || split.expectedIssues.length > 0) && (
-          <p className="audit-cli-note">
-            {rich('The <code>aae audit</code> counts {total}: {list}.', {
-              total: model.issues.length + extras.byName + extras.absorbed + extras.partial,
-              list: joinList(
-                [
-                  split.issues.length === 1
-                    ? t('this observation')
-                    : t('these {count} observations', { count: split.issues.length }),
-                  split.expectedIssues.length &&
-                    plural(
-                      split.expectedIssues.length,
-                      '{count} marked as expected in this app',
-                      '{count} marked as expected in this app',
-                    ),
-                  ...notes,
-                  extras.partial && t('1 partial scan warning'),
-                ].filter(Boolean) as string[],
-              ),
-              code: (chunks) => <code>{chunks}</code>,
-            })}
-          </p>
-        )}
-        {unresolvedText && <p className="unresolved-note">{unresolvedText}</p>}
-        {unreachable && (
-          <p className="reachability-note">
-            {reach
-              ? plural(
-                  reach.starts.length,
-                  'No path from the {count} starting point: {causes}.',
-                  'No path from the {count} starting points: {causes}.',
-                  {
-                    causes: [
-                      reach.orphans &&
-                        plural(
-                          reach.orphans,
-                          '{count} file that no file references (orphan)',
-                          '{count} files that no file references (orphans)',
-                        ),
-                      reach.islands &&
-                        plural(
-                          reach.islands,
-                          '{count} file referenced only by files without a path (island)',
-                          '{count} files referenced only by files without a path (islands)',
-                        ),
-                      reach.exempt &&
-                        plural(
-                          reach.exempt,
-                          '{count} exempt by the declared scope',
-                          '{count} exempt by the declared scope',
-                        ),
-                    ]
-                      .filter(Boolean)
-                      .join(', '),
-                  },
-                )
-              : t('No entry point: reachability was not computed.')}
-          </p>
-        )}
-      </details>
+      {(unresolvedText || unreachable) && (
+        <details className="audit-counting">
+          <summary>{t('How these numbers are counted')}</summary>
+          {unresolvedText && <p className="unresolved-note">{unresolvedText}</p>}
+          {unreachable && (
+            <p className="reachability-note">
+              {reach
+                ? plural(
+                    reach.starts.length,
+                    'No path from the {count} starting point: {causes}.',
+                    'No path from the {count} starting points: {causes}.',
+                    {
+                      causes: [
+                        reach.orphans &&
+                          plural(
+                            reach.orphans,
+                            '{count} file that no file references (orphan)',
+                            '{count} files that no file references (orphans)',
+                          ),
+                        reach.islands &&
+                          plural(
+                            reach.islands,
+                            '{count} file referenced only by files without a path',
+                            '{count} files referenced only by files without a path',
+                          ),
+                        reach.exempt &&
+                          plural(
+                            reach.exempt,
+                            '{count} exempt by the declared scope',
+                            '{count} exempt by the declared scope',
+                          ),
+                      ]
+                        .filter(Boolean)
+                        .join(', '),
+                    },
+                  )
+                : t('No entry point: reachability was not computed.')}
+            </p>
+          )}
+        </details>
+      )}
       {source && (
         <details className="audit-scope">
           <summary>

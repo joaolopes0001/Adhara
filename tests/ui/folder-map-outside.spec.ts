@@ -81,7 +81,7 @@ test('a folder with one unread file referenced from outside: the box from outsid
   const close = await openOnly(page, [root]);
   const view = await mapOfFolder(page, root, 'tools');
   const script = card(view, join(root, 'tools/run.py'));
-  await expect(script.locator('.item-facts')).toHaveText('not read');
+  await expect(script.locator('.item-facts')).toHaveText('other type');
   await expect(view.locator('.folder-lane')).toHaveText(
     'No references between the items of this folder. None of its files was read for references.',
   );

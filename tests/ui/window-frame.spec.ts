@@ -613,7 +613,7 @@ test('frame: the notice of a project removed from the screen never covers Reler 
   await openOnly(page, [first, root]);
   await page.goto('/');
   await selectFile(page, file);
-  await page.getByRole('button', { name: `Remover ${nameOf(first)} da tela`, exact: true }).click();
+  await page.getByRole('button', { name: `Fechar ${nameOf(first)}`, exact: true }).click();
   const notice = page.locator('.removed-notice');
   await expect(notice).toContainText(`${nameOf(first)} saiu da tela`);
   for (const size of [
@@ -740,9 +740,7 @@ for (const size of [
     await expect(strip).toContainText('Leitura parcial');
     // Both notices: a project removed from the screen, then a file written outside the app before Reler.
     if (size.width <= 1023) await page.keyboard.press('Control+b');
-    await page
-      .getByRole('button', { name: `Remover ${nameOf(first)} da tela`, exact: true })
-      .click();
+    await page.getByRole('button', { name: `Fechar ${nameOf(first)}`, exact: true }).click();
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     writeTree(root, { 'novo.md': '# Novo\n' });
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();

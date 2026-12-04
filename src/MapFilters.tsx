@@ -9,6 +9,7 @@ import type { FilterResult, MapFilter } from './mapFilters';
 import type { Model } from './types';
 import { isFile, isUnresolved, statuses, unresolvedLabels } from './types';
 import type { Theme } from './theme';
+import { writtenPath as shownPath } from './tracePath';
 
 export function FilterDialog({
   model,
@@ -184,10 +185,12 @@ export function FilterDialog({
               {draft.files.map((path) => (
                 <div key={path}>
                   <code className="path-tail" title={path}>
-                    <bdi>{path}</bdi>
+                    <bdi>{shownPath(model, path)}</bdi>
                   </code>
                   <button
-                    aria-label={t('Remove {path} from the filter', { path })}
+                    aria-label={t('Remove {path} from the filter', {
+                      path: shownPath(model, path),
+                    })}
                     onClick={() =>
                       setDraft({ ...draft, files: draft.files.filter((id) => id !== path) })
                     }
@@ -224,7 +227,7 @@ export function FilterDialog({
                 <span className="list-item-text">
                   <span className="list-item-name">{node.name}</span>
                   <small className="path-tail">
-                    <bdi>{node.path}</bdi>
+                    <bdi>{shownPath(model, node.path)}</bdi>
                   </small>
                 </span>
               </button>
@@ -257,7 +260,7 @@ export function FilterDialog({
                   <span className="list-item-text">
                     <span className="list-item-name">{node.name}</span>
                     <small className="path-tail">
-                      <bdi>{node.path}</bdi>
+                      <bdi>{shownPath(model, node.path)}</bdi>
                     </small>
                   </span>
                   <em className={`unresolved-tag ${node.status}`}>
@@ -356,8 +359,8 @@ function FilterSummary({
         {result.disconnected.slice(0, 100).map(([a, b]) => (
           <p key={`${a}\0${b}`}>
             {rich('No path: <code>{from}</code> {arrow} <code>{to}</code>', {
-              from: a,
-              to: b,
+              from: shownPath(model, a),
+              to: shownPath(model, b),
               arrow: filter.direction === 'both' ? '↔' : '→',
               code: (chunks) => <code>{chunks}</code>,
             })}
@@ -375,8 +378,8 @@ function FilterSummary({
         )}
         <p>{t('Filter files:')}</p>
         {filter.files.map((path) => (
-          <code className="filter-origin" key={path}>
-            {path}
+          <code className="filter-origin" key={path} title={path}>
+            {shownPath(model, path)}
           </code>
         ))}
       </div>

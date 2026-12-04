@@ -151,17 +151,15 @@ test('edit drafts: closing the window, removing the project, switching projects 
     expect(page.isClosed()).toBe(false);
 
     // Removing the project from the screen.
-    await page.getByRole('button', { name: 'Remover loja da tela', exact: true }).click();
-    const remove = page.getByRole('dialog', { name: 'Remover da tela?' });
+    await page.getByRole('button', { name: 'Fechar loja', exact: true }).click();
+    const remove = page.getByRole('dialog', { name: 'Fechar o projeto?' });
     await expect(remove).toContainText(
       '1 documento tem edição não gravada em loja. Ele continua na lista de documentos não gravados, só para copiar.',
     );
     await expect(remove.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(remove).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: 'Remover loja da tela', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fechar loja', exact: true })).toBeVisible();
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nNão gravado.\n');
 
     // Switching to another saved project from the projects dialog: the question comes over it, and
@@ -193,8 +191,8 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect(bar.locator('[data-key="editing"]')).toBeVisible();
 
     // Confirmed, removing the project keeps the draft in the list, only to copy.
-    await page.getByRole('button', { name: 'Remover loja da tela', exact: true }).click();
-    await remove.getByRole('button', { name: 'Remover da tela' }).click();
+    await page.getByRole('button', { name: 'Fechar loja', exact: true }).click();
+    await remove.getByRole('button', { name: 'Fechar', exact: true }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
     await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);

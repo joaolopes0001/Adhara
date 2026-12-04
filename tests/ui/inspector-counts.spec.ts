@@ -138,14 +138,14 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(page.locator('.relation-heading').first().locator('.count')).toHaveText(
     '0 destinos · 0 relações',
   );
-  await expect(page.locator('.relation-list').first()).toContainText('Tipo não lido (.py)');
+  await expect(page.locator('.relation-list').first()).toContainText('Outro tipo (.py)');
   for (const [name, text] of Object.entries(files))
     expect(readFileSync(join(root, name), 'utf8')).toBe(text);
   expect(readdirSync(root, { recursive: true }).map(String).sort()).toEqual(listing);
   expect(errors).toEqual([]);
 });
 
-test('audit header explains the CLI total with the resolution notes of the same reading', async ({
+test('the Audit counts the observations of the scan and does not mention the CLI, which also counts the resolution notes', async ({
   page,
 }) => {
   const root = fixture();
@@ -163,26 +163,15 @@ test('audit header explains the CLI total with the resolution notes of the same 
   await page.goto('/');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(auditTab(page, 'Todas')).toHaveText(`Todas ${model.issues.length}`);
-  // The note is in "Como estes números são contados", closed by default.
+  // The two notes the CLI adds are on their relations here; the difference of totals is in the user
+  // guide, not on the screen, with the counting section open or not, on every level.
+  const audit = page.locator('.audit-content');
   const counting = page.locator('details.audit-counting');
-  await expect(counting).not.toHaveAttribute('open', /.*/);
-  const note = page.locator('.audit-cli-note');
-  await expect(note).toBeHidden();
-  await counting.locator('summary').click();
-  await expect(note).toHaveText(
-    `O aae audit conta ${total}: estas ${model.issues.length} observações, 1 resolução fora do caminho escrito e 1 referência absorvida pelo escopo declarado.`,
-  );
-  for (const [theme, next] of [
-    ['dark', 'claro'],
-    ['light', 'escuro'],
-  ]) {
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    expect(await readable(note), theme).toBeGreaterThanOrEqual(4.5);
-    await runMoreAction(page, `Ativar tema ${next}`);
-  }
-  // The section is one for the whole audit: it stays with every level.
+  if (await counting.count()) await counting.locator('summary').click();
+  await expect(audit).not.toContainText('aae audit');
+  await expect(audit).not.toContainText('CLI');
   await showAudit(page, 'Todas');
-  await expect(note).toBeVisible();
+  await expect(audit).not.toContainText('aae audit');
 });
 
 test('wikilink resolved by the declared frontmatter name: label, note without guess warning, declared name and ambiguity candidates', async ({

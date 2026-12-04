@@ -190,11 +190,10 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     // Problem and warning have the same weight and differ only in hue, as they did under the same
     // triangle: their words are what sets them apart without the colour.
     await noAlertIcon([block, page.locator('.inspector-identity')]);
-    // Without the icon, the title of a group stays on one axis with its meaning and its lines' targets.
+    // Without the icon, the title of a group stays on one axis with its lines' targets.
     const left = async (locator: Locator) => (await locator.boundingBox())!.x;
     const first = block.locator('.observation-group').first();
-    const axis = await left(first.locator('.observation-group-meaning'));
-    expect(await left(first.locator('.observation-group-head strong'))).toBeCloseTo(axis, 0);
+    const axis = await left(first.locator('.observation-group-head strong'));
     expect(await left(first.locator('.file-observation-target').first())).toBeCloseTo(axis, 0);
 
     // Relations: "· não existe" in the problem colour.

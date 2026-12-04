@@ -143,11 +143,6 @@ html .map-head .canvas-legend > div > span {
 html .map-head .canvas-legend > div > small {
   font-size: var(--fs-meta);
 }
-/* The credit of the library that draws the map: the last line of the legend. */
-html .map-head .canvas-legend > div > a {
-  color: var(--muted);
-  text-underline-offset: 2px;
-}
 /* − 100% +: one group with the outline of the Estrutura | Mapa switch. */
 html .map-head .map-zoom {
   display: inline-flex;

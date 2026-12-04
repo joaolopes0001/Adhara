@@ -347,9 +347,6 @@ export function MapHeader({
               {summed && <small>{t('Thicker arrow: more references')}</small>}
               {summed && unnumbered && <small>{t('Arrow without a number: 1 reference')}</small>}
               {summed && <small>{t('“inside” on a card: references between its own files')}</small>}
-              <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer">
-                React Flow
-              </a>
             </div>
           </details>
           <span className="map-zoom" role="group" aria-label={t('Zoom of the map')} data-key="zoom">

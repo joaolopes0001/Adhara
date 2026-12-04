@@ -412,23 +412,31 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   await row(page, paths.alfa).click();
   await showBeside(page, ['beta']);
   const line = pane(page, paths.alfa).locator('.structure-row', { hasText: 'modulo' });
-  await expect(line.locator('.structure-own-entry')).toHaveText('AGENTS.md e CLAUDE.md próprios');
+  await expect(line.locator('.structure-own-entry')).toHaveText('instruções próprias');
   await expect(line.locator('.structure-count').first()).toHaveText(/113/);
   // Two views side by side in 1512 px: no cell is drawn over its neighbour (before, the class ran over
   // the number of "points to").
   expect(await overlaps(line)).toEqual([]);
   await line.screenshot({ path: test.info().outputPath('structure-class-two-views.png') });
-  // The class is cut with an ellipsis; its tooltip has the whole text while it is cut, and the
-  // explanation of the label always.
+  // The class fits here, with the names of the files in its tooltip; where it is cut (below), with an
+  // ellipsis, the tooltip has the whole text first.
   const label = line.locator('.structure-own-entry');
-  expect(
-    await label.evaluate((element) => [
-      element.scrollWidth > element.clientWidth,
+  const labelCut = () =>
+    label.evaluate((element) => [
+      // Cut, on the screen and with room for some of its text (with none, the folder's name has the
+      // tooltip).
+      element.scrollWidth > element.clientWidth &&
+        element.clientWidth > 24 &&
+        element.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
       getComputedStyle(element).textOverflow,
-    ]),
-  ).toEqual([true, 'ellipsis']);
+    ]);
+  expect(await labelCut()).toEqual([false, 'ellipsis']);
   await label.hover();
-  await expect(label).toHaveAttribute('title', /^AGENTS\.md e CLAUDE\.md próprios\nPasta com/);
+  await expect(label).toHaveAttribute(
+    'title',
+    'Pasta com instruções próprias: AGENTS.md e CLAUDE.md',
+  );
+  const labelCuts: string[] = [];
   // A class shown whole has no tooltip repeating it.
   const kind = pane(page, paths.alfa).locator('.structure-kind');
   await expect(kind).toHaveText('Instruções');
@@ -450,6 +458,15 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
         String(views),
       );
       expect(await overlaps(line), `${views} views, ${width} px`).toEqual([]);
+      if ((await labelCut())[0]) {
+        // The pointer coming in, as React reads it (a hover here waits on the layout of the views).
+        await label.dispatchEvent('mouseover');
+        await expect(label, `${views} views, ${width} px`).toHaveAttribute(
+          'title',
+          'instruções próprias\nPasta com instruções próprias: AGENTS.md e CLAUDE.md',
+        );
+        labelCuts.push(`${views}×${width}`);
+      }
       const room = await items.evaluate((element) => [element.clientWidth, element.scrollWidth]);
       if (room[0] > 0 && room[0] < room[1]) {
         await items.hover();
@@ -461,6 +478,7 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
       }
     }
   }
+  expect(labelCuts.length, 'widths that cut the class').toBeGreaterThan(0);
   // The count gives way so fast (it shrinks before the name) that a width cutting it in part is rare;
   // the folder's tooltip has it in any case. Written down for the record of the run.
   test

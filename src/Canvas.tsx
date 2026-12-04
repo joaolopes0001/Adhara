@@ -67,6 +67,7 @@ import type { FolderEvidence } from './FolderMap';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 import { relationEvidence } from './serverText';
+import { writtenPath } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import { MapHeader, zoomStore } from './MapHeader';
 import type { ZoomStore } from './MapHeader';
@@ -639,12 +640,14 @@ export default function Canvas({
       if (!source || !target) return;
       setEvidence({
         title: arrowSentence(pluralOf, arrow.relations.length, source, target),
-        from: arrow.source,
-        to: arrow.target,
+        from: writtenPath(sumsModel, arrow.source),
+        to: writtenPath(sumsModel, arrow.target),
+        fromPath: arrow.source,
+        toPath: arrow.target,
         relations: arrow.relations,
       });
     },
-    [folder, pluralOf],
+    [folder, pluralOf, sumsModel],
   );
   const openInbound = useCallback(
     (group: InboundGroup) => {
@@ -655,23 +658,25 @@ export default function Canvas({
         from: group.sources.map((source) => source.label).join(', '),
         to: group.targets.length
           ? group.targets.map((id) => names.get(id) ?? id).join(', ')
-          : overviewPath,
+          : writtenPath(sumsModel, overviewPath),
+        toPath: group.targets.length ? undefined : overviewPath,
         relations: group.relations,
       });
     },
-    [folder, t, pluralOf, overviewPath],
+    [folder, t, pluralOf, overviewPath, sumsModel],
   );
   const openGroup = useCallback(
     (group: OutsideGroup) => {
       if (group.relations.length === 1) return onEdgeRef.current(group.relations[0].id);
       setEvidence({
         title: `${outsideWord(t, group.kind, group.projects)} · ${pluralOf(group.relations.length, '{count} reference', '{count} references')}`,
-        from: overviewPath,
+        from: writtenPath(sumsModel, overviewPath),
+        fromPath: overviewPath,
         to: group.targets.map((target) => target.label).join(', '),
         relations: group.relations,
       });
     },
-    [t, pluralOf, overviewPath],
+    [t, pluralOf, overviewPath, sumsModel],
   );
   const folderNodes = useMemo(() => {
     if (!folder) return null;
@@ -1181,7 +1186,7 @@ export default function Canvas({
       deleteKeyCode={null}
       minZoom={MIN_ZOOM}
       maxZoom={MAX_ZOOM}
-      // The credit of the library is a line of the legend (MapHeader): nothing with text over the map.
+      // Nothing with text over the map: the MIT license of the library does not require its badge.
       proOptions={HIDE_CREDIT}
       onInit={(instance) => {
         instanceRef.current = instance;
@@ -1197,7 +1202,7 @@ export default function Canvas({
         glide={lastViewport.current !== null}
         padding={fitPadding}
         everyColumn={!!folder}
-        least={folder ? folderReadableZoom : fileReadableZoom}
+        least={folder || trace?.found ? folderReadableZoom : fileReadableZoom}
         shape={
           folder
             ? `${folder.layout.geometry.cardWidth}:${folder.layout.left}:${folder.layout.width}`

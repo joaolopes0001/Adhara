@@ -75,7 +75,12 @@ test('inspector observations: eight per group with "Mostrar mais", the total in 
   await expect(block.locator('.observations-count')).toHaveText(['11 problemas']);
   const missing = group(block, 'Referência ausente');
   await expect(missing.locator('.observation-group-count')).toHaveText('· 11');
-  await expect(missing.locator('.observation-group-meaning')).toHaveCount(1);
+  // The meaning of the type in the tooltip of the title; on the screen, it is said in the Audit.
+  await expect(missing.locator('.observation-group-meaning')).toHaveCount(0);
+  await expect(missing.locator('.observation-group-head strong')).toHaveAttribute(
+    'title',
+    /^O arquivo citado não existe/,
+  );
   const rows = missing.locator('.file-observation-row');
   await expect(rows).toHaveCount(8);
   await expect(rows.first()).toHaveText(/^L2\s*falta-0\.md$/);

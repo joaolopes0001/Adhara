@@ -233,8 +233,8 @@ test('23 arrows between seven items: no number over another number or over a car
   await page.mouse.move(2, 2);
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(0);
   // The legend, line by line: the classes, the signs of the cards, what the width of an arrow is,
-  // what an arrow without a number is while every number is drawn, “inside”, and the library that
-  // draws the map.
+  // what an arrow without a number is while every number is drawn, and “inside”; no link to the library
+  // that draws the map.
   const waiting = /números? não desenhad/.test(
     (await map.locator('.map-head-undrawn').textContent()) ?? '',
   );
@@ -251,8 +251,8 @@ test('23 arrows between seven items: no number over another number or over a car
     'Seta mais grossa: mais referências',
     ...(waiting ? [] : ['Seta sem número: 1 referência']),
     '“dentro” num cartão: referências entre os arquivos dele',
-    'React Flow',
   ]);
+  await expect(map.locator('.canvas-legend a')).toHaveCount(0);
 });
 
 test('sixty folders that all reference each other: cards apart, the arrows counted at rest and drawn for the card in focus', async ({

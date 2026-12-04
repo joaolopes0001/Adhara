@@ -1,4 +1,5 @@
 import type { FileNode, Model } from './types';
+import { projectOf, projectPath } from './observations';
 
 /** What a path typed in a Trace field (A or B) designates among the opened directories. */
 export type TraceTarget =
@@ -7,6 +8,23 @@ export type TraceTarget =
   | { kind: 'missing'; suggestions: FileNode[] };
 
 const SUGGESTIONS = 8;
+
+/**
+ * A path after the name of the most specific open project that holds it (the name alone for the project
+ * itself), as a Trace field writes it; outside the open projects, the absolute path.
+ */
+export function namedPath(model: Model, path: string) {
+  const root = projectOf(model.roots, path);
+  if (!root) return path;
+  return path === root.path ? root.name : `${root.name}/${projectPath(model.roots, path)}`;
+}
+
+/**
+ * A path as the lists of the screen write it (the files of a filter, the ends of a map's arrow): relative to
+ * its project, after the project's name when more than one is open; the absolute path goes in the tooltip.
+ */
+export const writtenPath = (model: Model, path: string) =>
+  model.roots.length > 1 ? namedPath(model, path) : projectPath(model.roots, path);
 
 /** `name/relative` of a node inside the opened root that holds it, as typed with the root name prefix. */
 export function rootRelative(model: Model, node: FileNode) {

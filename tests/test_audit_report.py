@@ -57,12 +57,6 @@ class AuditReportTests(unittest.TestCase):
     def by_code(self, report, code):
         return [finding for finding in report['findings'] if finding['code'] == code]
 
-    def test_interface_lists_the_by_name_modes_of_the_audit(self):
-        import re
-        source = (Path(__file__).resolve().parents[1] / 'src' / 'AuditPanel.tsx').read_text(encoding='utf-8')
-        listed = re.search(r'byNameModes = new Set\(\[([^\]]*)\]\)', source)[1]
-        self.assertEqual(sorted(re.findall(r"'([^']+)'", listed)), sorted(audit.BY_NAME))
-
     def test_shape_relative_paths_and_no_duplicate_issue_list(self):
         report = self.audit(code=0)
         self.assertEqual((report['version'], report['kind'], report['status']), (2, 'audit', 'pass'))

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
-/** The audit tab of a level ("Problemas", "Avisos", "Informativos", "Todas", "Sinais"). */
+/** The audit tab of a level ("Problemas", "Avisos", "Informativos", "Todas", "Padrões"). */
 export const auditTab = (page: Page, name: string) =>
   page
     .getByRole('tablist', { name: 'Nível das observações' })
@@ -29,7 +29,7 @@ export async function showAudit(page: Page, level: string, type = '') {
   await auditTab(page, level).click();
   await expect(auditTab(page, level)).toHaveAttribute('aria-selected', 'true');
   // With one type in the level there is no selector: the list already is that type.
-  const select = page.getByLabel(/^Tipo de (observação|sinal)$/);
+  const select = page.getByLabel(/^Tipo de (observação|padrão)$/);
   if (type && (await select.count())) await select.selectOption(type);
   await openAllAuditFiles(page);
 }

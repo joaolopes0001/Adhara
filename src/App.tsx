@@ -132,7 +132,7 @@ import {
   scopeKinds,
   statuses,
 } from './types';
-import { fieldText, resolveTracePath, rootRelative } from './tracePath';
+import { fieldText, namedPath, resolveTracePath, rootRelative } from './tracePath';
 import type { TraceTarget } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import type { InspectorAccess } from './itemDecorations';
@@ -153,6 +153,7 @@ import {
   Diagnosis,
   FileObservations,
   ObservationBadge,
+  FolderObservations,
   ObservationMarker,
   ObservationTitle,
 } from './Diagnosis';
@@ -321,21 +322,45 @@ const SourcePreview = memo(function SourcePreview({
     </>
   );
 });
-/** Suggestions of a Path field: up to 100 items other than folders whose path contains the typed text. */
-function FileOptions({ id, nodes, text }: { id: string; nodes: FileNode[]; text: string }) {
-  const matches = useMemo(
-    () =>
-      nodes
-        .filter((n) => n.kind !== 'directory' && n.path.toLowerCase().includes(text.toLowerCase()))
-        .slice(0, 100),
-    [nodes, text],
+/**
+ * Suggestions of a Trace field: up to 100 items other than folders whose path contains the typed text, each
+ * written as the field writes a chosen file: after the name of its project, relative to it, when that names
+ * only this file; else the absolute path.
+ */
+function FileOptions({ id, model, text }: { id: string; model: Model; text: string }) {
+  const files = useMemo(
+    () => new Set(model.nodes.filter((n) => n.kind !== 'directory').map((n) => n.id)),
+    [model],
   );
+  const matches = useMemo(() => {
+    const typed = text.toLowerCase();
+    // The same reading as resolveTracePath: relative to each project, with or without its name.
+    const designates = (value: string) =>
+      model.roots.reduce(
+        (count, root) =>
+          count +
+          Number(files.has(`${root.path}/${value}`)) +
+          Number(
+            value.startsWith(`${root.name}/`) &&
+              files.has(`${root.path}/${value.slice(root.name.length + 1)}`),
+          ),
+        0,
+      );
+    const found: string[] = [];
+    for (const node of model.nodes) {
+      if (node.kind === 'directory') continue;
+      const named = namedPath(model, node.path);
+      // The absolute path only when it is what is typed: the folders above a project are in every path.
+      if (!(typed.startsWith('/') ? node.path : named).toLowerCase().includes(typed)) continue;
+      found.push(named !== node.path && designates(named) === 1 ? named : node.path);
+      if (found.length === 100) break;
+    }
+    return found;
+  }, [model, files, text]);
   return (
     <datalist id={id}>
-      {matches.map((n) => (
-        <option key={n.id} value={n.id}>
-          {n.name}
-        </option>
+      {matches.map((value) => (
+        <option key={value} value={value} />
       ))}
     </datalist>
   );
@@ -965,6 +990,26 @@ export default function App() {
   const referenceIssue = (edge: Relation) =>
     referenceIssues.get(`${edge.origin}\n${edge.line}\n${edge.raw}`);
   const openDiagnosisRef = useRef<(id: string) => void>(() => {});
+  // The observations of the files inside each folder, up to the project that holds the file.
+  const inside = useMemo(() => {
+    const map = new Map<string, Issue[]>();
+    if (!model) return map;
+    const nodes = nodeIndex(model);
+    for (const [id, items] of observations) {
+      const node = nodes.get(id);
+      if (!node || node.kind === 'directory') continue;
+      for (
+        let folder = dirname(node.path);
+        node.roots.some((root) => folder !== root && folder.startsWith(`${root}/`));
+        folder = dirname(folder)
+      ) {
+        const list = map.get(folder);
+        if (list) list.push(...items);
+        else map.set(folder, [...items]);
+      }
+    }
+    return map;
+  }, [model, observations]);
   const decorations = useMemo<ItemDecorations>(
     () => ({
       marker: (item) => {
@@ -972,6 +1017,10 @@ export default function App() {
         return items && showsMarker(items) ? (
           <ObservationMarker items={items} onOpen={() => openDiagnosisRef.current(item.id)} />
         ) : null;
+      },
+      folderMarker: (item) => {
+        const items = inside.get(item.path);
+        return items ? <FolderObservations items={items} /> : null;
       },
       badge: (item) => {
         const items = observations.get(item.id);
@@ -993,7 +1042,7 @@ export default function App() {
             (!classFilter.observed || showsMarker(observations.get(item.id) ?? []))
         : undefined,
     }),
-    [observations, classFilter, t],
+    [observations, inside, classFilter, t],
   );
   const relevantEdges = useMemo(
     () => model?.edges.filter((e) => e.source === selected || e.target === selected) || [],
@@ -1699,7 +1748,6 @@ export default function App() {
         <ObservationTitle code={issue.code} form={issue.form} />
         <Diagnosis
           diagnosis={diagnose(model, issue, edge)}
-          meaning
           onSelect={selectAny}
           scope={{
             open: evidenceScope === edge.id,
@@ -1709,7 +1757,7 @@ export default function App() {
       </div>
     ) : (
       <small className="diagnosis-note">
-        <strong>{info.title}.</strong> {info.meaning}
+        <strong title={info.meaning}>{info.title}</strong>
       </small>
     );
   }
@@ -1984,10 +2032,9 @@ export default function App() {
         )}
         {!items.length && isOutgoing && unanalyzed && (
           <p className="empty-small">
-            {t(
-              'Type not read ({extension}): the content of this file is not read for references.',
-              { extension: extension || t('no extension') },
-            )}
+            {t('Other type ({extension}): references are not looked for in this file.', {
+              extension: extension || t('no extension'),
+            })}
           </p>
         )}
       </div>
@@ -2843,8 +2890,8 @@ export default function App() {
                           {traceError}
                         </p>
                       )}
-                      <FileOptions id="start-files" nodes={model.nodes} text={start} />
-                      <FileOptions id="end-files" nodes={model.nodes} text={end} />
+                      <FileOptions id="start-files" model={model} text={start} />
+                      <FileOptions id="end-files" model={model} text={end} />
                     </div>
                   )}
                   <div className="bottom-content">
@@ -2876,8 +2923,7 @@ export default function App() {
                                 <div className="trace-step" key={id}>
                                   <b>{i + 1}</b>
                                   <button title={id} onClick={() => pick(id, 'map')}>
-                                    {nodeMap.get(id)?.name}
-                                    <small>{nodeMap.get(id)?.relative}</small>
+                                    {namedPath(model, id)}
                                   </button>
                                   {e && (
                                     <button
@@ -3136,7 +3182,7 @@ export default function App() {
                               : node.skippedBy === 'size'
                                 ? t('not read: size limit (1 MiB)')
                                 : node.skippedBy === 'unreadable'
-                                  ? t('not read: read failure')
+                                  ? t('read failure')
                                   : t('not read: text limit of the scan')}
                           </p>
                         )}

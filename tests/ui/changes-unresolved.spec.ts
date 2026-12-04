@@ -148,7 +148,7 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
 
   // Audit: "Muitas saídas" opens with the largest number; a type without occurrences is not offered.
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  await showAudit(page, 'Sinais', 'high-fanout');
+  await showAudit(page, 'Padrões', 'high-fanout');
   await expect(auditRows(page)).toHaveCount(2);
   await expect(auditRows(page).first()).toContainText('15 destinos');
   await expect(auditFiles(page).first().locator('.observation-group-head')).toContainText(

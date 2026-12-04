@@ -369,9 +369,18 @@ test('map first: directory identity, manual highlight, independent views, themes
   await page.getByLabel('Tipo de filtro').selectOption('paths');
   for (const name of ['CLAUDE.md', 'end.md', 'isolated.md']) {
     await page.getByLabel('Buscar arquivo para filtro').fill(name);
-    await page.locator(`.filter-candidates button[title="${root}/${name}"]`).click();
+    // A candidate is written relative to its project; the absolute path is its tooltip.
+    const candidate = page.locator(`.filter-candidates button[title="${root}/${name}"]`);
+    await expect(candidate.locator('.path-tail')).not.toHaveText(/^\//);
+    await candidate.click();
   }
   await expect(page.locator('.filter-files > div')).toHaveCount(3);
+  // The files of the filter too: relative, ending in the file, the absolute path in the tooltip.
+  const listed = page.locator('.filter-files code');
+  await expect(listed).toHaveCount(3);
+  await expect(listed.first()).toHaveText(/(^|\/)CLAUDE\.md$/);
+  await expect(listed.first()).not.toHaveText(/^\//);
+  await expect(listed.first()).toHaveAttribute('title', `${root}/CLAUDE.md`);
   await page.getByRole('button', { name: 'Salvar e abrir vista', exact: true }).click();
   const pathsPane = page.getByRole('region', {
     name: 'Vista do filtro Caminhos escolhidos',

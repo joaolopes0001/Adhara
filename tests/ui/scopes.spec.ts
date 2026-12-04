@@ -65,7 +65,7 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page
     .locator('.tree-item')
-    .filter({ hasText: /^researchInstruções$/ })
+    .filter({ hasText: /^researchinstruções próprias$/ })
     .click();
   await expect(location).toHaveText('research');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
@@ -73,9 +73,9 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
   await expect(
     page
       .locator('.tree-item')
-      .filter({ hasText: /^researchInstruções$/ })
+      .filter({ hasText: /^researchinstruções próprias$/ })
       .locator('small'),
-  ).toHaveAttribute('title', 'Pasta com instruções próprias (AGENTS.md ou CLAUDE.md)');
+  ).toHaveAttribute('title', 'Pasta com instruções próprias: CLAUDE.md');
   // Abrir ao lado, in the inspector of the folder, gives it a view beside, on the folder, in the mode of
   // the view it was in (the map); the parent's view goes back to its own folder.
   await page
@@ -88,8 +88,10 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
   await expect(
     page.locator('.inspector').getByRole('button', { name: 'Abrir ao lado', exact: true }),
   ).toHaveCount(0);
-  await expect(parentPane.locator('.scope-location')).toHaveText('.');
-  await expect(childPane.locator('.scope-location')).toHaveText('.');
+  // At the folder of the view, the header shows its name alone, without a loose "." after it.
+  await expect(parentPane.locator('.scope-location')).toHaveCount(0);
+  await expect(childPane.locator('.scope-location')).toHaveCount(0);
+  await expect(childPane.locator('.scope-header')).not.toContainText('.');
   // Its header: the name, with the path in the tooltip; no containment label, no details.
   await expect(childPane.locator('.scope-name')).toHaveAttribute('title', child);
   await expect(childPane.locator('.scope-parent, .scope-details, .scope-reason')).toHaveCount(0);
@@ -106,7 +108,7 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
     .click();
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
-  await expect(parentPane.locator('.scope-location')).toHaveText('.');
+  await expect(parentPane.locator('.scope-location')).toHaveCount(0);
   await expect(
     page
       .getByRole('navigation', { name: 'Localização' })
@@ -162,7 +164,7 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
   // research is no longer a folder that opens beside; with it again, it is.
   await page
     .locator('.tree-item')
-    .filter({ hasText: /^researchInstruções$/ })
+    .filter({ hasText: /^researchinstruções próprias$/ })
     .click();
   unlinkSync(join(child, 'CLAUDE.md'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();

@@ -45,11 +45,11 @@ test('Paleta da marca, temas persistentes e evidência estrutural da auditoria',
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   // Structural signals stay consultable in their own group, outside the observation total.
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 1');
-  await expect(auditTab(page, 'Sinais')).toHaveText('Sinais 2');
-  await showAudit(page, 'Sinais', 'repeated-reference');
+  await expect(auditTab(page, 'Padrões')).toHaveText('Padrões 2');
+  await showAudit(page, 'Padrões', 'repeated-reference');
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);
-  await expect(page.getByLabel('Tipo de sinal')).toContainText('Todos os sinais (2)');
-  await page.getByLabel('Tipo de sinal').selectOption('cycle');
+  await expect(page.getByLabel('Tipo de padrão')).toContainText('Todos os padrões (2)');
+  await page.getByLabel('Tipo de padrão').selectOption('cycle');
   await openAllAuditFiles(page);
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);
   await showAudit(page, 'Todas', 'broken');

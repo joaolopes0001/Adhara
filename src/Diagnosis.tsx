@@ -64,7 +64,7 @@ export function ObservationMarker({
   const { t } = useI18n();
   if (!showsMarker(items)) return null;
   const tone = strongestTone(items);
-  const words = describeMarker(items, audit);
+  const words = describeMarker(items, audit ? 'project' : undefined);
   return (
     <button
       className={`observation-marker tone-${tone}`}
@@ -79,6 +79,24 @@ export function ObservationMarker({
     >
       {markerCount(items)}
     </button>
+  );
+}
+
+/**
+ * The problems and warnings of the files inside a folder, in the Structure's column: their count in the
+ * colour of the strongest tone, in words in the tooltip. It opens nothing; each file has its own marker.
+ */
+export function FolderObservations({ items }: { items: Issue[] }) {
+  if (!showsMarker(items)) return null;
+  const words = describeMarker(items, 'folder');
+  return (
+    <span
+      className={`observation-marker observation-sum tone-${strongestTone(items)}`}
+      title={words}
+    >
+      <span aria-hidden="true">{markerCount(items)}</span>
+      <span className="visually-hidden">{words}</span>
+    </span>
   );
 }
 
@@ -458,13 +476,12 @@ function ScopeSuggestion({
   );
 }
 
-/** Title line of one observation: title in words, the tone in its colour and the code as a secondary detail. */
+/** Title line of one observation: title in words, with the meaning of the type in the tooltip, and the tone. */
 export function ObservationTitle({ code, form }: { code: string; form?: string }) {
-  const { t } = useI18n();
   const info = issueInfo({ code, form });
   return (
     <span className={`observation-title tone-${info.tone}`}>
-      <strong title={t('Code in aae audit: {code}', { code })}>{info.title}</strong>
+      <strong title={info.meaning}>{info.title}</strong>
       <ToneChip tone={info.tone} />
     </span>
   );
@@ -649,13 +666,7 @@ export function FileObservations({
                   <ChevronRight size={14} aria-hidden="true" />
                 )}
                 {isExpected && <BadgeCheck size={14} aria-hidden="true" />}
-                <strong
-                  title={
-                    isExpected
-                      ? undefined
-                      : t('Code in aae audit: {code}', { code: group.items[0].code })
-                  }
-                >
+                <strong title={isExpected ? undefined : groupMeaning(group.info, group.items)}>
                   {title}
                 </strong>
                 <span className="observation-group-count">
@@ -667,11 +678,6 @@ export function FileObservations({
               </button>
               {open && (
                 <>
-                  {!isExpected && (
-                    <p className="observation-group-meaning">
-                      {groupMeaning(group.info, group.items)}
-                    </p>
-                  )}
                   <ol>
                     {group.items.slice(0, limit).map((item) => {
                       const detail = openId === item.id;

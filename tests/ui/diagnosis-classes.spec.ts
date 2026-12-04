@@ -394,7 +394,12 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
   );
   await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
   await expect(heads.last()).toHaveAttribute('aria-expanded', 'false');
-  await expect(block.locator('.observation-group-meaning')).toHaveCount(1);
+  // The meaning of a type is said in the Audit; here, only in the tooltip of the group's title.
+  await expect(block.locator('.observation-group-meaning')).toHaveCount(0);
+  await expect(heads.first().locator('strong')).toHaveAttribute(
+    'title',
+    observationCodes.broken.meaning,
+  );
   await expect(block.locator('.file-observation-row')).toHaveText([
     /^L5\s*\.\/docs\/velho\.md$/,
     /^L6\s*config\/segredos\.yaml$/,
@@ -427,7 +432,6 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
       '.observations-count.tone-info',
       '.observation-group-head strong',
       '.observation-group-tone',
-      '.observation-group-meaning',
       '.file-observation-line',
       '.file-observation-target',
       '.file-observations .diagnosis-searched',
@@ -480,7 +484,10 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
   await expect(page.locator('.evidence-diagnosis .observation-title strong')).toHaveText(
     'Referência ausente',
   );
-  await expect(page.locator('.evidence-diagnosis .diagnosis-meaning')).toHaveText(
+  // The meaning of the type only in the tooltip of the title: it is said in the Audit.
+  await expect(page.locator('.evidence-diagnosis .diagnosis-meaning')).toHaveCount(0);
+  await expect(page.locator('.evidence-diagnosis .observation-title strong')).toHaveAttribute(
+    'title',
     observationCodes.broken.meaning,
   );
   await expect(page.locator('.evidence-diagnosis')).toContainText(

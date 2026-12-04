@@ -14,10 +14,10 @@ import {
 } from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
-// "Remover da tela" closes a project and keeps it saved, with its annotations and its Alterações
-// reference; the order of the opened projects is chosen by dragging a handle or by the keyboard,
-// persists and is followed by the tree, the root views and the Auditoria; "Esquecer" asks first
-// and erases the reference, also from the welcome screen; a small map says when part of it lies
+// "Fechar" closes a project and keeps it saved, with its annotations and its saved scan; the order
+// of the opened projects is chosen by dragging a handle or by the keyboard, persists and is followed
+// by the tree, the root views and the Auditoria; "Esquecer" asks first and erases the saved scan,
+// also from the welcome screen; a small map says when part of it lies
 // outside the view.
 
 const files: Record<string, string> = {
@@ -81,7 +81,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('projects: "Remover da tela" closes the project from the tree or its menu and keeps it saved with annotations and the Alterações reference', async ({
+test('projects: "Fechar" closes the project from the tree or its menu and keeps it saved with annotations and the saved scan of Alterações', async ({
   page,
 }) => {
   const { base, alfa, beta, gama } = fixture();
@@ -101,7 +101,7 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   await expectSummaryMode(page, '3 projetos abertos');
 
   // With two views, the view of an opened root ends in Minimizar, with no ×: never "Fechar vista" nor
-  // Excluir (on Home and in Abrir projeto), and "Remover da tela" lives in the tree. Going to beta from
+  // Excluir (on Home and in Abrir projeto), and "Fechar" lives in the tree. Going to beta from
   // the tree brings its view beside alfa's, which Home showed alone.
   await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
   const betaPane = page.locator(`[data-pane-id="scope:${beta}"]`);
@@ -111,11 +111,11 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   await expect(
     betaPane.getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true }),
   ).toHaveCount(0);
-  const removeView = page.getByRole('button', { name: 'Remover beta da tela', exact: true });
+  const removeView = page.getByRole('button', { name: 'Fechar beta', exact: true });
   await expect(removeView).toHaveAttribute('title', /fecha o projeto.*continua salvo/);
   await expect(removeView).toHaveAttribute(
     'title',
-    /continua salvo, com anotações e a referência de Alterações/,
+    /continua salvo, com as anotações e a leitura salva/,
   );
   await page.screenshot({ path: test.info().outputPath('projects-root-view-dark.png') });
   await removeView.click();
@@ -132,17 +132,17 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   await page.getByRole('button', { name: 'Fechar diálogo', exact: true }).click();
 
   // The visible action of each project in the tree, with the same explanation.
-  const removeAlfa = page.getByRole('button', { name: 'Remover alfa da tela', exact: true });
+  const removeAlfa = page.getByRole('button', { name: 'Fechar alfa', exact: true });
   await expect(removeAlfa).toBeVisible();
-  await expect(removeAlfa).toHaveAttribute('title', /continua salvo, com anotações e a referência/);
+  await expect(removeAlfa).toHaveAttribute(
+    'title',
+    /continua salvo, com as anotações e a leitura salva/,
+  );
   await removeAlfa.click();
   await expect(treeOrder(page)).toHaveText(['gama']);
   // ... and in the project menu, in words.
   await page.getByLabel('Ações do projeto gama', { exact: true }).click();
-  await page
-    .locator('.root-menu')
-    .getByRole('button', { name: 'Remover da tela', exact: true })
-    .click();
+  await page.locator('.root-menu').getByRole('button', { name: 'Fechar', exact: true }).click();
 
   // With nothing open, Home lists the saved projects to reopen or forget.
   const welcome = page.getByRole('region', { name: 'Projetos' });
@@ -210,8 +210,8 @@ test('projects: removing one project from the screen keeps the views of the othe
   await expect(alfaPane).toBeVisible();
   await expect(betaPane).toBeVisible();
 
-  // "Remover da tela" lives in the tree; forgetting is on Home and in Abrir projeto (no × on the view).
-  await page.getByRole('button', { name: 'Remover alfa da tela', exact: true }).click();
+  // "Fechar" lives in the tree; forgetting is on Home and in Abrir projeto (no × on the view).
+  await page.getByRole('button', { name: 'Fechar alfa', exact: true }).click();
   await expect(treeOrder(page)).toHaveText(['beta']);
   await expect(alfaPane).toHaveCount(0);
   // The view of beta stays in the grid, not replaced by the overview, with the zoom chosen by hand.
@@ -255,7 +255,7 @@ test('projects: after removing two projects, every "Voltar" and "Avançar" chang
   ])
     await explorer.getByTitle(join(roots[name], file), { exact: true }).click();
   for (const name of ['alfa', 'beta']) {
-    await explorer.getByRole('button', { name: `Remover ${name} da tela`, exact: true }).click();
+    await explorer.getByRole('button', { name: `Fechar ${name}`, exact: true }).click();
     await expect(explorer.locator('.root-section', { hasText: name })).toHaveCount(0);
   }
   // What is selected (in the tree) or "-" for Home, after each step.
@@ -337,7 +337,7 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
     await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
   // A folder view opened beside (beta/servico, with its own CLAUDE.md) stays next to its project.
   await page.getByRole('button', { name: 'Expandir pasta servico', exact: true }).click();
-  await page.locator('.tree-item', { hasText: /^servicoInstruções$/ }).click();
+  await page.locator('.tree-item', { hasText: /^servicoinstruções próprias$/ }).click();
   await openBeside(page);
   await page.locator('.tree-item', { hasText: /^runbook\.md$/ }).click();
   await expect(tabOrder(page)).toHaveText(['alfa', 'beta', 'servico', 'gama']);

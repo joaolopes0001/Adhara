@@ -338,7 +338,7 @@ function typeList(items: Issue[]) {
  * after them, apart and never in the number ("· 1 info: name with several possible files"). `project`:
  * the marker of a whole project (Home), which says where it counts.
  */
-export function describeMarker(items: Issue[], project = false) {
+export function describeMarker(items: Issue[], where?: 'project' | 'folder') {
   const alerts = items.filter((item) => issueInfo(item).tone !== 'info');
   const info = items.filter((item) => issueInfo(item).tone === 'info');
   const counts = (['problem', 'warning'] as const)
@@ -347,9 +347,12 @@ export function describeMarker(items: Issue[], project = false) {
     .map(([tone, n]) => countTone(tone, n))
     .join(', ');
   const list = typeList(alerts);
-  const head = project
-    ? t('{counts} in the files of this project: {list}', { counts, list })
-    : t('{counts}: {list}', { counts, list });
+  const head =
+    where === 'project'
+      ? t('{counts} in the files of this project: {list}', { counts, list })
+      : where === 'folder'
+        ? t('{counts} in the files of this folder: {list}', { counts, list })
+        : t('{counts}: {list}', { counts, list });
   return info.length
     ? t('{alerts} · {info}', {
         alerts: head,
@@ -816,8 +819,8 @@ export function shortText(
     return item.class === 'island'
       ? pluralPhrase(
           item.inbound || 0,
-          'island · {count} file with no path references it',
-          'island · {count} files with no path reference it',
+          'only {count} file without a path references it',
+          'only {count} files without a path reference it',
         )
       : t('orphan · no file references it');
   if (item.code === 'scope-unused-pattern' && item.pattern) return item.pattern;

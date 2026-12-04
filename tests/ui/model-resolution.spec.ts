@@ -272,7 +272,7 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   );
   await expect(
     auditFiles(page).filter({ hasText: 'archive/a.md' }).locator('.file-observation-text'),
-  ).toHaveText('ilha · 1 arquivo sem caminho o cita');
+  ).toHaveText('só 1 arquivo sem caminho o cita');
   await expect(page.locator('.audit-content')).not.toContainText('inacessível');
   await page.locator('.audit-scope > summary').click();
   await openAuditDetail(orphan);
@@ -335,9 +335,9 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await expect(scope.locator('li.unused')).toContainText('Arquivo local');
 
   // (b) Structural signals live in their own tab and stay outside the observation total.
-  await expect(auditTab(page, 'Sinais')).toHaveText('Sinais 3');
-  await showAudit(page, 'Sinais');
-  const signalType = page.getByLabel('Tipo de sinal');
+  await expect(auditTab(page, 'Padrões')).toHaveText('Padrões 3');
+  await showAudit(page, 'Padrões');
+  const signalType = page.getByLabel('Tipo de padrão');
   expect(
     await signalType
       .locator('option')
@@ -453,7 +453,7 @@ test('audit panel: a model without signals, scope or the newer stats blocks stil
   await expect(page.locator('.audit-line.tone-info')).toHaveCount(1);
   await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
   // No signals in this model: no tab for them.
-  await expect(auditTab(page, 'Sinais')).toHaveCount(0);
+  await expect(auditTab(page, 'Padrões')).toHaveCount(0);
   // A refresh goes through the same entry point.
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();

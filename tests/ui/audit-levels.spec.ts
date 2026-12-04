@@ -207,7 +207,8 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // A reference resolved by its unique name (the CLI counts it) and a missing one (the footer counts it).
+  // A reference resolved by its unique name (only the CLI counts it, and the screen does not say so) and a
+  // missing one (the footer counts it).
   let close = await openOnly(
     page,
     project({
@@ -219,16 +220,13 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
   const counting = page.locator('details.audit-counting');
   await expect(counting.locator('summary')).toHaveText('Como estes números são contados');
   await expect(counting).not.toHaveAttribute('open', /.*/);
-  await expect(counting.locator('.audit-cli-note')).toBeHidden();
   await expect(counting.locator('.unresolved-note')).toBeHidden();
   // Out of the fixed view: no note above the list.
-  await expect(page.locator('.audit-content > .audit-cli-note')).toHaveCount(0);
   await expect(page.locator('.audit-content > .audit-note')).toHaveCount(0);
   await counting.locator('summary').click();
-  await expect(counting.locator('.audit-cli-note')).toContainText(
-    'O aae audit conta 2: esta observação e 1 resolução fora do caminho escrito.',
-  );
   await expect(counting.locator('.unresolved-note')).toContainText('Resumo: 1 destino distinto');
+  // The screen does not mention the CLI: its count is in the user guide.
+  await expect(page.locator('.audit-content')).not.toContainText('aae audit');
   // A complete reading: no limit anywhere, and no "Leitura parcial" in the bar.
   await expect(partialStatus(page)).toHaveCount(0);
   await expect(page.getByLabel('Tipo de observação').locator('option[value="limit"]')).toHaveCount(
@@ -269,9 +267,11 @@ test('audit levels (f): marking as expected from the audit takes the line out of
       name: 'Marcar como esperada: Referência ausente (falta-a.md) em AGENTS.md:2',
     })
     .click();
-  // The form has one sentence; one form at a time: the declaration closes it, and back.
+  // The form has no sentence beyond its field (that the CLI keeps reporting it is in the user guide); one
+  // form at a time: the declaration closes it, and back.
   const form = line.locator('.expected-form');
-  await expect(form.locator('p')).toHaveText(['Só neste aplicativo; a CLI continua relatando.']);
+  await expect(form.locator('p')).toHaveCount(0);
+  await expect(form).not.toContainText('CLI');
   await expect(line.locator('.diagnosis-scope')).toHaveCount(0);
   await line.getByRole('button', { name: 'Declarar no projeto…' }).click();
   await expect(line.locator('.diagnosis-scope')).toBeVisible();

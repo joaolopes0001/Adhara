@@ -39,12 +39,17 @@ function classWord(t: T, kind: string) {
             : '';
 }
 
-/** Why a file has no references of its own in this reading, or '' when its text was read. */
+/**
+ * Why a file has no references of its own in this reading, or '' when its text was read: the words of the
+ * Structure's class column and of the Summary.
+ */
 function readingWord(t: T, node: FileNode) {
   if (node.kind === 'symlink') return t('not followed');
   if (node.analysis === 'parsed') return '';
   if (node.analysis === 'partial') return t('partly read');
-  return t('not read');
+  if (node.skippedBy === 'unreadable') return t('read failure');
+  if (node.analysis === 'skipped' || node.skippedBy) return t('not read');
+  return t('other type');
 }
 
 /** "N references from files of A to files of B", by what each end is. */
@@ -159,11 +164,7 @@ export function ItemCard({
         ? plural(item.internal, '{count} inside', '{count} inside')
         : plural(item.internal, '{count} to itself', '{count} to itself'),
     );
-  if (item.ownEntries.length === 1) facts.push(t('own {name}', { name: item.ownEntries[0] }));
-  else if (item.ownEntries.length > 1)
-    facts.push(
-      t('own {first} and {second}', { first: item.ownEntries[0], second: item.ownEntries[1] }),
-    );
+  if (item.ownEntries.length) facts.push(t('own instructions'));
   // The words of the Structure's columns, for the same numbers.
   const sums = item.folder
     ? `${plural(item.referencedBy, 'referenced by {count} file outside the folder', 'referenced by {count} files outside the folder')} · ${plural(item.pointsTo, 'references {count} file outside the folder', 'references {count} files outside the folder')}`
@@ -423,8 +424,18 @@ export function LaneRoom() {
   return <span className="folder-lane-room" aria-hidden="true" />;
 }
 
-/** The references listed by the evidence picker of the folder map: an arrow or a group of the box. */
-export type FolderEvidence = { title: string; from: string; to: string; relations: Relation[] };
+/**
+ * The references listed by the evidence picker of the folder map: an arrow or a group of the box. `from` and
+ * `to` as the screen writes them; `fromPath` and `toPath`, the absolute paths of the tooltip, when there are.
+ */
+export type FolderEvidence = {
+  title: string;
+  from: string;
+  to: string;
+  fromPath?: string;
+  toPath?: string;
+  relations: Relation[];
+};
 const PAGE = 50;
 /** The references of an arrow (or of a group outside), each with file, line and excerpt, page by page. */
 export function FolderEvidenceList({
@@ -482,8 +493,8 @@ export function FolderEvidenceList({
           <X size={15} />
         </button>
       </header>
-      <p title={evidence.from}>{evidence.from}</p>
-      <p title={evidence.to}>→ {evidence.to}</p>
+      <p title={evidence.fromPath ?? evidence.from}>{evidence.from}</p>
+      <p title={evidence.toPath ?? evidence.to}>→ {evidence.to}</p>
       <div>
         {evidence.relations.slice(0, shown).map((edge) => {
           const excerpt = relationEvidence(edge);

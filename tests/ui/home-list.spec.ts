@@ -474,7 +474,7 @@ test('forget, the same dialog everywhere: Abrir projeto and its confirmation, no
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('views as windows: only – at the end of the header of a root view; – hides and the project stays read; a folder view keeps Fechar vista; Remover da tela stays in the tree', async ({
+test('views as windows: only – at the end of the header of a root view; – hides and the project stays read; a folder view keeps Fechar vista; Fechar stays in the tree', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -563,9 +563,12 @@ test('views as windows: only – at the end of the header of a root view; – hi
   ).toBeVisible();
   await expect(child.getByRole('button', { name: /^Excluir o projeto/ })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('window-controls-dark.png') });
-  // Remover da tela, in the project menu of the tree, closes the project and keeps it saved.
+  // Fechar, in the project menu of the tree, closes the project and keeps it saved.
   await page.getByLabel('Ações do projeto outro', { exact: true }).click();
-  await page.locator('.root-menu[open]').getByRole('button', { name: 'Remover da tela' }).click();
+  await page
+    .locator('.root-menu[open]')
+    .getByRole('button', { name: 'Fechar', exact: true })
+    .click();
   await expect(pane('outro')).toHaveCount(0);
   const closed = await state(call);
   expect(closed.roots).toEqual([paths.loja]);

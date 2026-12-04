@@ -175,9 +175,10 @@ The same terms in both languages, in labels, messages and documentation. These s
 | --- | --- | --- |
 | projeto (o que foi aberto) | project | “root” only in the CLI, in JSON and in technical text |
 | pasta | folder | `directory` in the contract |
-| projeto salvo; excluir × fechar | saved project; forget × close | close (Remover da tela) only takes it off the screen; forget takes it out of the app |
+| projeto salvo; excluir × fechar | saved project; forget × close | close (Fechar) only takes it off the screen; forget takes it out of the app |
 | projeto pai / projeto interno; nível | parent project / nested project; level | |
 | Instruções (classe) / ponto de entrada (papel) | Instructions / entry point | both are `entry` in the contract |
+| instruções próprias | own instructions | a folder with its own AGENTS.md or CLAUDE.md, the same words in the tree, the Structure and the map |
 | vista; Mapa, Estrutura; Início | view; Map, Structure; Home | Home is the list of projects |
 | barra de vistas | Views strip | where the minimized view stays |
 | Abrir ao lado | Open beside | a view of a folder with its own entry beside the others, only when asked; entering the folder stays in the same view |
@@ -198,6 +199,8 @@ The same terms in both languages, in labels, messages and documentation. These s
 | passo (uma seta do Caminho); etapa (coluna do mapa do Caminho) | step; File 1, File 2… | |
 | Alterações; leitura salva; Salvar a leitura atual | Changes; saved scan; Save current scan | `delta` and `reference` in the code |
 | Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | the app's reading is a *scan*; what the model opens are *reads* |
+| outro tipo; não lido; falha de leitura | other type; not read; read failure | why a file has no references of its own: a type the reader does not look into, a text a limit kept out, a file it could not read; the words of the Summary |
+| Padrões | Patterns | cycles, repeated references and high fan-out, outside the count of observations; `signals` in the code |
 | citados não encontrados | targets not found | targets the reader did not find, with the names without a file |
 | Ver (detalhe, evidência, limites) | View | |
 | Somente leitura | Read-only | |

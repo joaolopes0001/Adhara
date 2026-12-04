@@ -158,15 +158,19 @@ test('structure first: opening a project selects no file and lists the folder un
     'Manifesto',
   );
   await expect(row(structure, 'package.json').locator('.structure-class')).toHaveText('');
-  // A type the reader does not read is listed and marked, with the reason in the tooltip; it points
-  // to nothing that could be counted ("–"), and nobody cites it ("0").
+  // A type the reader does not read is listed and marked with the word of the Summary ("Outros tipos"),
+  // with the extensions read in the tooltip; it points to nothing that could be counted ("–"), and
+  // nobody cites it ("0").
   const script = row(structure, 'build.sh');
-  await expect(script.locator('.structure-state')).toHaveText('não lido');
-  await expect(script.locator('.structure-state')).toHaveAttribute('title', /Tipo não lido/);
+  await expect(script.locator('.structure-state')).toHaveText('outro tipo');
+  await expect(script.locator('.structure-state')).toHaveAttribute(
+    'title',
+    /^Outro tipo \(\.sh\): as referências são procuradas só em \.md/,
+  );
   const count = (item: Locator) => item.locator('.structure-count > [aria-hidden="true"]');
   const spoken = (item: Locator) => item.locator('.structure-count > .visually-hidden');
   await expect(count(script)).toHaveText(['–', '0']);
-  await expect(spoken(script)).toHaveText(['aponta para: não lido', 'citado por 0 arquivos']);
+  await expect(spoken(script)).toHaveText(['aponta para: outro tipo', 'citado por 0 arquivos']);
   await expect(row(structure, 'CLAUDE.md').locator('.structure-state')).toHaveCount(0);
   // References as numbers in columns, each with its full name for assistive technology.
   const references = row(structure, 'CLAUDE.md').locator('.structure-count');
@@ -203,7 +207,11 @@ test('structure first: opening a project selects no file and lists the folder un
   // Expanding shows the content in place without navigating; a nested own entry is named.
   await structure.getByRole('button', { name: 'Mostrar conteúdo de servicos' }).click();
   await expect(row(structure, 'pagamentos').locator('.structure-own-entry')).toHaveText(
-    'CLAUDE.md próprio',
+    'instruções próprias',
+  );
+  await expect(row(structure, 'pagamentos').locator('.structure-own-entry')).toHaveAttribute(
+    'title',
+    'Pasta com instruções próprias: CLAUDE.md',
   );
   await structure.getByRole('button', { name: 'Mostrar conteúdo de .claude' }).click();
   await structure.getByRole('button', { name: 'Mostrar conteúdo de skills' }).click();
@@ -392,7 +400,9 @@ test('structure first: a file in a folder with its own entry stays in the one vi
     .click();
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   await expect(child.getByRole('region', { name: 'Estrutura de pagamentos' })).toBeVisible();
-  await expect(child.locator('.scope-location button')).toHaveText('.');
+  // At its own folder a view shows the name alone, without "› .".
+  await expect(child.locator('.scope-location')).toHaveCount(0);
+  await expect(child.locator('.scope-name')).toHaveText('pagamentos');
   await expect(parent.locator('.scope-location button')).toHaveText('servicos');
   await expect(child.locator('.scope-reason, .scope-parent, .scope-details')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('open-beside.png') });

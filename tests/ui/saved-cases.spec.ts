@@ -96,8 +96,8 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await add(page, b);
     await expect(page.locator('.root-section')).toHaveCount(2);
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
-    // The tree's project action is "Remover da tela".
-    await page.getByRole('button', { name: 'Remover caso-a da tela', exact: true }).click();
+    // The tree's project action is "Fechar".
+    await page.getByRole('button', { name: 'Fechar caso-a', exact: true }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
     await choose(page, a);
     await expect(page.getByRole('dialog')).toContainText('Salvo · fechado');

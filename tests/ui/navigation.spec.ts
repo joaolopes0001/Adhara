@@ -169,10 +169,8 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await folderMap.click();
   await expect(page.locator('.react-flow__node-file').first()).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('navigation-directory.png') });
-  // The tree's project action is "Remover da tela".
-  await page
-    .getByRole('button', { name: `Remover ${basename(folder)} da tela`, exact: true })
-    .click();
+  // The tree's project action is "Fechar".
+  await page.getByRole('button', { name: `Fechar ${basename(folder)}`, exact: true }).click();
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
   await expect(page.getByRole('button', { name: 'Voltar seleção' })).toBeDisabled();
   expect(errors).toEqual([]);

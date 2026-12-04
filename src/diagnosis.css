@@ -142,6 +142,12 @@ html[data-theme] .observation-marker.tone-problem {
 html[data-theme] .observation-marker.tone-warning {
   color: var(--tone-warning);
 }
+/* The sum of a folder in the Structure: the count of the marker, without the button. */
+html .observation-sum {
+  padding: 0 3px;
+  font-size: var(--fs-meta);
+  line-height: 1;
+}
 html .tree-file-row,
 html .tree-directory-row {
   position: relative;
@@ -463,11 +469,6 @@ html .observation-group.tone-problem .observation-group-tone {
 html .observation-group.tone-warning .observation-group-tone {
   color: var(--tone-warning);
 }
-html .observation-group-meaning {
-  margin: 0 13px 6px 49px;
-  color: var(--muted);
-  line-height: 1.5;
-}
 html :is(.file-observations, .audit-observations) ol {
   margin: 0;
   padding: 0 0 4px;
@@ -613,8 +614,7 @@ html .expected-form-field input {
   padding: 5px 7px;
   font-size: var(--fs-meta);
 }
-html .expected-form-field small,
-html .expected-form > p {
+html .expected-form-field small {
   color: var(--muted);
   font-size: var(--fs-meta);
   line-height: 1.5;

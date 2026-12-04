@@ -95,16 +95,14 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await expect(page.locator('.source-context')).toHaveText(
     new RegExp(`^Evidência de a\\.md → b\\.md · linha ${relationLine}`),
   );
-  // The inspector of the manifest has the same observation, under the same title and meaning.
+  // The inspector of the manifest has the same observation, under the same title; the meaning, said in
+  // the Audit, is in the tooltip of the title.
   const block = page.locator('.inspector .file-observations');
   await expect(block.locator('.observation-group-head strong')).toHaveText(
     'Manifesto diverge dos links',
   );
-  await expect(block.locator('.observation-group-head strong')).toHaveAttribute(
-    'title',
-    'Código no aae audit: manifest-mismatch',
-  );
-  await expect(block.locator('.observation-group-meaning')).toHaveText(meaning);
+  await expect(block.locator('.observation-group-head strong')).toHaveAttribute('title', meaning);
+  await expect(block.locator('.observation-group-meaning')).toHaveCount(0);
   await expect(block.locator('.file-observation-target')).toHaveText('a/a.md → b/b.md');
   await link.locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('c.md');

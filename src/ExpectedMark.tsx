@@ -97,7 +97,6 @@ export function ExpectedForm({
           {length(reason)}/{MAX_REASON}
         </small>
       </div>
-      <p>{t('Only in this app; the CLI keeps reporting it.')}</p>
       {error && (
         <p className="expected-error" role="alert">
           {error}

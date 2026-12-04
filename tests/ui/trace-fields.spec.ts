@@ -311,3 +311,69 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   expect(errors).toEqual([]);
   await api.close();
 });
+
+test('trace: suggestions and steps written relative to their project, after its name, with the absolute path in the tooltip; one line per step; a long trace opens readable', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const base = mkdtempSync(join(tmpdir(), 'aae-trace-relative-'));
+  // A chain of nine files: a trace of eight steps, wider than the window at the zoom of a file's map.
+  const chain = ['CLAUDE.md', ...'abcdefgh'.split('').map((letter) => `docs/${letter}.md`)];
+  const tree: Record<string, string> = {};
+  chain.forEach((file, index) => {
+    const next = chain[index + 1];
+    tree[`cadeia/${file}`] = next
+      ? `# ${file}\n[Next](${index ? next.slice(5) : next})\n`
+      : `# ${file}\n`;
+  });
+  writeTree(base, tree);
+  const root = join(base, 'cadeia');
+  const api = await session(page);
+  await api.close();
+  await api.open(root);
+  await page.setViewportSize({ width: 1512, height: 694 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Caminho', exact: true }).click();
+  const a = page.getByLabel('Arquivo de origem A'),
+    b = page.getByLabel('Arquivo de destino B');
+  // The suggestions of a field: the project's name, then the path inside it; never the absolute path.
+  await a.fill('docs/b');
+  const options = page.locator('#start-files option');
+  await expect(options).toHaveCount(1);
+  expect(await options.first().getAttribute('value')).toBe('cadeia/docs/b.md');
+  await a.fill('CLAUDE');
+  expect(
+    await options.evaluateAll((list) => list.map((o) => (o as HTMLOptionElement).value)),
+  ).toEqual(['cadeia/CLAUDE.md']);
+  // The absolute path is suggested when it is what is typed.
+  await a.fill(`${root}/docs/c`);
+  await expect(options).toHaveCount(1);
+  expect(await options.first().getAttribute('value')).toBe('cadeia/docs/c.md');
+  await a.fill('cadeia/CLAUDE.md');
+  await b.fill('cadeia/docs/h.md');
+  await page.getByRole('button', { name: 'Traçar', exact: true }).click();
+  await expect(page.locator('.trace-summary')).toContainText('8 passos');
+  // Each step on one line, written as the fields write it; the absolute path in its tooltip.
+  const steps = page.locator('.trace-step > button:not(.step-evidence)');
+  await expect(steps).toHaveCount(9);
+  await expect(steps.first()).toHaveText('cadeia/CLAUDE.md');
+  await expect(steps.first()).toHaveAttribute('title', join(root, 'CLAUDE.md'));
+  await expect(steps.last()).toHaveText('cadeia/docs/h.md');
+  for (const step of await steps.all()) {
+    const box = (await step.boundingBox())!;
+    expect(box.height).toBeLessThan(24);
+  }
+  // The map of the trace opens at a readable zoom: the smallest text of a card at 11 physical px or more,
+  // its first file in view; Fit shows the whole.
+  const map = page.locator('.react-flow__viewport').last();
+  await expect(page.locator('.react-flow__node-file').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  const zoom = await map.evaluate(
+    (element) => new DOMMatrix(getComputedStyle(element).transform).a,
+  );
+  const scale = await page.evaluate(() => window.devicePixelRatio || 1);
+  expect(zoom * scale).toBeGreaterThanOrEqual(0.99);
+  expect(errors).toEqual([]);
+  await api.close();
+});

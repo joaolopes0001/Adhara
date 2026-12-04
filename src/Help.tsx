@@ -90,12 +90,12 @@ export function HelpDialog({
           <summary>{t('Audit')}</summary>
           <p>
             {t(
-              'Lists the observations by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.',
+              'Lists the observations by level: Problems, Warnings, Info and All. Patterns (cycles, repeated references, high fan-out) are kept apart, out of the count.',
             )}
           </p>
           <p>
             {t(
-              'Without a path: no reference leads to the file from the entry points. Orphan: no file references it; island: only files without a path do.',
+              'Without a path: no reference leads to the file from the entry points; orphan: no file references it.',
             )}
           </p>
           <p>
@@ -125,8 +125,9 @@ export function HelpDialog({
         <details>
           <summary>{t('Filters')}</summary>
           <p>
-            {t(
-              'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The tab beside Files lists the skills and the objects declared in agent-architecture.json.',
+            {rich(
+              'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab, beside Files, lists the skills, the sub-agents and the objects declared in agent-architecture.json.',
+              { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>

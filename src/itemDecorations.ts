@@ -9,6 +9,8 @@ import type { FileNode } from './types';
 export type ItemDecorations = {
   /** Content of the slot reserved on every listed item (the marker with the observation count). */
   marker?: (node: FileNode) => ReactNode;
+  /** The same slot on a folder of the Structure: the observations of the files inside it. */
+  folderMarker?: (node: FileNode) => ReactNode;
   /** Items kept in the listing (the class filter); a folder stays while a descendant is kept. */
   include?: (node: FileNode) => boolean;
   /** Name of the filter that `include` applies, as the summary of the Structure says it. */

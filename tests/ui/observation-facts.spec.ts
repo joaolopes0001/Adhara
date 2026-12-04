@@ -103,8 +103,9 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await expect(orphan.locator('.file-observation-open')).toContainText(
     'não conclusivo: leitura parcial',
   );
-  await expect(block(page).locator('.observation-group-meaning')).toContainText(
-    'Não conclusivo: leitura parcial.',
+  await expect(block(page).locator('.observation-group-head strong')).toHaveAttribute(
+    'title',
+    /Não conclusivo: leitura parcial\.$/,
   );
   await expect(orphan.locator('.diagnosis-inconclusive')).toHaveText(
     /^Não conclusivo: a leitura deste projeto é parcial/,
@@ -148,8 +149,9 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await selectFile(page, join(complete, 'orfa.md'));
   const sure = await openOccurrence(page, 'órfão · nenhum arquivo o cita');
   await expect(sure.locator('.file-observation-open')).not.toContainText('não conclusivo');
-  await expect(block(page).locator('.observation-group-meaning')).not.toContainText(
-    'Não conclusivo',
+  await expect(block(page).locator('.observation-group-head strong')).not.toHaveAttribute(
+    'title',
+    /Não conclusivo/,
   );
   await expect(sure.locator('.diagnosis-inconclusive')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -532,7 +534,7 @@ test('observation facts: a reading cut by the inventory limit (mocked): "./" pas
   );
 
   // Signals: the whole line of each kind is the fact, read in full.
-  await showAudit(page, 'Sinais');
+  await showAudit(page, 'Padrões');
   await expect(page.locator('.audit-observations .file-observation-text')).toHaveText([
     '2 arquivos: a.md, b.md',
     '2 vezes → alvos/alvo.md',
