@@ -58,7 +58,7 @@ type Row = {
   key: string;
   name: ReactNode;
   detail?: ReactNode;
-  /** The full detail, when the column cuts it. */
+  /** The full detail in the tooltip, when it is not the detail itself (a text detail is its own tooltip). */
   detailTitle?: string;
   number?: ReactNode;
   /** The number (or the word in its place) is a warning or a problem: only it takes the colour. */
@@ -101,7 +101,10 @@ function Line({ row }: { row: Row }) {
             {row.name}
           </span>
         ))}
-      <span className="summary-detail" title={row.detailTitle}>
+      <span
+        className="summary-detail"
+        title={row.detailTitle ?? (typeof row.detail === 'string' ? row.detail : undefined)}
+      >
         {row.detail}
       </span>
       <span className={`summary-number${row.tone ? ` tone-${row.tone}` : ''}`}>{row.number}</span>
@@ -506,7 +509,9 @@ export function SummaryContent({
                 {fileName(hook.edge.target)}
               </button>
             ) : (
-              <bdi className="summary-path">{target ? place(target.id) : hook.edge.raw}</bdi>
+              <bdi className="summary-path" title={target?.id ?? hook.edge.raw}>
+                {target ? place(target.id) : hook.edge.raw}
+              </bdi>
             ),
             number: words,
             tone,
@@ -884,9 +889,10 @@ function hookWord(code: string, t: Translator['t']) {
 }
 
 /**
- * The Summary in a box under its button (the variant of the top bar): Esc, a click outside or the focus
- * leaving close it, like the menus; Esc also returns the focus to the button. What a link of it opens
- * closes it first.
+ * The Summary in a box under its button of the top bar. Esc closes it, with the focus back on the button; so
+ * does a press outside the box and the button, and the focus going to another control of the page. A press
+ * inside (a heading, a number, the edge, the scroll bar) or a drag that selects text keeps it open. What a
+ * link of it opens closes it first.
  */
 export function SummaryPopover({
   anchor,
@@ -933,11 +939,11 @@ export function SummaryPopover({
       window.removeEventListener('resize', resize);
     };
   }, [anchor, onClose]);
-  // No `relatedTarget` when the focus leaves the page: Tab past the last link, or the window losing it.
+  // Only the focus taken by another control closes it: a press on text inside, which no control takes,
+  // leaves the focus nowhere, and the press outside is the `pointerdown` above.
   const leave = (event: FocusEvent) => {
     const next = event.relatedTarget as Node | null;
-    if (!next || (!panel.current?.contains(next) && !anchor.current?.contains(next)))
-      onClose(false);
+    if (next && !panel.current?.contains(next) && !anchor.current?.contains(next)) onClose(false);
   };
   return (
     <div

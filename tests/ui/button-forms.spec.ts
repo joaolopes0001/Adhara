@@ -142,7 +142,7 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
   const header = page.locator('.app-header');
   const footer = page.locator('.app-footer');
   const targets: [string, Locator, Locator][] = [
-    ['Rescan', header.locator('.reread-button'), header],
+    ['Rescan', header.getByRole('button', { name: 'Reler projetos', exact: true }), header],
     ['Projects', header.locator('#projects-menu-button'), header],
     ['More', header.locator('#more-menu-button'), header],
     [
@@ -150,11 +150,7 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
       page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true }),
       footer,
     ],
-    [
-      'Summary',
-      page.locator('.dock-tools').getByRole('button', { name: 'Resumo', exact: true }),
-      footer,
-    ],
+    ['Summary', header.getByRole('button', { name: 'Resumo', exact: true }), header],
     ['Editing on', footer.locator('.status-editing'), footer],
     // Icon buttons of the top bar: Back (enabled once the file was chosen) and Home.
     [

@@ -167,24 +167,16 @@ import type { PartialCause } from './partialReading';
 import { ScanStatus } from './StatusSummary';
 import { SummaryContent, SummaryPopover, summaryTitle } from './SummaryPanel';
 import type { SummaryTab } from './SummaryPanel';
-import { summaryVariant } from './summaryVariant';
 import type { ClassFilter } from './fileClasses';
 import { markOf, rememberReason, rememberedReason, splitExpected } from './expected';
 
-type Tool = 'summary' | 'trace' | 'audit' | 'changes';
+type Tool = 'trace' | 'audit' | 'changes';
 /** A Trace field that does not designate one file: candidates to choose or suggestions, next to the field. */
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
 function toolName(tool: Tool, t: Translator['t']) {
-  return tool === 'summary'
-    ? t('Summary')
-    : tool === 'trace'
-      ? t('Trace')
-      : tool === 'audit'
-        ? t('Audit')
-        : t('Changes');
+  return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
 }
 function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
-  if (tool === 'summary') return [t('Summary'), t('Summary')];
   if (tool === 'trace') return [t('Trace between files'), t('Trace between files')];
   if (tool === 'audit') return [t('Audit of references'), t('Audit of references')];
   return [t('Changes between scans'), t('Changes since the baseline')];
@@ -670,9 +662,9 @@ export default function App() {
   // screen, the panel applies the opening rule again as it mounts.
   const auditViewModel = useRef<Model | undefined>(undefined);
   const [auditProject, setAuditProject] = useState(allProjects);
-  // The Summary: its tab, the project chosen in its selector (null while it follows the active view), the
-  // box of the top bar when that is the variant (summaryVariant.ts), and whether its tab takes the focus
-  // when it draws.
+  // The Summary, in a box under its button of the top bar: its tab, the project chosen in its selector (null
+  // while it follows the active view), whether the box is open, and whether its tab takes the focus when it
+  // draws.
   const [summaryTab, setSummaryTab] = useState<SummaryTab>('scan');
   const [summaryChoice, setSummaryChoice] = useState<string | null>(null);
   const [summaryBox, setSummaryBox] = useState(false);
@@ -1731,8 +1723,7 @@ export default function App() {
     setSummaryTab(tab);
     setSummaryChoice(null);
     setSummaryFocus(true);
-    if (summaryVariant === 'a') setSummaryBox(true);
-    else openTool('summary');
+    setSummaryBox(true);
   }
   function chooseAuditView(value: AuditView) {
     auditViewModel.current = model;
@@ -2133,7 +2124,7 @@ export default function App() {
   /**
    * The right side of the bottom bar never reaches the tools: it has only the room they leave. The project's
    * name in "Editing on" shrinks first, down to STATUS_NAME_EM; then the line and column leave, then
-   * "Editing on" (or "N unsaved"), whole; the summary's trigger stays. Measured from the widths as if all
+   * "Editing on" (or "N unsaved"), whole; "Partial scan" stays. Measured from the widths as if all
    * were on the line, as the map's header line does, so it does not flicker.
    */
   const fitStatus = useCallback(() => {
@@ -2426,7 +2417,7 @@ export default function App() {
           </nav>
           <div id="top-view-mode" className="top-view-mode" />
           <span className="bar-space" />
-          {summaryVariant === 'a' && !!model?.roots.length && (
+          {!!model?.roots.length && (
             <button
               ref={summaryButton}
               className={`icon-button reread-button summary-button${summaryBox ? ' active' : ''}`}
@@ -2443,7 +2434,7 @@ export default function App() {
             </button>
           )}
           {/* Right after its button: the keyboard goes from one to the other. */}
-          {summaryVariant === 'a' && summaryBox && model && model.roots.length > 0 && (
+          {summaryBox && model && model.roots.length > 0 && (
             <SummaryPopover
               anchor={summaryButton}
               title={summaryTitle(model, summaryProject, t)}
@@ -2786,23 +2777,7 @@ export default function App() {
               {model && bottomOpen && model.roots.length > 0 && (
                 <section
                   className={`bottom-panel tool-panel tool-${bottom}`}
-                  aria-label={
-                    bottom === 'summary'
-                      ? summaryTitle(model, summaryProject, t)
-                      : toolTitles(bottom, t)[0]
-                  }
-                  onKeyDown={(event) => {
-                    // Esc closes the Summary, as its box does in the top bar; the focus goes back to its tool.
-                    if (bottom !== 'summary' || event.key !== 'Escape' || event.defaultPrevented)
-                      return;
-                    event.preventDefault();
-                    setBottomOpen(false);
-                    document
-                      .querySelector<HTMLButtonElement>(
-                        `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
-                      )
-                      ?.focus();
-                  }}
+                  aria-label={toolTitles(bottom, t)[0]}
                   style={
                     bottomRoom === null
                       ? undefined
@@ -2822,11 +2797,7 @@ export default function App() {
                     }
                   />
                   <div className="tool-panel-title">
-                    <strong>
-                      {bottom === 'summary'
-                        ? summaryTitle(model, summaryProject, t)
-                        : toolTitles(bottom, t)[1]}
-                    </strong>
+                    <strong>{toolTitles(bottom, t)[1]}</strong>
                     <button
                       className="icon-button"
                       aria-label={t('Hide bottom panel')}
@@ -2877,25 +2848,6 @@ export default function App() {
                     </div>
                   )}
                   <div className="bottom-content">
-                    {bottom === 'summary' && (
-                      <SummaryContent
-                        model={model}
-                        project={summaryProject}
-                        setProject={setSummaryChoice}
-                        folder={summaryFolder}
-                        tab={summaryTab}
-                        setTab={setSummaryTab}
-                        onSelect={(id) => {
-                          select(id);
-                          show('inspector', true);
-                        }}
-                        onEdge={inspectEdge}
-                        onLimits={openLimits}
-                        onUnresolved={() => openUnresolved(summaryProject)}
-                        focusTab={summaryFocus}
-                        onFocused={() => setSummaryFocus(false)}
-                      />
-                    )}
                     {bottom === 'trace' &&
                       (trace ? (
                         trace.found ? (
@@ -3621,9 +3573,6 @@ export default function App() {
             <nav className="dock-tools" data-tour="tools" aria-label={t('Tools')}>
               {(
                 [
-                  ...(summaryVariant === 'c'
-                    ? ([{ key: 'summary', icon: ClipboardList }] as const)
-                    : []),
                   { key: 'trace', icon: Route },
                   { key: 'audit', icon: ShieldCheck },
                   { key: 'changes', icon: History },
@@ -3631,7 +3580,6 @@ export default function App() {
               ).map(({ key, icon: Icon }) => (
                 <button
                   key={key}
-                  data-tour={key === 'summary' ? 'status' : undefined}
                   aria-label={toolName(key, t)}
                   title={
                     key === 'changes' && model?.delta
@@ -3654,11 +3602,7 @@ export default function App() {
                   className={bottomOpen && bottom === key ? 'active' : ''}
                   aria-expanded={bottomOpen && bottom === key}
                   onClick={() =>
-                    bottomOpen && bottom === key
-                      ? setBottomOpen(false)
-                      : key === 'summary'
-                        ? openSummary()
-                        : openTool(key)
+                    bottomOpen && bottom === key ? setBottomOpen(false) : openTool(key)
                   }
                 >
                   <Icon size={15} />

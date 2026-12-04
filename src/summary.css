@@ -163,7 +163,7 @@ html[data-theme] .summary-content button:is(.summary-link, .summary-toggle):focu
   outline-offset: 1px;
 }
 
-/* The variant of the top bar: the surface of the menus, under its button, scrolling inside. */
+/* The box of the Summary: the surface of the menus, under its button of the top bar, scrolling inside. */
 html[data-theme] .summary-popover {
   position: fixed;
   z-index: 30;

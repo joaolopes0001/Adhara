@@ -371,7 +371,7 @@ test('frame: an old layout preference with the collapsed tool bar opens without 
   await expect(footer).toBeVisible();
   await expect(
     footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button'),
-  ).toHaveText(['Resumo', 'Caminho', 'Auditoria', 'Alterações', 'Filtros']);
+  ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
   await footer.getByRole('button', { name: 'Auditoria', exact: true }).click();
   const panel = page.locator('.bottom-panel');
   await expect(panel).toBeVisible();

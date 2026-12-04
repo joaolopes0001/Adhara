@@ -123,7 +123,8 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   const model = await workspace(page);
   const files = model.stats.files;
 
-  // The bar: one control at the right, in the warning colour, with no number; the Summary is a tool.
+  // The bar: one control at the right, in the warning colour, with no number; the Summary is a button of
+  // the top bar, not a tool of the bottom one.
   const partial = partialStatus(page);
   await expect(partial).toHaveText('Leitura parcial');
   expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
@@ -134,11 +135,12 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
   const tool = summaryTool(page);
   await expect(tool).toHaveAccessibleName('Resumo');
-  await expect(page.locator('.dock-tools [data-tour="status"]')).toHaveCount(1);
+  await expect(page.locator('.app-header [data-tour="status"]')).toHaveCount(1);
+  await expect(bar.getByRole('button', { name: 'Resumo', exact: true })).toHaveCount(0);
 
   // "Leitura parcial" opens the Summary on Scan, of every project (Home, three projects), with the focus.
   await partial.click();
-  const panel = page.getByRole('region', { name: 'Resumo · todos os projetos' });
+  const panel = page.getByRole('dialog', { name: 'Resumo · todos os projetos' });
   await expect(panel).toBeVisible();
   const scanTab = panel.getByRole('tab', { name: 'Leitura', exact: true });
   await expect(scanTab).toHaveAttribute('aria-selected', 'true');
@@ -229,7 +231,7 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await page.keyboard.press('Home');
   await expect(scanTab).toBeFocused();
   await expect(panel.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
-  // Tab goes to the project, then through the links; Esc closes and gives the focus to the tool.
+  // Tab goes to the project, then through the links; Esc closes and gives the focus to the button.
   await page.keyboard.press('Tab');
   await expect(panel.getByLabel('Projeto do resumo')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -238,12 +240,12 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(panel).toHaveCount(0);
   await expect(tool).toBeFocused();
   await expect(tool).toHaveAttribute('aria-expanded', 'false');
-  // The × closes it too, with the focus on the tool.
+  // A second press on the button closes it too.
   await tool.click();
   await expect(panel).toBeVisible();
-  await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
+  await tool.click();
   await expect(panel).toHaveCount(0);
-  await expect(tool).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-expanded', 'false');
 
   // Each link opens the Audit on its cause.
   await openSummary(page, 'scan');
@@ -272,7 +274,7 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   expect(errors).toEqual([]);
 });
 
-test('Summary: it follows the project of the active view until one is chosen, with the folder of the view in References when it is of that project; the Structure keeps its counts (the lab)', async ({
+test('Summary: it opens on the project of the active view, another one can be chosen, and the folder of the view is in References when it is of the project shown; the Structure keeps its counts (the lab)', async ({
   page,
 }) => {
   const close = await openOnly(page, lab());
@@ -284,7 +286,7 @@ test('Summary: it follows the project of the active view until one is chosen, wi
   for (const folder of [null, 'limites']) {
     if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
     const content = await openSummary(page, 'scan');
-    await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
     await expect(content.getByLabel('Projeto do resumo')).toHaveValue(aurora);
     await expect(content.locator('.summary-heading')).toHaveText([
       /^Arquivos listados em aurora, sem pastas nem links simbólicos\d+$/,
@@ -324,42 +326,34 @@ test('Summary: it follows the project of the active view until one is chosen, wi
   // Every project from the selector, as the Audit's: the numbers of the three.
   const content = await openSummary(page, 'scan');
   await content.getByLabel('Projeto do resumo').selectOption('');
-  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
   expect(Number((await summaryTotal(page, 'files').textContent())!.replace(/\D/g, ''))).toBe(
     model.stats.files,
   );
   await closeSummary(page);
 
-  // Open, it follows the view to another project: the title, the selector and the folder of the view are of
-  // one project at a time.
+  // A project chosen in the selector: its numbers, and no block for the folder of the view, which is of
+  // another project.
   const shared = model.roots.find((root: { name: string }) => root.name === 'compartilhado').path;
   await openSummary(page, 'references');
-  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
-  await page.getByRole('button', { name: 'Início', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
-  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
-  await enterProject(page, 'compartilhado');
-  await expect(page.getByRole('region', { name: 'Resumo · compartilhado' })).toBeVisible();
-  await expect(content.getByLabel('Projeto do resumo')).toHaveValue(shared);
-  await expect(content.locator('.summary-heading').nth(1)).toContainText('compartilhado');
-  // A project chosen in the selector stays while the Summary is open; the folder of a view in another
-  // project has no block there.
-  await content.getByLabel('Projeto do resumo').selectOption(aurora);
-  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
-  await expect(content.locator('[data-block="project-references"]')).toContainText('aurora');
-  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Início', exact: true }).click();
-  await enterProject(page, 'aurora');
-  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
   await expect(content.locator('[data-block="folder-references"]')).toContainText('aurora');
-  await page.getByRole('button', { name: 'Início', exact: true }).click();
-  await enterProject(page, 'compartilhado');
-  await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+  await content.getByLabel('Projeto do resumo').selectOption(shared);
+  await expect(page.getByRole('dialog', { name: 'Resumo · compartilhado' })).toBeVisible();
+  await expect(content.locator('[data-block="project-references"]')).toContainText('compartilhado');
   await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
-  // Opened again, it follows the view.
-  await closeSummary(page);
+  // Opened again, it follows the view: every project on Home, then the project entered.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
   await openSummary(page, 'references');
-  await expect(page.getByRole('region', { name: 'Resumo · compartilhado' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
+  await closeSummary(page);
+  await enterProject(page, 'compartilhado');
+  await openSummary(page, 'references');
+  await expect(page.getByRole('dialog', { name: 'Resumo · compartilhado' })).toBeVisible();
+  await expect(content.getByLabel('Projeto do resumo')).toHaveValue(shared);
+  await expect(content.locator('[data-block="folder-references"]')).toContainText('compartilhado');
   await close();
 });
 
@@ -590,7 +584,7 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
 
   // Loaded: from the files of the project; what Claude Code loads always, with the rule or the import.
   await openSummary(page, 'loaded');
-  const panel = page.getByRole('region', { name: 'Resumo · orion' });
+  const panel = page.getByRole('dialog', { name: 'Resumo · orion' });
   await expect(panel.locator('.summary-meta')).toHaveText('Dos arquivos de orion');
   const always = model.alwaysLoaded[root]['claude-code'];
   expect(always.files.map((file: { node: string }) => file.node)).toEqual([
@@ -774,7 +768,7 @@ test('Summary: Loaded of every project, project by project: each block named wit
   const close = await openOnly(page, [first, second]);
   await page.goto('/');
   const content = await openSummary(page, 'loaded');
-  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
   const headings = content.locator('.summary-heading > span:first-child');
   await expect(headings).toHaveText([
     'orion · Claude Code · sempre',
@@ -993,7 +987,6 @@ const footerLayout = (page: Page) =>
       room: bar.clientWidth,
       gap: parseFloat(getComputedStyle(bar).columnGap),
       tools: box(footer.querySelector('.dock-tools')!),
-      summary: box(footer.querySelector('.dock-tools [data-tour="status"]')!),
       parts: [...bar.children]
         .filter((child) => getComputedStyle(child).position !== 'fixed' || out(child))
         .map((child) => ({
@@ -1018,7 +1011,7 @@ const footerLayout = (page: Page) =>
 
 /**
  * Checks the bottom bar once it is still: nothing of its right side reaches the tools or leaves the line,
- * the Summary stays among the tools, the line and column leave before "Editing on", only the project's name is cut (with an
+ * the line and column leave before "Editing on", only the project's name is cut (with an
  * ellipsis, whole in the tooltip, and not below 5em while the cursor is on the line), and nothing left
  * that would fit. Returns what left, and whether the name is cut.
  */
@@ -1043,9 +1036,6 @@ async function checkFooter(page: Page, label: string, project: string, shot = tr
   for (const [a, b] of shown.slice(1).map((part, index) => [shown[index], part]))
     expect(a.right, `${label}: ${a.key} over ${b.key}`).toBeLessThanOrEqual(b.left);
   const out = fit.parts.filter((part) => part.out).map((part) => part.key);
-  // The Summary stays among the tools, whole.
-  expect(fit.summary.left, `${label}: the Summary`).toBeGreaterThanOrEqual(fit.tools.left);
-  expect(fit.summary.right, `${label}: the Summary`).toBeLessThanOrEqual(fit.tools.right + 0.5);
   if (out.includes('editing'))
     expect(
       shown.map((part) => part.key),
@@ -1150,7 +1140,7 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         }
         if (size.width !== 1512) continue;
         // Tools that leave less and less room (a longer translation, more counts), with the Map: the
-        // name shrinks, then the line and column leave, then "Editing on"; the Summary stays.
+        // name shrinks, then the line and column leave, then "Editing on"; the tools stay.
         await mode(true);
         const wider = await page.addStyleTag({ content: '/* tools */' });
         const steps: string[] = [];
@@ -1329,7 +1319,7 @@ for (const size of [
         const tool = summaryTool(page);
         await expect(tool).toHaveAccessibleName('Summary');
         await tool.click();
-        const panel = page.getByRole('region', { name: 'Summary · inteiro' });
+        const panel = page.getByRole('dialog', { name: 'Summary · inteiro' });
         await expect(panel).toBeVisible();
         await expect(panel.getByRole('tab')).toHaveText(['Scan', 'Loaded', 'References']);
         await expect(panel.locator('.summary-meta')).toHaveText(

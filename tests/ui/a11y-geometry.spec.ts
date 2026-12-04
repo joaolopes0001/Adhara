@@ -3,7 +3,15 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, openSummary, readable, showFileMap, writeTree } from './helpers';
+import {
+  closeSummary,
+  enterProject,
+  openOnly,
+  openSummary,
+  readable,
+  showFileMap,
+  writeTree,
+} from './helpers';
 import { runMoreAction } from './more-menu';
 
 // Geometry, contrast and fixed text of the interface: grab area of the dividers,
@@ -115,10 +123,10 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
       ).toBeGreaterThanOrEqual(4.5);
   }
   // The muted texts of the Summary (the files listed and read are said there): the line above the tab,
-  // a block's heading and what a row counts.
-  await openSummary(page, 'scan');
+  // a block's heading and what a row counts. The theme is chosen in More, which closes the Summary's box.
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
+    await openSummary(page, 'scan');
     for (const selector of [
       '.summary-meta',
       '.summary-heading',
@@ -128,6 +136,7 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
       await expect(element, selector).toBeVisible();
       expect(await readable(element), `${name} · ${selector}`).toBeGreaterThanOrEqual(4.5);
     }
+    await closeSummary(page);
   }
   // The A/B labels of the Caminho fields.
   await page.getByRole('button', { name: 'Caminho', exact: true }).first().click();

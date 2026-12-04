@@ -307,6 +307,10 @@ html .inspector .inspector-empty {
   html .app-header .reread-button {
     padding: 4px 6px;
   }
+  /* Rescan keeps only its icon, as the Summary beside it: the bar keeps room for the current item. */
+  html .app-header .reread-button > span {
+    display: none;
+  }
   html .app-shell .app-footer {
     gap: 8px;
     padding: 0 4px;
