@@ -185,7 +185,7 @@ html .summary-popover-title {
 html .summary-popover-title > strong {
   font-weight: 600;
 }
-/* The name column holds the longest name whole ("Lidos em busca de referências"). */
+/* The name column holds the longest name whole, in both languages. */
 html .summary-popover .summary-row {
   grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(3.5rem, max-content);
 }
