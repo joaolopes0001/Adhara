@@ -303,7 +303,7 @@ export function ForgetDialog({
       <div className="confirm-body">
         <p>
           {t(
-            'The project leaves the app. Its Changes baseline, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
+            'The project leaves the app. Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
           )}
         </p>
         {notes > 0 && (

@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/joaolopes0001/Adhara)](https://github.com/joaolopes0001/Adhara/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It infers nothing and never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a baseline, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
+Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It infers nothing and never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
 
 ![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md that cites it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
 
@@ -19,7 +19,7 @@ An agent's architecture lives in files that cite each other: instructions, memor
 - **Inspect.** A file tree, search, a folder **Structure** and a **Map** of each file's incoming and outgoing relations, with the evidence for each. The map is always contextual, never one global graph. Up to 12 projects can be open at once, with parent/child relations and nesting level.
 - **Trace.** The shortest path between two files, following the direction of the references or in both directions.
 - **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, invalid manifests, reading limits, documents with no path from the entry points, and structural signals such as cycles, repeated references and files with many outgoing links.
-- **Changes.** What changed on disk since a baseline reading, by file, relation and observation. The baseline survives restarts and moves forward only when you click **Update baseline**.
+- **Changes.** What changed on disk since a saved scan, by file, relation and observation. The saved scan survives restarts and moves forward only when you click **Save current scan**.
 - **New architecture.** Creates a new directory from explicit primitives and relations, which you review before anything is written. It never overwrites an existing directory.
 - **Edit (off by default).** Once you allow editing for a project, you can fix an existing Markdown document in the inspector. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
@@ -152,13 +152,13 @@ To call the commands by name, `~/.local/bin` must be on your `PATH`. If it was n
 
 The launcher opens Chromium or Chrome in app mode, in a dedicated window with its own profile. The default browser, when used instead, opens an ordinary window. Once installed, the app needs no Node, CDN or internet connection.
 
-To update, first stop the background server as described in [Uninstall](#uninstall). The launcher reuses a running server, and that server keeps the old code. Then run `npm ci`, `npm run build` and `python3 scripts/install.py` again. Reinstalling preserves your saved projects, notes and baselines.
+To update, first stop the background server as described in [Uninstall](#uninstall). The launcher reuses a running server, and that server keeps the old code. Then run `npm ci`, `npm run build` and `python3 scripts/install.py` again. Reinstalling preserves your saved projects, notes and saved scans.
 
 ### Upgrading from 1.0.0
 
 Version 1.0.0 was called Agent Architecture Explorer. It installed into `~/.local/share/agent-architecture-explorer`, with the `agent-architecture-explorer` command and a menu entry of that name. Before installing the new version, close the app window and stop its background server, as in [Uninstall](#uninstall) but with the old folder's `state/server.json`. If that server is still running, the installer stops without changing anything and prints its PID. It also stops while a server of the new version, started from a clone, is using the old state.
 
-The installer then renames the old folder to `~/.local/share/adhara`, in one step and without copying, so the saved projects, notes, baselines, `protected-paths.txt` and the profile of the app window come along unchanged. At the old name it leaves a folder that holds only `state`, a link to the new state, so code of version 1.0.0 still on the machine, such as a clone, reads the same state and the same `protected-paths.txt`. To remove that folder, remove it whole (`rm -r ~/.local/share/agent-architecture-explorer`): `…/state/` with a trailing slash would empty the app's state. It also removes the old command and menu entry, but only when they still point at the old folder. The `aae` command keeps its name.
+The installer then renames the old folder to `~/.local/share/adhara`, in one step and without copying, so the saved projects, notes, saved scans, `protected-paths.txt` and the profile of the app window come along unchanged. At the old name it leaves a folder that holds only `state`, a link to the new state, so code of version 1.0.0 still on the machine, such as a clone, reads the same state and the same `protected-paths.txt`. To remove that folder, remove it whole (`rm -r ~/.local/share/agent-architecture-explorer`): `…/state/` with a trailing slash would empty the app's state. It also removes the old command and menu entry, but only when they still point at the old folder. The `aae` command keeps its name.
 
 If a server of version 1.0.0 is still running on the app's port, `adhara` stops with a message instead of opening the app. Stop that server, then open Adhara again. Version 1.0.0 does not check for Adhara: before reinstalling or opening it, close Adhara and stop its server.
 
@@ -199,7 +199,7 @@ rm -r ~/.local/share/agent-architecture-explorer   # only after an upgrade from 
 
 Remove that last folder whole, with or without a trailing slash. Naming the link inside it with a trailing slash, as in `rm -r ~/.local/share/agent-architecture-explorer/state/`, would delete the contents of the app's state.
 
-The app folder also holds your saved projects, notes and baselines, and `state/protected-paths.txt` if you created it. That list protects directories for every server and CLI on the machine, including a CLI run from a clone. Removing the folder ends that protection.
+The app folder also holds your saved projects, notes and saved scans, and `state/protected-paths.txt` if you created it. That list protects directories for every server and CLI on the machine, including a CLI run from a clone. Removing the folder ends that protection.
 
 The [user guide](docs/user-guide.md#installation-state-and-removal) covers state, protected paths and the local server in detail.
 

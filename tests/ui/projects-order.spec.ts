@@ -485,7 +485,7 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   });
   await forgetAlfa.click();
   const confirm = page.getByRole('dialog', { name: 'Excluir alfa do aplicativo?', exact: true });
-  await expect(confirm).toContainText('A referência de Alterações');
+  await expect(confirm).toContainText('A leitura salva');
   await expect(confirm).toContainText('são apagadas');
   await expect(confirm).toContainText('A pasta e os arquivos no disco não são tocados.');
   await expect(confirm).toContainText(

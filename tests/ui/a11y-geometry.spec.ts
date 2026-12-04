@@ -303,7 +303,11 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
   await expect(english).toBeVisible();
   const count = (text: string) =>
     text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-  expect(count((await english.textContent()) ?? ''), 'words in English').toBeLessThanOrEqual(600);
+  const englishText = (await english.textContent()) ?? '';
+  expect(count(englishText), 'words in English').toBeLessThanOrEqual(600);
+  // The words the screen no longer has: the comparison point is the saved scan, the signals are patterns.
+  for (const stale of ['baseline', 'Signals', 'island', 'aae '])
+    expect(englishText, stale).not.toContain(stale);
   await page.evaluate(() => localStorage.setItem('aae-lang', 'pt'));
   await page.reload();
   await runMoreAction(page, 'Ajuda');
@@ -315,7 +319,18 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
     await expect(topics.nth(index)).not.toHaveAttribute('open', '');
   const text = (await help.textContent()) ?? '';
   expect(count(text), 'words in Portuguese').toBeLessThanOrEqual(600);
-  for (const stale of ['Explicar', 'chips', 'chip', 'Rastreie', 'comentários', 'por que importa'])
+  for (const stale of [
+    'Explicar',
+    'chips',
+    'chip',
+    'Rastreie',
+    'comentários',
+    'por que importa',
+    'Atualizar referência',
+    'Sinais',
+    'ilha',
+    'Remover da tela',
+  ])
     expect(text, stale).not.toContain(stale);
   // A topic opens with a click and the focus stays inside the dialog.
   await help.getByText('Auditoria', { exact: true }).click();

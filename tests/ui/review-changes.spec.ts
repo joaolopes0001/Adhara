@@ -55,7 +55,7 @@ test('review: a scope declared between readings is named in "Alterações" as co
     hasText: 'escopo declarado mudou',
   });
   await expect(note).toHaveText(
-    'O escopo declarado mudou entre as leituras (fonte na referência: nenhuma; na leitura atual: agent-architecture.json): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
+    'O escopo declarado mudou entre as leituras (fonte na leitura salva: nenhuma; na leitura atual: agent-architecture.json): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
   );
   await expect(page.locator('.changes-content')).not.toContainText('.: ');
   expect(errors).toEqual([]);

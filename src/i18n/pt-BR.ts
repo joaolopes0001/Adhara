@@ -574,14 +574,14 @@ export const ptBR: Pack = {
     '{what}: ficou fora do inventário de uma das leituras. | {what}: ficaram fora do inventário de uma das leituras.',
   '{others} not compared: its file was analyzed in only one of the scans. | {others} not compared: their files were analyzed in only one of the scans.':
     '{others} não comparada: o arquivo dela foi analisado em só uma das leituras. | {others} não comparadas: os arquivos delas foram analisados em só uma das leituras.',
-  'Relations and observations of {projects} not compared: the open projects, or their order, changed since the baseline.':
-    'Relações e observações de {projects} não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a referência.',
-  'Relations and observations not compared: the open projects, or their order, changed since the baseline.':
-    'Relações e observações não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a referência.',
-  'Relations and observations of {projects} not compared: the baseline does not record which projects were open.':
-    'Relações e observações de {projects} não comparadas: a referência não registra quais projetos estavam abertos.',
-  'Relations and observations not compared: the baseline does not record which projects were open.':
-    'Relações e observações não comparadas: a referência não registra quais projetos estavam abertos.',
+  'Relations and observations of {projects} not compared: the open projects, or their order, changed since the saved scan.':
+    'Relações e observações de {projects} não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
+  'Relations and observations not compared: the open projects, or their order, changed since the saved scan.':
+    'Relações e observações não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
+  'Relations and observations of {projects} not compared: the saved scan does not record which projects were open.':
+    'Relações e observações de {projects} não comparadas: a leitura salva não registra quais projetos estavam abertos.',
+  'Relations and observations not compared: the saved scan does not record which projects were open.':
+    'Relações e observações não comparadas: a leitura salva não registra quais projetos estavam abertos.',
   'not compared in {projects}': 'não comparadas em {projects}',
   'not compared': 'não comparadas',
   '{count} relation added | {count} relations added':
@@ -598,71 +598,69 @@ export const ptBR: Pack = {
     '{count} observação nova | {count} observações novas',
   '{count} resolved observation | {count} resolved observations':
     '{count} observação resolvida | {count} observações resolvidas',
-  'saved on disk': 'salva em disco',
+  'from an earlier session': 'de uma sessão anterior',
   'set by you in this session': 'marcada por você nesta sessão',
   'first scan of this session': 'primeira leitura desta sessão',
   '{origin}, not saved': '{origin}, não salva',
   '--scope option': 'opção --scope',
   'none': 'nenhuma',
-  'The declared scope changed between scans (source in the baseline: {before}; in the current scan: {after}): some of the new or resolved observations may come from the scope declaration, not from changes in the documents.':
-    'O escopo declarado mudou entre as leituras (fonte na referência: {before}; na leitura atual: {after}): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
+  'The declared scope changed between scans (source in the saved scan: {before}; in the current scan: {after}): some of the new or resolved observations may come from the scope declaration, not from changes in the documents.':
+    'O escopo declarado mudou entre as leituras (fonte na leitura salva: {before}; na leitura atual: {after}): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
   'Showing {shown} of {total}. Each list keeps up to {limit} items; the totals count all of them.':
     'Mostrando {shown} de {total}. Cada lista guarda até {limit} itens; os totais contam todos.',
   'No open project.': 'Nenhum projeto aberto.',
-  'saved on disk and of this session': 'salva em disco e desta sessão',
+  'from an earlier session and of this one': 'de uma sessão anterior e desta',
   'of this session': 'desta sessão',
   'Loaded from the app state: set before the server restarted.':
     'Carregada do estado do aplicativo: definida antes de o servidor reiniciar.',
-  'Some projects have a baseline loaded from the app state and others one set in this session; the origin of each is below.':
-    'Algumas raízes têm referência carregada do estado do aplicativo e outras definida nesta sessão; a origem de cada uma está abaixo.',
+  'Some projects have a saved scan from an earlier session and others one of this session; the origin of each is below.':
+    'Alguns projetos têm a leitura salva de uma sessão anterior e outros desta sessão; a origem de cada um está abaixo.',
   'Set in this server session.': 'Definida nesta sessão do servidor.',
   'Set in this server session and saved in the app state: it stays valid after a restart.':
     'Definida nesta sessão do servidor e salva no estado do aplicativo: continua valendo depois de reiniciar.',
-  'Baseline updated: scan from {time}.': 'Referência atualizada: leitura de {time}.',
+  'Scan from {time} saved.': 'Leitura de {time} salva.',
   'content (SHA-256) · {before} → {after} bytes': 'conteúdo (SHA-256) · {before} → {after} bytes',
   'size · {before} → {after} bytes': 'tamanho · {before} → {after} bytes',
   '{bytes} bytes': '{bytes} bytes',
   '[file] added': 'adicionado',
   '[file] removed': 'removido',
   'changed': 'alterado',
-  '{detail} in the baseline scan': '{detail} na leitura de referência',
+  '{detail} in the saved scan': '{detail} na leitura salva',
   '[relation] added': 'adicionada',
   '[relation] removed': 'removida',
-  'was at line {line} in the baseline scan': 'estava na linha {line} da leitura de referência',
+  'was at line {line} in the saved scan': 'estava na linha {line} da leitura salva',
   '· written target <code>{raw}</code>': '· destino escrito <code>{raw}</code>',
   'no file': 'sem arquivo',
   'new': 'nova',
   'resolved': 'resolvida',
-  'was at {where} in the baseline scan': 'estava em {where} na leitura de referência',
-  'new since the baseline, marked as expected on {date}: {reason}':
-    'nova desde a referência, marcada como esperada em {date}: {reason}',
-  'new since the baseline, marked as expected on {date}':
-    'nova desde a referência, marcada como esperada em {date}',
-  '{tone} · code in aae audit: {code}': '{tone} · código no aae audit: {code}',
-  '<strong>Baseline:</strong> scan from {time}': '<strong>Referência:</strong> leitura de {time}',
-  '<strong>Baseline:</strong> scan from {time} (the oldest)':
-    '<strong>Referência:</strong> leitura de {time} (a mais antiga)',
+  'was at {where} in the saved scan': 'estava em {where} na leitura salva',
+  'new since the saved scan, marked as expected on {date}: {reason}':
+    'nova desde a leitura salva, marcada como esperada em {date}: {reason}',
+  'new since the saved scan, marked as expected on {date}':
+    'nova desde a leitura salva, marcada como esperada em {date}',
+  '<strong>Saved scan:</strong> {time}': '<strong>Leitura salva:</strong> {time}',
+  '<strong>Saved scan:</strong> {time} (the oldest)':
+    '<strong>Leitura salva:</strong> {time} (a mais antiga)',
   'It was not saved in the app state: valid only until the server restarts.':
     'Não foi salva no estado do aplicativo: vale só até reiniciar o servidor.',
   'not saved': 'não salva',
   '<strong>Current scan:</strong> {time}': '<strong>Leitura atual:</strong> {time}',
   'Rescan now': 'Reler agora',
-  'Try saving the baseline again, which is the current scan':
-    'Tentar salvar de novo a referência, que é a leitura atual',
-  'The baseline is already the current scan': 'A referência já é a leitura atual',
+  'Try saving the current scan again': 'Tentar salvar de novo a leitura atual',
+  'The current scan is already saved': 'A leitura atual já está salva',
   'Future rescans will be compared with the current scan, which is saved in the app state':
     'As próximas releituras serão comparadas com a leitura atual, que fica salva no estado do aplicativo',
-  'Update baseline': 'Atualizar referência',
-  '{name}: baseline from {time} ({origin})': '{name}: referência de {time} ({origin})',
-  '{name}: baseline from {time}': '{name}: referência de {time}',
+  'Save current scan': 'Salvar a leitura atual',
+  '{name}: saved scan from {time} ({origin})': '{name}: leitura salva de {time} ({origin})',
+  '{name}: saved scan from {time}': '{name}: leitura salva de {time}',
   '{name}: {message}': '{name}: {message}',
-  'About the baseline': 'Sobre a referência',
-  'Compares the baseline scan with the latest scan of the disk; it does not say who changed anything or why.':
-    'Compara a leitura de referência com a última leitura do disco; não indica quem alterou nem por quê.',
-  'The first scan of each project is the baseline, which only advances through “Update baseline”. It is saved in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.':
-    'A primeira leitura de cada projeto é a referência, que só avança por “Atualizar referência”. Ela fica salva no estado do aplicativo, fora das pastas abertas e sem o texto dos documentos (guarda caminhos, hashes, destinos como foram escritos e observações), e continua valendo depois de reiniciar o servidor; excluir o projeto a apaga.',
-  'An observation is the same in both scans when the code, the file and the written target match, without the line number: the same identity as <code>aae compare-audit</code>.':
-    'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha: a mesma identidade de <code>aae compare-audit</code>.',
+  'About the saved scan': 'Sobre a leitura salva',
+  'Compares the saved scan with the latest scan of the disk; it does not say who changed anything or why.':
+    'Compara a leitura salva com a última leitura do disco; não indica quem alterou nem por quê.',
+  'The first scan of each project is saved, and only “Save current scan” replaces it. It is kept in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.':
+    'A primeira leitura de cada projeto fica salva, e só “Salvar a leitura atual” a substitui. Ela fica no estado do aplicativo, fora das pastas abertas e sem o texto dos documentos (guarda caminhos, hashes, destinos como foram escritos e observações), e continua valendo depois de reiniciar o servidor; excluir o projeto a apaga.',
+  'An observation is the same in both scans when the code, the file and the written target match, without the line number.':
+    'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha.',
   'Partial scan in {projects}: “resolved” may mean not read.':
     'Leitura parcial em {projects}: “resolvida” pode querer dizer não lida.',
   'Partial scan: “resolved” may mean not read.':
@@ -700,8 +698,8 @@ export const ptBR: Pack = {
   'Forget project {name}…': 'Excluir o projeto {name} do aplicativo…',
   'Forget…': 'Excluir do aplicativo…',
   'Forget {name}?': 'Excluir {name} do aplicativo?',
-  'The project leaves the app. Its Changes baseline, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.':
-    'O projeto sai do aplicativo. A referência de Alterações, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
+  'The project leaves the app. Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.':
+    'O projeto sai do aplicativo. A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
   'Also erase the {count} note of this project | Also erase the {count} notes of this project':
     'Apagar também a {count} anotação deste projeto | Apagar também as {count} anotações deste projeto',
   'The {count} note stays saved and comes back if you add {name} again. | The {count} notes stay saved and come back if you add {name} again.':
@@ -1133,7 +1131,7 @@ export const ptBR: Pack = {
   'Trace between files': 'Caminho entre arquivos',
   'Audit of references': 'Auditoria de referências',
   'Changes between scans': 'Alterações entre leituras',
-  'Changes since the baseline': 'Alterações desde a referência',
+  'Changes since the saved scan': 'Alterações desde a leitura salva',
   'Dismiss notice': 'Dispensar aviso',
   '{count} notice | {count} notices': '{count} aviso | {count} avisos',
   // The Summary: its tabs, the scan, what the harnesses load, the references (src/SummaryPanel.tsx)
@@ -1248,8 +1246,9 @@ export const ptBR: Pack = {
     'Nenhum projeto salvo ainda: comece por Adicionar pasta',
   'Dismiss error': 'Dispensar erro',
   'View limits': 'Ver limites',
-  'Since the baseline: {changes}. Open Changes': 'Desde a referência: {changes}. Abrir Alterações',
-  'Since the baseline: {changes}': 'Desde a referência: {changes}',
+  'Since the saved scan: {changes}. Open Changes':
+    'Desde a leitura salva: {changes}. Abrir Alterações',
+  'Since the saved scan: {changes}': 'Desde a leitura salva: {changes}',
   'Dismiss the changes notice': 'Dispensar aviso de alterações',
   '{name} closed': '{name} saiu da tela',
   'Reopen': 'Reabrir',
@@ -1261,8 +1260,8 @@ export const ptBR: Pack = {
   'Inspector width': 'Largura do inspetor',
   '[close] Hide inspector': 'Fechar inspetor',
   'Tools': 'Ferramentas',
-  '{changes} since the baseline scan': '{changes} desde a leitura de referência',
-  'No change since the baseline scan': 'Nenhuma alteração desde a leitura de referência',
+  '{changes} since the saved scan': '{changes} desde a leitura salva',
+  'No change since the saved scan': 'Nenhuma alteração desde a leitura salva',
   'Create and manage filters': 'Criar e gerenciar filtros',
   'Scanning…': 'Lendo arquivos…',
   'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.':
@@ -1411,8 +1410,8 @@ export const ptBR: Pack = {
   'Looks for the shortest path from A to B through the written references; “Both directions” also follows arrows backwards.':
     'Procura o menor caminho de A até B pelas referências escritas; “Ambos os sentidos” também percorre setas ao contrário.',
   'Changes': 'Alterações',
-  'Compares the current scan with the baseline of each project: new or resolved files, relations and observations. The first scan is the baseline; it advances with <b>Update baseline</b>, stays valid after the server restarts and is erased when the project is forgotten.':
-    'Compara a leitura atual com a referência de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura é a referência; ela avança com <b>Atualizar referência</b>, continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
+  'Compares the current scan with the saved scan of each project: new or resolved files, relations and observations. The first scan is saved, and <b>Save current scan</b> replaces it; it stays valid after the server restarts and is erased when the project is forgotten.':
+    'Compara a leitura atual com a leitura salva de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura fica salva, e <b>Salvar a leitura atual</b> a substitui; ela continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
   'Filters': 'Filtros',
   'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The tab beside Files lists the skills and the objects declared in agent-architecture.json.':
     'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba ao lado de Arquivos lista as skills e os objetos declarados no agent-architecture.json.',
@@ -1929,15 +1928,15 @@ export const ptBRServer: Pack = {
   'Partial or inconclusive audit in {sides}: missing findings do not prove resolution.':
     'Auditoria parcial ou inconclusiva em {sides}: achados ausentes não comprovam resolução.',
   '{before} and {after}': '{before} e {after}',
-  // Changes: warnings about the baseline and reasons a saved baseline is not used (server/delta.py)
-  'The saved baseline was read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Update baseline”.':
-    'A referência salva foi lida por outra versão do aplicativo: relações e observações podem aparecer como alteradas sem mudança nos arquivos, por causa das regras de leitura. A seção Arquivos compara o conteúdo e continua válida. Para comparar só leituras desta versão, use “Atualizar referência”.',
-  'The saved baselines of {count} projects were read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Update baseline”.':
-    'As referências salvas de {count} projetos foram lidas por outra versão do aplicativo: relações e observações podem aparecer como alteradas sem mudança nos arquivos, por causa das regras de leitura. A seção Arquivos compara o conteúdo e continua válida. Para comparar só leituras desta versão, use “Atualizar referência”.',
-  'More than {cap} observations in the baseline and in the current scan: only the first {cap}, in audit order (most severe first), are kept. No observation is reported as new or as resolved; those that would be count as not compared.':
-    'Mais de {cap} observações na referência e na leitura atual: só as {cap} primeiras, na ordem da auditoria (mais graves primeiro), ficam guardadas. Nenhuma observação é dada como nova nem como resolvida; as que seriam contam como não comparadas.',
-  'More than {cap} observations in the baseline: only the first {cap}, in audit order (most severe first), are kept. No observation is reported as new; those that would be count as not compared.':
-    'Mais de {cap} observações na referência: só as {cap} primeiras, na ordem da auditoria (mais graves primeiro), ficam guardadas. Nenhuma observação é dada como nova; as que seriam contam como não comparadas.',
+  // Changes: warnings about the saved scan and reasons a saved scan is not used (server/delta.py)
+  'The saved scan was read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Save current scan”.':
+    'A leitura salva foi lida por outra versão do aplicativo: relações e observações podem aparecer como alteradas sem mudança nos arquivos, por causa das regras de leitura. A seção Arquivos compara o conteúdo e continua válida. Para comparar só leituras desta versão, use “Salvar a leitura atual”.',
+  'The saved scans of {count} projects were read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Save current scan”.':
+    'As leituras salvas de {count} projetos foram lidas por outra versão do aplicativo: relações e observações podem aparecer como alteradas sem mudança nos arquivos, por causa das regras de leitura. A seção Arquivos compara o conteúdo e continua válida. Para comparar só leituras desta versão, use “Salvar a leitura atual”.',
+  'More than {cap} observations in the saved scan and in the current scan: only the first {cap}, in audit order (most severe first), are kept. No observation is reported as new or as resolved; those that would be count as not compared.':
+    'Mais de {cap} observações na leitura salva e na leitura atual: só as {cap} primeiras, na ordem da auditoria (mais graves primeiro), ficam guardadas. Nenhuma observação é dada como nova nem como resolvida; as que seriam contam como não comparadas.',
+  'More than {cap} observations in the saved scan: only the first {cap}, in audit order (most severe first), are kept. No observation is reported as new; those that would be count as not compared.':
+    'Mais de {cap} observações na leitura salva: só as {cap} primeiras, na ordem da auditoria (mais graves primeiro), ficam guardadas. Nenhuma observação é dada como nova; as que seriam contam como não comparadas.',
   'More than {cap} observations in the current scan: only the first {cap}, in audit order (most severe first), are kept. No observation is reported as resolved; those that would be count as not compared.':
     'Mais de {cap} observações na leitura atual: só as {cap} primeiras, na ordem da auditoria (mais graves primeiro), ficam guardadas. Nenhuma observação é dada como resolvida; as que seriam contam como não comparadas.',
   'the references folder of the state is not an ordinary directory (a symbolic link or a file)':
@@ -1968,10 +1967,10 @@ export const ptBRServer: Pack = {
   'could not read the references folder ({cause})':
     'não foi possível ler a pasta de referências ({cause})',
   'could not read the saved file ({cause})': 'não foi possível ler o arquivo salvo ({cause})',
-  'the baseline could not be serialized': 'a referência não pôde ser serializada',
-  'baseline above the {cap}': 'referência acima do {cap}',
-  'the baseline would not pass validation when loaded ({reason})':
-    'a referência não passaria na validação ao carregar ({reason})',
+  'the saved scan could not be serialized': 'a leitura salva não pôde ser serializada',
+  'saved scan above the {cap}': 'leitura salva acima do {cap}',
+  'the saved scan would not pass validation when loaded ({reason})':
+    'a leitura salva não passaria na validação ao carregar ({reason})',
   'failed to prepare the references folder ({cause})':
     'falha ao preparar a pasta de referências ({cause})',
   'write failure ({cause})': 'falha de gravação ({cause})',
@@ -2112,22 +2111,22 @@ export const ptBRServer: Pack = {
   'The app state cannot be kept here. {reason}':
     'O estado do aplicativo não pode ficar aqui. {reason}',
   'Give the path of a project.': 'Informe o caminho de um projeto.',
-  'The last update of this baseline was not saved in the state directory of the app ({directory}): {reason}. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.':
+  'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.':
     'A última atualização desta referência não foi salva no diretório de estado do aplicativo ({directory}): {reason}. A comparação usa a referência salva antes dela; este aviso sai quando uma nova referência for salva.',
   // The reason of a refusal kept by a version that wrote Portuguese: the interface shows that reason instead.
   'reason recorded by an earlier version of the app':
     'motivo registrado por uma versão anterior do aplicativo',
-  'Saved baseline ignored: {reason}. This scan became the baseline.':
-    'Referência salva ignorada: {reason}. Esta leitura passou a ser a referência.',
+  'Saved scan ignored: {reason}. This scan was saved in its place.':
+    'Leitura salva ignorada: {reason}. Esta leitura foi salva no lugar dela.',
   'the state directory is inside an open folder, where the app does not write':
     'o diretório de estado fica dentro de uma pasta aberta, onde o aplicativo não grava',
-  'Baseline not saved in the state directory of the app ({directory}): {reason}. It holds only until the server restarts.':
+  'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.':
     'Referência não salva no diretório de estado do aplicativo ({directory}): {reason}. Ela vale só até reiniciar o servidor.',
-  '{warning} Afterwards, the comparison goes back to the baseline saved before, with a warning.':
-    '{warning} Depois, a comparação volta à referência salva antes, com um aviso.',
-  '{warning} Afterwards, the comparison goes back to the baseline saved before, without a warning: the reason could not be kept in the app state.':
-    '{warning} Depois, a comparação volta à referência salva antes, sem aviso: o motivo não pôde ser guardado no estado do aplicativo.',
-  'Open a folder before setting the baseline.': 'Abra um projeto antes de definir a referência.',
+  '{warning} Afterwards, the comparison goes back to the scan saved before, with a warning.':
+    '{warning} Depois, a comparação volta à leitura salva antes, com um aviso.',
+  '{warning} Afterwards, the comparison goes back to the scan saved before, without a warning: the reason could not be kept in the app state.':
+    '{warning} Depois, a comparação volta à leitura salva antes, sem aviso: o motivo não pôde ser guardado no estado do aplicativo.',
+  'Open a folder before saving the scan.': 'Abra um projeto antes de salvar a leitura.',
   'The option to replace the project must be a boolean.':
     'A opção de trocar de projeto deve ser booleana.',
   'The option to erase the notes must be a boolean.':
@@ -2136,7 +2135,7 @@ export const ptBRServer: Pack = {
     'A opção de fechar o projeto deve ser booleana.',
   'Close the project before removing it from the saved list.':
     'Feche o projeto antes de removê-lo da lista de salvos.',
-  'Project forgotten, but its saved baseline was not deleted from the state directory of the app ({directory}: {reason}): {path}':
+  'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}':
     'Projeto esquecido, mas a referência salva dele não foi apagada do diretório de estado do aplicativo ({directory}: {reason}): {path}',
   'Give the ordered list of the paths of the open roots.':
     'Informe a lista ordenada dos caminhos das raízes abertas.',

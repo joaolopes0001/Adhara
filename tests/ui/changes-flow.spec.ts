@@ -78,10 +78,13 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     const about = page.locator('.changes-about');
     await expect(about).not.toHaveAttribute('open', /.*/);
     await expect(about).toContainText(
-      'Compara a leitura de referência com a última leitura do disco; não indica quem alterou nem por quê.',
+      'Compara a leitura salva com a última leitura do disco; não indica quem alterou nem por quê.',
     );
     await expect(about.locator('code')).toBeHidden();
-    await expect(about).toContainText('aae compare-audit');
+    await expect(about).toContainText(
+      'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha.',
+    );
+    await expect(about).not.toContainText('aae');
     for (const [theme, next] of [
       ['dark', 'claro'],
       ['light', 'escuro'],
@@ -142,9 +145,10 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     expect(await color(resolved.locator('.change-tag'))).toBe(
       await color(fileSection.locator('.change-tag.added')),
     );
-    // The observation code is named in Portuguese; the code itself only in the tooltip.
+    // The observation code is named in Portuguese, its tone in the tooltip; the code of the CLI is not on
+    // the screen.
     await expect(fresh.locator('.change-code')).toHaveText('Referência ausente');
-    await expect(fresh.locator('.change-code')).toHaveAttribute('title', /broken/);
+    await expect(fresh.locator('.change-code')).toHaveAttribute('title', 'Problema');
     await expect(page.locator('.changes-section[aria-label="Observações"]')).not.toContainText(
       'broken',
     );
@@ -153,7 +157,7 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     ).toHaveText('5');
     // A non-empty delta can always become the reference. Whether this reading shares the second of the
     // reference depends on timing here; changes-reference.spec.ts forces the same second deterministically.
-    await expect(page.getByRole('button', { name: 'Atualizar referência' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
     for (const [theme, next] of [
       ['dark', 'claro'],
       ['light', 'escuro'],
@@ -175,10 +179,8 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     await expect(page.locator('.highlight-line')).toContainText('[Apagar](apagar.md)');
 
     // Adopting the current reading empties the delta and the dock count.
-    await page.getByRole('button', { name: 'Atualizar referência' }).click();
-    await expect(page.locator('.changes-confirmation')).toContainText(
-      'Referência atualizada: leitura de',
-    );
+    await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
+    await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
     await expect(empty).toHaveText('Nenhuma alteração.');
     await expect(page.locator('.changes-section')).toHaveCount(0);
     await expect(

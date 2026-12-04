@@ -194,7 +194,7 @@ test('saved cases: unavailable directories, forget, theme and compact dialog', a
       name: 'Excluir caso-indisponivel do aplicativo?',
       exact: true,
     });
-    await expect(confirm).toContainText('A referência de Alterações');
+    await expect(confirm).toContainText('A leitura salva');
     await expect(confirm).toContainText('são apagadas');
     await expect(confirm.getByRole('checkbox')).not.toBeChecked();
     await expect(confirm).toBeInViewport({ ratio: 1 });

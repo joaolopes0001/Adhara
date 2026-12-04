@@ -106,22 +106,22 @@ export function describeContext(delta: Delta) {
     sentences.push(
       multi
         ? t(
-            'Relations and observations of {projects} not compared: the open projects, or their order, changed since the baseline.',
+            'Relations and observations of {projects} not compared: the open projects, or their order, changed since the saved scan.',
             { projects: names('changed') },
           )
         : t(
-            'Relations and observations not compared: the open projects, or their order, changed since the baseline.',
+            'Relations and observations not compared: the open projects, or their order, changed since the saved scan.',
           ),
     );
   if (delta.roots.some((root) => root.context === 'unknown'))
     sentences.push(
       multi
         ? t(
-            'Relations and observations of {projects} not compared: the baseline does not record which projects were open.',
+            'Relations and observations of {projects} not compared: the saved scan does not record which projects were open.',
             { projects: names('unknown') },
           )
         : t(
-            'Relations and observations not compared: the baseline does not record which projects were open.',
+            'Relations and observations not compared: the saved scan does not record which projects were open.',
           ),
     );
   return sentences;
@@ -177,7 +177,7 @@ export function describeDelta(delta: Delta) {
 function originLabel(root: DeltaRoot) {
   const origin =
     root.referenceOrigin === 'persisted'
-      ? t('saved on disk')
+      ? t('from an earlier session')
       : root.referenceOrigin === 'user'
         ? t('set by you in this session')
         : t('first scan of this session');
@@ -199,7 +199,7 @@ function contextMessage(item: Delta['findings']['context'][number]) {
   if (item.code === 'audit-context-differs' && item.scopeSource) {
     const name = (source: string | null) => (source ? (sourceName(source) ?? source) : t('none'));
     return t(
-      'The declared scope changed between scans (source in the baseline: {before}; in the current scan: {after}): some of the new or resolved observations may come from the scope declaration, not from changes in the documents.',
+      'The declared scope changed between scans (source in the saved scan: {before}; in the current scan: {after}): some of the new or resolved observations may come from the scope declaration, not from changes in the documents.',
       { before: name(item.scopeSource.before), after: name(item.scopeSource.after) },
     );
   }
@@ -327,16 +327,16 @@ export default function ChangesPanel({
   const unsaved = delta.roots.filter((root) => !root.referenceSaved).length;
   const source =
     persisted === delta.roots.length
-      ? t('saved on disk')
+      ? t('from an earlier session')
       : persisted
-        ? t('saved on disk and of this session')
+        ? t('from an earlier session and of this one')
         : t('of this session');
   const sourceTitle =
     persisted === delta.roots.length
       ? t('Loaded from the app state: set before the server restarted.')
       : persisted
         ? t(
-            'Some projects have a baseline loaded from the app state and others one set in this session; the origin of each is below.',
+            'Some projects have a saved scan from an earlier session and others one of this session; the origin of each is below.',
           )
         : unsaved
           ? t('Set in this server session.')
@@ -401,7 +401,7 @@ export default function ChangesPanel({
           <b>{display(item.path)}</b>
           {detail && (
             <small>
-              {kind === 'removed' ? t('{detail} in the baseline scan', { detail }) : detail}
+              {kind === 'removed' ? t('{detail} in the saved scan', { detail }) : detail}
             </small>
           )}
         </span>
@@ -447,7 +447,7 @@ export default function ChangesPanel({
           → {target(item)}
           <small>
             {kind === 'removed'
-              ? `${t('was at line {line} in the baseline scan', { line: String(item.line) })} · `
+              ? `${t('was at line {line} in the saved scan', { line: String(item.line) })} · `
               : ''}
             {labelOf(relationKinds, item.kind) || item.kind}
             {/* The written destination only when the evidence does not show it and it differs from the one shown. */}
@@ -519,27 +519,21 @@ export default function ChangesPanel({
             ) : null;
           })()}
           <small>
-            {kind === 'removed' ? t('was at {where} in the baseline scan', { where }) : where} ·{' '}
+            {kind === 'removed' ? t('was at {where} in the saved scan', { where }) : where} ·{' '}
             {mark && (
               <>
                 {mark.reason
-                  ? t('new since the baseline, marked as expected on {date}: {reason}', {
+                  ? t('new since the saved scan, marked as expected on {date}: {reason}', {
                       date: markedAt(mark.at),
                       reason: mark.reason,
                     })
-                  : t('new since the baseline, marked as expected on {date}', {
+                  : t('new since the saved scan, marked as expected on {date}', {
                       date: markedAt(mark.at),
                     })}{' '}
                 ·{' '}
               </>
             )}
-            <span
-              className="change-code"
-              title={t('{tone} · code in aae audit: {code}', {
-                tone: toneLabel(codeInfo(item.code).tone),
-                code: item.code,
-              })}
-            >
+            <span className="change-code" title={toneLabel(codeInfo(item.code).tone)}>
               {codeTitle(item.code) || t('Observation')}
             </span>
           </small>
@@ -557,8 +551,8 @@ export default function ChangesPanel({
           <span>
             {rich(
               delta.reference.uniform || times.size === 1
-                ? '<strong>Baseline:</strong> scan from {time}'
-                : '<strong>Baseline:</strong> scan from {time} (the oldest)',
+                ? '<strong>Saved scan:</strong> {time}'
+                : '<strong>Saved scan:</strong> {time} (the oldest)',
               {
                 time: readingTime(delta.reference.at),
                 strong: (chunks) => <strong>{chunks}</strong>,
@@ -595,22 +589,22 @@ export default function ChangesPanel({
             disabled={busy || (fresh && !unsaved)}
             title={
               fresh && unsaved
-                ? t('Try saving the baseline again, which is the current scan')
+                ? t('Try saving the current scan again')
                 : fresh
-                  ? t('The baseline is already the current scan')
+                  ? t('The current scan is already saved')
                   : t(
                       'Future rescans will be compared with the current scan, which is saved in the app state',
                     )
             }
             onClick={() => void adopt()}
           >
-            {t('Update baseline')}
+            {t('Save current scan')}
           </button>
         </span>
       </div>
       {confirmation && (
         <p className="changes-confirmation" role="status">
-          {t('Baseline updated: scan from {time}.', { time: readingTime(confirmation) })}
+          {t('Scan from {time} saved.', { time: readingTime(confirmation) })}
         </p>
       )}
       {perProject && (
@@ -618,12 +612,12 @@ export default function ChangesPanel({
           {delta.roots
             .map((root) =>
               origins.size > 1
-                ? t('{name}: baseline from {time} ({origin})', {
+                ? t('{name}: saved scan from {time} ({origin})', {
                     name: root.name,
                     time: readingTime(root.referenceAt),
                     origin: originLabel(root),
                   })
-                : t('{name}: baseline from {time}', {
+                : t('{name}: saved scan from {time}', {
                     name: root.name,
                     time: readingTime(root.referenceAt),
                   }),
@@ -654,21 +648,20 @@ export default function ChangesPanel({
           </p>
         ))}
       <details className="changes-about">
-        <summary>{t('About the baseline')}</summary>
+        <summary>{t('About the saved scan')}</summary>
         <p>
           {t(
-            'Compares the baseline scan with the latest scan of the disk; it does not say who changed anything or why.',
+            'Compares the saved scan with the latest scan of the disk; it does not say who changed anything or why.',
           )}
         </p>
         <p>
           {t(
-            'The first scan of each project is the baseline, which only advances through “Update baseline”. It is saved in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.',
+            'The first scan of each project is saved, and only “Save current scan” replaces it. It is kept in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.',
           )}
         </p>
         <p>
-          {rich(
-            'An observation is the same in both scans when the code, the file and the written target match, without the line number: the same identity as <code>aae compare-audit</code>.',
-            { code: (chunks) => <code>{chunks}</code> },
+          {t(
+            'An observation is the same in both scans when the code, the file and the written target match, without the line number.',
           )}
         </p>
       </details>

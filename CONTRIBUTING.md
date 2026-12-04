@@ -160,7 +160,7 @@ plural(count, 'An invalid mark … was ignored.', '{count} invalid marks … wer
 - The value is a `str` with the finished English phrase, which the CLI, the `audit` report and the log write as it is. The API sends alongside it the template phrase and the parameters (`messagePhrase`, `errorPhrase`), and the interface looks up the template phrase in the `ptBRServer` block, at the end of `src/i18n/pt-BR.ts`, and then in the interface pack (`ptBR`).
 - When writing or changing a server phrase, add or update its entry in that block, with the same `{parameters}`; a phrase that `ptBR` already has with the same Portuguese (the editing refusals, which the screen also says) is not repeated in the block, because `tests/ui/language.spec.ts` looks for each entry of `ptBR` only once in the bundle. `tests/test_server_texts.py` (in `npm test`) fails if a phrase is left without an entry, if the block has an entry the server does not say, if the parameters differ or if a Portuguese literal is left in `server/`. A phrase without an entry would appear in English on screen, with no error.
 - A parameter that the phrase names cannot be `None` or another object: the interface would show the English phrase. The name `context` does not work as a parameter (`t()` reads it as context).
-- The Portuguese of the block is what the pre-1.0, unpublished versions wrote: `tests/findings_before_english.py` and `tests/server_phrases_before_english.json` record what they wrote, and the tests that read them show what changed. The interface never reads a phrase that those versions kept in the state (a finding of a saved baseline, the reason for a refused update): in Portuguese it appears as it came.
+- The Portuguese of the block is what the pre-1.0, unpublished versions wrote: `tests/findings_before_english.py` and `tests/server_phrases_before_english.json` record what they wrote, and the tests that read them show what changed. The interface never reads a phrase that those versions kept in the state (a finding of a saved scan, the reason for a refused update): in Portuguese it appears as it came.
 - Do not assemble a phrase by concatenation or with an f-string: the resulting `str` loses the template phrase and appears in English. A phrase inside another goes as a parameter (`reason=say(…)`), and the interface translates it by itself.
 - A number goes as it is (`20000`); `number(5000)` writes `5,000`, which the interface writes again in its language (`5.000`).
 - What the interface needs to read from an observation goes as a parameter of the phrase (even if it does not appear in it) or, in a signal, as a field: no screen looks for a datum inside a phrase.
@@ -196,7 +196,7 @@ The same terms in both languages, in labels, messages and documentation. These s
 | referência ausente | broken reference | code `broken` |
 | Caminho (ferramenta A→B); Definir como A | Trace; Set as A | “path” is kept for the path of a file |
 | passo (uma seta do Caminho); etapa (coluna do mapa do Caminho) | step; File 1, File 2… | |
-| Alterações; referência de comparação | Changes; baseline | `delta` in the code |
+| Alterações; leitura salva; Salvar a leitura atual | Changes; saved scan; Save current scan | `delta` and `reference` in the code |
 | Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | the app's reading is a *scan*; what the model opens are *reads* |
 | citados não encontrados | targets not found | targets the reader did not find, with the names without a file |
 | Ver (detalhe, evidência, limites) | View | |

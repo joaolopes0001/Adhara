@@ -73,16 +73,16 @@ def _reader():
 
 
 READER = _reader()
-READER_CHANGED = say('The saved baseline was read by another version of the app: relations and observations may show as '
+READER_CHANGED = say('The saved scan was read by another version of the app: relations and observations may show as '
                      'changed with no change in the files, because of the reading rules. The Files section compares the content and '
-                     'stays valid. To compare only scans of this version, use “Update baseline”.')
-READER_CHANGED_MANY = ('The saved baselines of {count} projects were read by another version of the app: relations and observations '
+                     'stays valid. To compare only scans of this version, use “Save current scan”.')
+READER_CHANGED_MANY = ('The saved scans of {count} projects were read by another version of the app: relations and observations '
                        'may show as changed with no change in the files, because of the reading rules. The Files section compares the '
-                       'content and stays valid. To compare only scans of this version, use “Update baseline”.')
+                       'content and stays valid. To compare only scans of this version, use “Save current scan”.')
 # Relations and findings of a root are compared only between readings with the same opened roots in the same order:
 # the reading is joint, so limits, name resolution and the owner of a nested root depend on them.
-CONTEXT_CHANGED = say('Relations and observations not compared: the open projects, or their order, changed since the baseline.')
-CONTEXT_UNKNOWN = say('Relations and observations not compared: the baseline does not record which projects were open.')
+CONTEXT_CHANGED = say('Relations and observations not compared: the open projects, or their order, changed since the saved scan.')
+CONTEXT_UNKNOWN = say('Relations and observations not compared: the saved scan does not record which projects were open.')
 CONTEXT_WARNINGS = {'changed': ('reference-context-changed', CONTEXT_CHANGED), 'unknown': ('reference-context-unknown', CONTEXT_UNKNOWN)}
 # Findings about the analysis of a file itself: compared even when the file was analysed in one reading only.
 ANALYSIS_CODES = {'limit', 'unreadable'}
@@ -397,10 +397,10 @@ def _report(compact):
 def _truncated(sides):
     """Note of the comparison of one root when a reading kept only the first findings (`omitted`)."""
     cap = number(audit_report.MAX_IMPORTED_FINDINGS)
-    message = (say('More than {cap} observations in the baseline and in the current scan: only the first {cap}, in audit order (most severe first), '
+    message = (say('More than {cap} observations in the saved scan and in the current scan: only the first {cap}, in audit order (most severe first), '
                    'are kept. No observation is reported as new or as resolved; those that would be count as not compared.', cap=cap)
                if len(sides) == 2 else
-               say('More than {cap} observations in the baseline: only the first {cap}, in audit order (most severe first), '
+               say('More than {cap} observations in the saved scan: only the first {cap}, in audit order (most severe first), '
                    'are kept. No observation is reported as new; those that would be count as not compared.', cap=cap)
                if sides == ['before'] else
                say('More than {cap} observations in the current scan: only the first {cap}, in audit order (most severe first), '
@@ -900,19 +900,19 @@ class ReferenceStore:
             # ASCII escapes keep undecodable file names (surrogates) representable.
             text = json.dumps(document, separators=(',', ':')).encode('ascii')
         except (TypeError, ValueError):
-            return say('the baseline could not be serialized')
+            return say('the saved scan could not be serialized')
         if len(text) > MAX_EXPANDED:
-            return say('baseline above the {cap}', cap=EXPANDED_CAP)
+            return say('saved scan above the {cap}', cap=EXPANDED_CAP)
         # Written only if `load` would accept it: no saved reference is born invalid, and the validator stays strict.
         # The document in memory is checked, not its text parsed back: JSON keeps the exact types and finite numbers
         # `_validated` requires.
         try:
             _validated(document, root)
         except Invalid as exc:
-            return say('the baseline would not pass validation when loaded ({reason})', reason=of(exc))
+            return say('the saved scan would not pass validation when loaded ({reason})', reason=of(exc))
         data = gzip.compress(text, compresslevel=1, mtime=0)
         if len(data) > MAX_STORED:
-            return say('baseline above the {cap}', cap=STORED_CAP)
+            return say('saved scan above the {cap}', cap=STORED_CAP)
         try:
             directory = self._directory(create=True)
         except OSError as exc:

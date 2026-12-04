@@ -117,7 +117,7 @@ export function HelpDialog({
           <summary>{t('Changes')}</summary>
           <p>
             {rich(
-              'Compares the current scan with the baseline of each project: new or resolved files, relations and observations. The first scan is the baseline; it advances with <b>Update baseline</b>, stays valid after the server restarts and is erased when the project is forgotten.',
+              'Compares the current scan with the saved scan of each project: new or resolved files, relations and observations. The first scan is saved, and <b>Save current scan</b> replaces it; it stays valid after the server restarts and is erased when the project is forgotten.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>

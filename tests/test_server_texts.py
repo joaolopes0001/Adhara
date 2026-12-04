@@ -266,8 +266,8 @@ class TextTests(unittest.TestCase):
 
     def test_a_text_inside_a_text_and_two_forms_by_number(self):
         reason = say('write failure ({cause})', cause=say('disk full'))
-        text = say('Baseline not saved in the state directory of the app ({directory}): {reason}. It holds only until the server restarts.', directory='/s', reason=reason)
-        self.assertEqual(text, 'Baseline not saved in the state directory of the app (/s): write failure (disk full). It holds only until the server restarts.')
+        text = say('Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.', directory='/s', reason=reason)
+        self.assertEqual(text, 'Saved scan not written to the state directory of the app (/s): write failure (disk full). It holds only until the server restarts.')
         self.assertEqual(wire(text)['params']['reason'], {'phrase': 'write failure ({cause})', 'params': {'cause': {'phrase': 'disk full'}}})
         self.assertEqual(portuguese(text), 'Referência não salva no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.')
         one, many = expected.restore_messages({'invalid': 1, 'over': 0, 'normalized': 0}), expected.restore_messages({'invalid': 3, 'over': 0, 'normalized': 0})
@@ -478,7 +478,7 @@ class ApiTests(unittest.TestCase):
         (self.state / 'workspace.json').write_text(json.dumps(state), encoding='utf-8')
         warning = Workspace(self.state).snapshot()['delta']['warnings'][0]
         self.assertEqual(warning['code'], 'reference-update-not-saved')
-        self.assertIn('): reason recorded by an earlier version of the app. The comparison uses the baseline saved before it', warning['message'])
+        self.assertIn('): reason recorded by an earlier version of the app. The comparison uses the scan saved before it', warning['message'])
         self.assertNotIn('falha', warning['message'])
         self.assertEqual(spelled(warning)['messagePhrase']['params']['reason'], {'phrase': texts.EARLIER, 'earlier': 'falha de gravação (disco cheio)'})
         self.assertIn('): falha de gravação (disco cheio). A comparação usa a referência salva antes dela', portuguese(warning['message']))

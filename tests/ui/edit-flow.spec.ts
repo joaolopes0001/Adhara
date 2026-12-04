@@ -684,7 +684,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
   }
 });
 
-test('edit reading: the reading after a save keeps the traced path and the history, and raises no "Desde a referência" notice', async ({
+test('edit reading: the reading after a save keeps the traced path and the history, and raises no "Desde a leitura salva" notice', async ({
   page,
 }) => {
   const root = editProject(files);

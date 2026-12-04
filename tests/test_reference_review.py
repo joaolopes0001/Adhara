@@ -102,18 +102,18 @@ class ReferenceReviewTests(unittest.TestCase):
         delta = Workspace(self.state).snapshot()['delta']
         self.assertEqual([(item['root'], item.get('roots'), item['code']) for item in delta['warnings']], [(a, [a, b, d], 'reference-reader-changed')])
         message = delta['warnings'][0]['message']
-        self.assertEqual(message.split(':')[0], 'The saved baselines of 3 projects were read by another version of the app')
-        self.assertTrue(message.endswith('To compare only scans of this version, use “Update baseline”.'))
-        self.assertEqual(portuguese(message).split(':')[0], 'As referências salvas de 3 projetos foram lidas por outra versão do aplicativo')
-        self.assertTrue(portuguese(message).endswith('Para comparar só leituras desta versão, use “Atualizar referência”.'))
+        self.assertEqual(message.split(':')[0], 'The saved scans of 3 projects were read by another version of the app')
+        self.assertTrue(message.endswith('To compare only scans of this version, use “Save current scan”.'))
+        self.assertEqual(portuguese(message).split(':')[0], 'As leituras salvas de 3 projetos foram lidas por outra versão do aplicativo')
+        self.assertTrue(portuguese(message).endswith('Para comparar só leituras desta versão, use “Salvar a leitura atual”.'))
         # One project: the sentence about one baseline, which the screen names after its project like any warning of one root.
         for root in (a, d):
             saved[root].unlink()
         delta = Workspace(self.state).snapshot()['delta']
         self.assertEqual([(item['root'], item.get('roots'), item['code']) for item in delta['warnings']], [(b, [b], 'reference-reader-changed')])
         self.assertEqual(delta['warnings'][0]['message'], readings.READER_CHANGED)
-        self.assertTrue(portuguese(delta['warnings'][0]['message']).startswith('A referência salva foi lida por outra versão do aplicativo: '))
-        self.assertTrue(portuguese(delta['warnings'][0]['message']).endswith('use “Atualizar referência”.'))
+        self.assertTrue(portuguese(delta['warnings'][0]['message']).startswith('A leitura salva foi lida por outra versão do aplicativo: '))
+        self.assertTrue(portuguese(delta['warnings'][0]['message']).endswith('use “Salvar a leitura atual”.'))
 
     def test_a_malformed_reader_is_ignored_like_any_invalid_field(self):
         self.files({'AGENTS.md': '# A\n'})

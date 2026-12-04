@@ -79,23 +79,23 @@ test('reference saved on disk: a restarted server compares with the reading of t
   ).toBeVisible();
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
   await expect(page.locator('.changes-times > span').first()).toContainText(
-    'Referência: leitura de 01/10 18:05',
+    'Leitura salva: 01/10 18:05',
   );
-  await expect(page.locator('.changes-origin')).toHaveText('salva em disco');
+  await expect(page.locator('.changes-origin')).toHaveText('de uma sessão anterior');
   await expect(page.locator('.changes-origin')).toHaveAttribute(
     'title',
     /Carregada do estado do aplicativo/,
   );
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
-  // The explanation is in the collapsed "Sobre a referência" and says "projeto".
+  // The explanation is in the collapsed "Sobre a leitura salva" and says "projeto".
   await expect(page.locator('.changes-about')).toContainText(
     'continua valendo depois de reiniciar o servidor; excluir o projeto a apaga',
   );
   await expect(page.locator('.changes-content')).not.toContainText('se perde ao reiniciá-lo');
   const relations = page.locator('.changes-section[aria-label="Relações"]');
   await expect(relations.locator('h3')).toContainText('1 adicionada · 1 removida');
-  await expect(page.getByRole('button', { name: 'Atualizar referência' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
   await inBothThemes(
     page,
     ['.changes-origin', '.changes-times strong', '.changes-about summary'],
@@ -117,7 +117,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   const root = fixture();
   await openEdited(page, root);
   const ignored =
-    'Referência salva ignorada: arquivo corrompido ou truncado. Esta leitura passou a ser a referência.';
+    'Leitura salva ignorada: arquivo corrompido ou truncado. Esta leitura foi salva no lugar dela.';
   const unsaved =
     'Referência não salva: falha de gravação (sem permissão). Ela vale só até reiniciar o servidor.';
   await page.route('**/api/workspace', async (route) => {
@@ -157,7 +157,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   );
   await expect(page.locator('.changes-origin.unsaved')).toHaveText('não salva');
   await expect(page.locator('.changes-warning[role="alert"]')).toHaveText([ignored, unsaved]);
-  const adopt = page.getByRole('button', { name: 'Atualizar referência' });
+  const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   // The reference already is the current reading, but it is not saved: the button retries the write.
   await expect(adopt).toBeEnabled();
   await expect(adopt).toHaveAttribute('title', /Tentar salvar de novo/);
@@ -168,9 +168,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   );
   // The real server saves it (its state directory is writable): the warnings and the mark go away.
   await adopt.click();
-  await expect(page.locator('.changes-confirmation')).toContainText(
-    'Referência atualizada: leitura de',
-  );
+  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
@@ -216,11 +214,11 @@ test('same second: a reading with differences taken in the second of the referen
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
-  const adopt = page.getByRole('button', { name: 'Atualizar referência' });
+  const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toContainText(
     '1 adicionada · 1 removida',
   );
-  await expect(page.locator('.changes-times')).toContainText('Referência: leitura de');
+  await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   // Same instant and saved, but with differences: the current reading is not the reference.
   await expect(adopt).toBeEnabled();
   // Control: the same instant without differences is the reference itself, nothing to adopt.

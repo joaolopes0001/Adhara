@@ -44,7 +44,7 @@ test('changes context: another open project leaves relations and observations no
     if ((await tool.getAttribute('aria-expanded')) !== 'true') await tool.click();
     const note = page.locator('.changes-context');
     await expect(note).toHaveText(
-      'Relações e observações de primeiro não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a referência.',
+      'Relações e observações de primeiro não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
     );
     expect(await readable(note.locator('span'))).toBeGreaterThanOrEqual(4.5);
     // A state, not a warning: never the warning tone.
@@ -60,8 +60,8 @@ test('changes context: another open project leaves relations and observations no
     );
 
     // The baseline update, in the header of the tool, compares again in the new context.
-    await expect(page.getByRole('button', { name: 'Atualizar referência' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Atualizar referência' }).click();
+    await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
     await expect(note).toHaveCount(0);
     await expect(panel).toContainText('Nenhuma alteração.');
     await expect(tool.locator('.dock-count')).toHaveCount(0);
@@ -96,9 +96,9 @@ test('changes context: two projects opened in the same second still offer the ba
     const tool = page.getByRole('button', { name: 'Alterações', exact: true });
     if ((await tool.getAttribute('aria-expanded')) !== 'true') await tool.click();
     await expect(page.locator('.changes-context')).toHaveCount(1);
-    const adopt = page.getByRole('button', { name: 'Atualizar referência' });
+    const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
     await expect(adopt).toBeEnabled();
-    await expect(adopt).not.toHaveAttribute('title', 'A referência já é a leitura atual');
+    await expect(adopt).not.toHaveAttribute('title', 'A leitura atual já está salva');
     await adopt.click();
     await expect(page.locator('.changes-context')).toHaveCount(0);
     expect(errors).toEqual([]);

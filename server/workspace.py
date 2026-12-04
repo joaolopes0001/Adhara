@@ -365,14 +365,14 @@ class Workspace:
                 refused = self.state.get(REFUSALS, {}).get(root)
                 if refused and refused['file'] == digest:
                     warnings.append({'code': 'reference-update-not-saved', 'message':
-                        say('The last update of this baseline was not saved in the state directory of the app ({directory}): '
-                            '{reason}. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.',
+                        say('The last update of this saved scan was not written to the state directory of the app ({directory}): '
+                            '{reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
                             directory=self.state_dir, reason=restored(refused['reason'], refused.get('phrase')))})
                 references[root], fresh[root] = saved, {'saved': True, 'warnings': warnings}
                 continue
             references[root] = {**compact, 'origin': 'first-reading'}
             fresh[root] = {'saved': None, 'warnings': [{'code': 'reference-ignored', 'message':
-                say('Saved baseline ignored: {reason}. This scan became the baseline.', reason=problem)}] if problem else []}
+                say('Saved scan ignored: {reason}. This scan was saved in its place.', reason=problem)}] if problem else []}
         return references, current, readings.compare(references, current, model), fresh
 
     def _take(self, reading):
@@ -409,14 +409,14 @@ class Workspace:
                 back[root] = True
                 refusals[root] = {'reason': str(problem), 'file': digest, **({'phrase': wire(problem)} if is_text(problem) else {})}
             self.reference_status[root]['warnings'].append({'code': 'reference-not-saved', 'message':
-                say('Baseline not saved in the state directory of the app ({directory}): {reason}. '
+                say('Saved scan not written to the state directory of the app ({directory}): {reason}. '
                     'It holds only until the server restarts.', directory=self.state_dir, reason=problem)})
         kept = self._keep_refusals(refusals, write=update and not inside and blocked is None)
         for root in back:
             warning = self.reference_status[root]['warnings'][-1]
             warning['message'] = (
-                say('{warning} Afterwards, the comparison goes back to the baseline saved before, with a warning.', warning=warning['message']) if kept else
-                say('{warning} Afterwards, the comparison goes back to the baseline saved before, without a warning: '
+                say('{warning} Afterwards, the comparison goes back to the scan saved before, with a warning.', warning=warning['message']) if kept else
+                say('{warning} Afterwards, the comparison goes back to the scan saved before, without a warning: '
                     'the reason could not be kept in the app state.', warning=warning['message']))
         readings.annotate(self.delta, self.reference_status)
 
@@ -444,7 +444,7 @@ class Workspace:
     def adopt_reference(self):
         """Use the current reading of every opened root as its reference (explicit user action) and save it."""
         if not self.current:
-            raise ValueError(say('Open a folder before setting the baseline.'))
+            raise ValueError(say('Open a folder before saving the scan.'))
         references = {**self.references, **{root: {**compact, 'origin': 'user'} for root, compact in self.current.items()}}
         self.references, self.delta = references, readings.compare(references, self.current, self.model)
         # A new reference replaces the warnings about the one it replaces.
@@ -519,7 +519,7 @@ class Workspace:
         problem = self.store.delete(path)
         if problem is None:
             return snapshot
-        self.restore_errors = [say('Project forgotten, but its saved baseline was not deleted from the state directory '
+        self.restore_errors = [say('Project forgotten, but its saved scan was not deleted from the state directory '
                                    'of the app ({directory}: {reason}): {path}', directory=self.state_dir, reason=problem, path=path)]
         return self.snapshot()
 

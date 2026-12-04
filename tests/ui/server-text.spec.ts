@@ -59,7 +59,7 @@ test('server text: a phrase the pack has is worded with its parameters whole; on
 test('server text: a phrase inside a phrase is worded on its own, and a number for the language', () => {
   const nested = {
     phrase:
-      'Baseline not saved in the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
+      'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
     params: {
       directory: '/s',
       reason: { phrase: 'write failure ({cause})', params: { cause: { phrase: 'disk full' } } },
@@ -242,14 +242,14 @@ test('server text: a reason an earlier server saved is never read: as it came in
   // `texts.restored` sends the reason of a refused update kept by an earlier server next to a phrase of its own.
   const phrase = {
     phrase:
-      'The last update of this baseline was not saved in the state directory of the app ({directory}): {reason}. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.',
+      'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     params: {
       directory: '/s',
       reason: { phrase: 'reason recorded by an earlier version of the app', earlier: '' },
     },
   };
   const sent =
-    'The last update of this baseline was not saved in the state directory of the app (/s): reason recorded by an earlier version of the app. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.';
+    'The last update of this saved scan was not written to the state directory of the app (/s): reason recorded by an earlier version of the app. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.';
   for (const reason of ['falha de gravação (disco cheio)', '<b>x</b> {y} 100%', 'manifesto']) {
     phrase.params.reason.earlier = reason;
     expect(inLanguage('en', () => serverText(sent, phrase))).toBe(sent);
@@ -516,10 +516,10 @@ function changesModel(resolved: ReturnType<typeof savedFinding>[], reason: strin
           root: agent,
           code: 'reference-update-not-saved',
           message:
-            'The last update of this baseline was not saved in the state directory of the app (/s): reason recorded by an earlier version of the app. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.',
+            'The last update of this saved scan was not written to the state directory of the app (/s): reason recorded by an earlier version of the app. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
           messagePhrase: {
             phrase:
-              'The last update of this baseline was not saved in the state directory of the app ({directory}): {reason}. The comparison uses the baseline saved before it; this warning leaves when a new baseline is saved.',
+              'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
             params: {
               directory: '/s',
               reason: {
@@ -640,14 +640,14 @@ test('Changes with a baseline of the earlier server, in Portuguese: each line as
     changesModel(savedFindings, 'falha de gravação (sem permissão)'),
   );
   expect(lines).toEqual([
-    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 6 não lidas, 22 itens fora estava em agente (cópia)/. na leitura de referência · Limite de leitura',
-    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 7 não lidas, 23 itens fora estava em manifesto (cópia)/. na leitura de referência · Limite de leitura',
-    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 5 não lidas, 23 itens fora estava em Projeto (2)/. na leitura de referência · Limite de leitura',
-    'resolvida Orçamento de texto da leitura atingido: 5 arquivo(s) de texto listado(s), mas não analisado(s) (3605 bytes). Referências e achados dentro deles não entram nesta leitura; cada um tem análise “skipped” e a lista completa está no relatório audit. estava em agente (cópia)/. na leitura de referência · Limite de leitura',
-    'resolvida Nome que não é UTF-8 válido, deixado fora da leitura: x\\xff.md estava em Projeto (2)/docs na leitura de referência · Falha de leitura',
-    'resolvida Manifesto inválido: objects e relationships devem ser listas. estava em manifesto (cópia)/ruim/agent-architecture.json na leitura de referência · Manifesto inválido',
-    'resolvida Inventário ou análise parcial: ausência de achados ou de caminhos não é conclusiva. estava em sem arquivo na leitura de referência · Leitura parcial',
-    'resolvida manifesto estava em manifesto (cópia)/AGENTS.md:2 na leitura de referência · Referência ausente',
+    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 6 não lidas, 22 itens fora estava em agente (cópia)/. na leitura salva · Limite de leitura',
+    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 7 não lidas, 23 itens fora estava em manifesto (cópia)/. na leitura salva · Limite de leitura',
+    'resolvida Limite de 10 itens por projeto: 1 pasta lida em parte, 5 não lidas, 23 itens fora estava em Projeto (2)/. na leitura salva · Limite de leitura',
+    'resolvida Orçamento de texto da leitura atingido: 5 arquivo(s) de texto listado(s), mas não analisado(s) (3605 bytes). Referências e achados dentro deles não entram nesta leitura; cada um tem análise “skipped” e a lista completa está no relatório audit. estava em agente (cópia)/. na leitura salva · Limite de leitura',
+    'resolvida Nome que não é UTF-8 válido, deixado fora da leitura: x\\xff.md estava em Projeto (2)/docs na leitura salva · Falha de leitura',
+    'resolvida Manifesto inválido: objects e relationships devem ser listas. estava em manifesto (cópia)/ruim/agent-architecture.json na leitura salva · Manifesto inválido',
+    'resolvida Inventário ou análise parcial: ausência de achados ou de caminhos não é conclusiva. estava em sem arquivo na leitura salva · Leitura parcial',
+    'resolvida manifesto estava em manifesto (cópia)/AGENTS.md:2 na leitura salva · Referência ausente',
   ]);
   expect(warnings.join('\n')).toContain(
     'agente (cópia): A última atualização desta referência não foi salva no diretório de estado do aplicativo (/s): falha de gravação (sem permissão). A comparação usa',
@@ -666,18 +666,18 @@ test.describe('Changes in English', () => {
       changesModel(savedFindings, 'falha de gravação (sem permissão)'),
     );
     expect(lines).toEqual([
-      'resolved was at agente (cópia)/. in the baseline scan · Scan limit',
-      'resolved was at manifesto (cópia)/. in the baseline scan · Scan limit',
-      'resolved was at Projeto (2)/. in the baseline scan · Scan limit',
-      'resolved 5 text files listed but not analyzed (3,605 bytes) was at agente (cópia)/. in the baseline scan · Scan limit',
-      'resolved was at Projeto (2)/docs in the baseline scan · Read failure',
-      'resolved was at manifesto (cópia)/ruim/agent-architecture.json in the baseline scan · Invalid manifest',
-      'resolved was at no file in the baseline scan · Partial scan',
+      'resolved was at agente (cópia)/. in the saved scan · Scan limit',
+      'resolved was at manifesto (cópia)/. in the saved scan · Scan limit',
+      'resolved was at Projeto (2)/. in the saved scan · Scan limit',
+      'resolved 5 text files listed but not analyzed (3,605 bytes) was at agente (cópia)/. in the saved scan · Scan limit',
+      'resolved was at Projeto (2)/docs in the saved scan · Read failure',
+      'resolved was at manifesto (cópia)/ruim/agent-architecture.json in the saved scan · Invalid manifest',
+      'resolved was at no file in the saved scan · Partial scan',
       // The destination is a field: as written, never a word of the pack.
-      'resolved manifesto was at manifesto (cópia)/AGENTS.md:2 in the baseline scan · Broken reference',
+      'resolved manifesto was at manifesto (cópia)/AGENTS.md:2 in the saved scan · Broken reference',
     ]);
     expect(panel).toContain(
-      'agente (cópia): The last update of this baseline was not saved in the state directory of the app (/s): reason recorded by an earlier version of the app.',
+      'agente (cópia): The last update of this saved scan was not written to the state directory of the app (/s): reason recorded by an earlier version of the app.',
     );
     for (const piece of [
       'Limite',

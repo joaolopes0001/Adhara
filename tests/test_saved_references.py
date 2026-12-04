@@ -74,10 +74,10 @@ class SavedReferenceTests(unittest.TestCase):
         warning = next(item for item in delta['warnings'] if item['code'] == 'reference-ignored')
         self.assertEqual(warning['root'], str(self.root))
         self.assertIn(fragment, warning['message'])
-        self.assertIn('This scan became the baseline', warning['message'])
+        self.assertIn('This scan was saved in its place', warning['message'])
         # A Portuguese interface words the warning, reason included, as the server did before.
         said = portuguese(warning['message'])
-        self.assertRegex(said, r'^Referência salva ignorada: [a-zà-ú][^.]+\. Esta leitura passou a ser a referência\.$')
+        self.assertRegex(said, r'^Leitura salva ignorada: [a-zà-ú][^.]+\. Esta leitura foi salva no lugar dela\.$')
         self.assertNotIn(fragment, said)
         self.assertEqual(delta['relations']['totals'], {'added': 0, 'removed': 0})
 
@@ -289,9 +289,9 @@ class SavedReferenceTests(unittest.TestCase):
         refused = self.refuse_update(self.ws)
         warning = next(item for item in refused['warnings'] if item['code'] == 'reference-not-saved')
         self.assertIn('disk full', warning['message'])
-        self.assertIn('Afterwards, the comparison goes back to the baseline saved before, with a warning.', warning['message'])
+        self.assertIn('Afterwards, the comparison goes back to the scan saved before, with a warning.', warning['message'])
         self.assertTrue(portuguese(warning['message']).endswith('falha de gravação (disco cheio). Ela vale só até reiniciar o servidor. '
-                                                                'Depois, a comparação volta à referência salva antes, com um aviso.'))
+                                                                'Depois, a comparação volta à leitura salva antes, com um aviso.'))
         self.assertEqual(self.saved().read_bytes(), good)
         refusal = self.state_file()['referenceRefusals'][str(self.root)]
         self.assertEqual(refusal['file'], hashlib.sha256(good).hexdigest())
@@ -364,7 +364,7 @@ class SavedReferenceTests(unittest.TestCase):
                 patch.object(Workspace, 'save', side_effect=OSError(28, 'No space left on device')):
             refused = self.ws.adopt_reference()['delta']
         message = next(item['message'] for item in refused['warnings'] if item['code'] == 'reference-not-saved')
-        self.assertIn('goes back to the baseline saved before, without a warning', message)
+        self.assertIn('goes back to the scan saved before, without a warning', message)
         self.assertEqual(Workspace(self.state).snapshot()['delta']['warnings'], [])
 
     def test_a_refusal_promises_no_return_when_the_saved_file_is_invalid(self):

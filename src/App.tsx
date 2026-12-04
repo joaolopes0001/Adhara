@@ -179,7 +179,7 @@ function toolName(tool: Tool, t: Translator['t']) {
 function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
   if (tool === 'trace') return [t('Trace between files'), t('Trace between files')];
   if (tool === 'audit') return [t('Audit of references'), t('Audit of references')];
-  return [t('Changes between scans'), t('Changes since the baseline')];
+  return [t('Changes between scans'), t('Changes since the saved scan')];
 }
 /** What leaves the right side of the bottom bar, in this order, when the tools leave it too little room. */
 const STATUS_LEAVING = ['cursor', 'editing', 'unsaved'] as const;
@@ -2618,14 +2618,14 @@ export default function App() {
             {changeNotice && (
               <div className="change-notice" role="status">
                 <button
-                  title={t('Since the baseline: {changes}. Open Changes', {
+                  title={t('Since the saved scan: {changes}. Open Changes', {
                     changes: describeDelta(changeNotice),
                   })}
                   onClick={() => openTool('changes')}
                 >
                   <History size={13} />
                   <span>
-                    {t('Since the baseline: {changes}', { changes: describeDelta(changeNotice) })}
+                    {t('Since the saved scan: {changes}', { changes: describeDelta(changeNotice) })}
                   </span>
                 </button>
                 <button
@@ -3587,10 +3587,10 @@ export default function App() {
                       ? [
                           changes || !skipped
                             ? changes
-                              ? t('{changes} since the baseline scan', {
+                              ? t('{changes} since the saved scan', {
                                   changes: describeDelta(model.delta),
                                 })
-                              : t('No change since the baseline scan')
+                              : t('No change since the saved scan')
                             : '',
                           ...describeContext(model.delta),
                         ]

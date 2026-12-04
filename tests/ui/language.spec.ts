@@ -348,7 +348,7 @@ test('language: the audit and the changes are in English, and switching renders 
 
   // Changes: the header of the tool, in Portuguese and back in English.
   await openTool(page, /^(Alterações|Changes)$/);
-  await expect(page.locator('.changes-times')).toContainText('Referência:');
+  await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   // The moment of a scan in the format of the language: day/month and a 24-hour clock here,
   // month/day and AM or PM in English.
   await expect(page.locator('.changes-times')).toContainText(
@@ -356,7 +356,7 @@ test('language: the audit and the changes are in English, and switching renders 
   );
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
   await runMenuAction(page, 'Mais', 'English');
-  await expect(page.locator('.changes-times')).toContainText('Baseline:');
+  await expect(page.locator('.changes-times')).toContainText('Saved scan:');
   await expect(page.locator('.changes-times')).toContainText(
     /Current scan: \d{2}\/\d{2} \d{1,2}:\d{2} [AP]M/,
   );
@@ -593,7 +593,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.locator('.dock-tools').getByRole('button', { name: 'Changes' }).click();
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\n[Guide](docs/guide.md)\n');
   await page.getByRole('button', { name: 'Rescan projects' }).click();
-  await expect(page.locator('.change-notice')).toContainText('Since the baseline:');
+  await expect(page.locator('.change-notice')).toContainText('Since the saved scan:');
   await noPortuguese(page, 'The notice of changes');
   await page.locator('.change-notice button').first().click();
   await noPortuguese(page, 'Changes, with changes');
@@ -737,9 +737,9 @@ test('language: switching without reloading rewrites the notices kept on the scr
   writeFileSync(join(root, 'AGENTS.md'), '# Notice\n\n[Notes](notes.md)\n[Extra](extra.md)\n');
   await page.getByRole('button', { name: 'Rescan projects' }).click();
   const notice = page.locator('.change-notice').first();
-  const words = 'Since the baseline: 1 relation added · 1 file changed · 1 file added';
+  const words = 'Since the saved scan: 1 relation added · 1 file changed · 1 file added';
   const palavras =
-    'Desde a referência: 1 relação adicionada · 1 arquivo alterado · 1 arquivo adicionado';
+    'Desde a leitura salva: 1 relação adicionada · 1 arquivo alterado · 1 arquivo adicionado';
   await expect(notice).toHaveText(words);
   await runMenuAction(page, 'More', 'Português');
   // The whole notice in Portuguese, the words of the changes too, in the text and in the title.

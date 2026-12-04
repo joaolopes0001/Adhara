@@ -287,7 +287,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
 
   // First reading of the root in this server: it is the reference, nothing changed yet.
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
-  await expect(page.locator('.changes-times')).toContainText('Referência: leitura de');
+  await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
   // A reference set by this server is saved in the app state: it survives a restart.
@@ -300,7 +300,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     referenceOrigin: 'first-reading',
     referenceSaved: true,
   });
-  await expect(page.getByRole('button', { name: 'Atualizar referência' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeDisabled();
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
 
   // Swap one link outside the interface, then reread.
@@ -331,7 +331,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(added).toContainText('AGENTS.md:4 → honeypot/irrelevante.md');
   await expect(added).toContainText('[Nova dependência](honeypot/irrelevante.md)');
   await expect(removed).toContainText('AGENTS.md:4 → core/contrato.md');
-  await expect(removed).toContainText('estava na linha 4 da leitura de referência');
+  await expect(removed).toContainText('estava na linha 4 da leitura salva');
   await expect(removed).toContainText('core/contrato.md');
   await expect(page.locator('.changes-section[aria-label="Arquivos"] .change-row')).toHaveText([
     /alterado.*AGENTS\.md/,
@@ -401,10 +401,8 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(relations.locator('.change-row')).toHaveCount(2);
   expect(current).toContain('Leitura atual:');
   const reference = await page.locator('.changes-times > span').first().textContent();
-  await page.getByRole('button', { name: 'Atualizar referência' }).click();
-  await expect(page.locator('.changes-confirmation')).toContainText(
-    'Referência atualizada: leitura de',
-  );
+  await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
+  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
   await expect(
     page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
@@ -412,7 +410,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   const adopted = (await workspace()).delta;
   expect(adopted.reference.at).toBe(adopted.current.at);
   expect(adopted.roots[0].referenceOrigin).toBe('user');
-  expect(reference).toContain('Referência: leitura de');
+  expect(reference).toContain('Leitura salva:');
   // The interface never wrote into the inspected root.
   expect(readFileSync(agents, 'utf8')).toBe(
     text.replace(

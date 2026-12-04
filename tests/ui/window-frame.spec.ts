@@ -746,7 +746,7 @@ for (const size of [
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     writeTree(root, { 'novo.md': '# Novo\n' });
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-    await expect(page.locator('.change-notice').first()).toContainText('Desde a referência');
+    await expect(page.locator('.change-notice').first()).toContainText('Desde a leitura salva');
     await expect(page.locator('.removed-notice')).toBeVisible();
     // Every control of the bar, of the strip and of the notices is reached by the mouse at its middle.
     const controls = [

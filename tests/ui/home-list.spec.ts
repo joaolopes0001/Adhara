@@ -360,7 +360,7 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect((await box(dialog)).width).toBe(420);
   await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await expect(dialog.locator('.confirm-body > p').first()).toHaveText(
-    'O projeto sai do aplicativo. A referência de Alterações, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
+    'O projeto sai do aplicativo. A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
   );
   // The option, unchecked, with the real number of notes; the sentence says what happens.
   const option = dialog.getByRole('checkbox', {
@@ -897,7 +897,7 @@ test('the new text is English in the code, with the Portuguese of the pack', asy
   await page.getByRole('button', { name: 'Forget project loja…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Forget loja?', exact: true });
   await expect(dialog).toContainText(
-    'The project leaves the app. Its Changes baseline, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
+    'The project leaves the app. Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
   );
   await expect(
     dialog.getByRole('checkbox', { name: 'Also erase the 1 note of this project' }),
