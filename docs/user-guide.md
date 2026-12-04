@@ -8,7 +8,7 @@ The names of menus, buttons and observations cited here are those of the interfa
 
 Once installed, look for **Adhara** in the applications menu or run `adhara` in the terminal. Dark mode is the default; **More › Switch to light theme** (or dark), in the top bar, toggles it and saves the preference in this browser.
 
-The first time a project's view opens, a short tour points to the main controls of the two bars, one card at a time. If you start typing or clicking before it appears, it waits for another opening. The rest of the window is dimmed and takes no clicks or keys until the tour ends, except **Ctrl+O**, whose dialog opens above the card. **Skip**, **Done** or Esc ends it, and **More › Quick tour** shows it again.
+The first time a project's view opens, a short tour points to the main controls of the two bars, one card at a time. If you start typing or clicking before it appears, it waits for another opening. The rest of the window is dimmed and takes no clicks or keys until the tour ends, except **Ctrl+O**, whose dialog opens above the card. **Skip**, **Done** or Esc ends it for good; a tour left another way (going to Home, reloading, closing the window) starts again on the next opening. **More › Quick tour** shows it again.
 
 ## Main flow
 

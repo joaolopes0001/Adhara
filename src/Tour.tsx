@@ -24,16 +24,18 @@ function stepText(step: TourStep, rich: Translator['rich']) {
       );
     case 'tools':
       return rich(
-        '<b>Tools</b>: path between two files, observations, changes since the baseline, filters.',
+        '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.',
         { b: bold },
       );
     case 'status':
       return rich(
-        '<b>Summary</b>: what the scan read, what each harness loads and the references counted.',
+        '<b>Summary</b>: what the scan read (<b>Scan</b>), what each harness loads (<b>Loaded</b>) and the <b>References</b>.',
         { b: bold },
       );
     case 'more':
-      return rich('<b>More</b>: panels, theme, language, Help and this tour.', { b: bold });
+      return rich('<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.', {
+        b: bold,
+      });
   }
 }
 
@@ -152,11 +154,13 @@ export function useTour(viewShown: boolean, idle: boolean) {
   // A key or a press in the view before the automatic start: the person is at work, and the start is given
   // up until the page loads again, without the key, so that it comes on a later first view.
   const working = useRef(false);
-  const begin = useCallback((record: boolean) => {
+  // The automatic start already happened in this page: a tour left without Skip, Done or Esc (Home, a
+  // window closed) comes back only on a later load.
+  const started = useRef(false);
+  const begin = useCallback((automatic: boolean) => {
     const first = STEPS.find(anchorOf);
     if (!first) return;
-    // Written on the first step, not at the end: however the tour ends, it does not start again by itself.
-    if (record) markTourSeen();
+    if (automatic) started.current = true;
     returnFocus.current = document.activeElement;
     restore.current = false;
     chosen.current = first;
@@ -164,12 +168,14 @@ export function useTour(viewShown: boolean, idle: boolean) {
     setStep(first);
   }, []);
   /** Quick tour, in More. */
-  const start = useCallback(() => begin(true), [begin]);
+  const start = useCallback(() => begin(false), [begin]);
   const choose = useCallback((next: TourStep) => {
     chosen.current = next;
     setStep(next);
   }, []);
-  const end = useCallback((giveBack: boolean) => {
+  /** `closed`: Skip, Done or Esc, the only ends that keep the tour from starting again by itself. */
+  const end = useCallback((giveBack: boolean, closed = false) => {
+    if (closed) markTourSeen();
     restore.current = giveBack;
     setStep(null);
   }, []);
@@ -182,7 +188,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
     restore.current = false;
   }, [step]);
   useEffect(() => {
-    if (step !== null || !viewShown || working.current || tourSeen()) return;
+    if (step !== null || !viewShown || working.current || started.current || tourSeen()) return;
     // The first half second is the end of the gesture that opened the view (the second click of a double
     // click on Home).
     const since = performance.now();
@@ -202,7 +208,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
   }, [step, viewShown]);
   useEffect(() => {
     if (step !== null || !viewShown || !idle) return;
-    if (tourSeen()) return;
+    if (started.current || tourSeen()) return;
     // 250 ms of the conditions in a row: they cover the Add folder dialog giving the focus back as it
     // closes and the explorer coming in. What the window does not keep in its state (the editing dialogs,
     // the menus, the editor, the focus in a field) and the control of the Map step are checked when the
@@ -210,7 +216,7 @@ export function useTour(viewShown: boolean, idle: boolean) {
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(() => {
-        if (working.current) return;
+        if (working.current || started.current) return;
         if (
           document.querySelector(`[aria-modal="true"], ${POPUPS}, .file-editor`) ||
           typesKeys(document.activeElement) ||
@@ -427,7 +433,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        end(true);
+        end(true, true);
       } else if (event.key === 'Tab') {
         const items = [...(card.current?.querySelectorAll<HTMLElement>('button') ?? [])];
         const index = items.indexOf(document.activeElement as HTMLElement);
@@ -478,12 +484,16 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
             {t('{step} of {total}', { step: position + 1, total: steps.length })}
           </span>
           {!last && (
-            <button className="tour-skip" onClick={() => end(true)}>
+            <button className="tour-skip" onClick={() => end(true, true)}>
               {t('Skip')}
             </button>
           )}
           {position > 0 && <button onClick={() => go(-1)}>{t('Previous')}</button>}
-          <button ref={primary} className="primary" onClick={() => (last ? end(true) : go(1))}>
+          <button
+            ref={primary}
+            className="primary"
+            onClick={() => (last ? end(true, true) : go(1))}
+          >
             {last ? t('Done') : t('Next')}
           </button>
         </div>

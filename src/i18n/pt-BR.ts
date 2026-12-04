@@ -32,12 +32,12 @@ export const ptBR: Pack = {
     '<b>Explorador</b>: mostra ou recolhe a árvore de pastas e arquivos.',
   '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them.':
     '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles.',
-  '<b>Tools</b>: path between two files, observations, changes since the baseline, filters.':
-    '<b>Ferramentas</b>: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-  '<b>Summary</b>: what the scan read, what each harness loads and the references counted.':
-    '<b>Resumo</b>: o que a leitura leu, o que cada harness carrega e as referências contadas.',
-  '<b>More</b>: panels, theme, language, Help and this tour.':
-    '<b>Mais</b>: painéis, tema, idioma, Ajuda e este tour.',
+  '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.':
+    '<b>Caminho</b>: entre dois arquivos. <b>Auditoria</b>: as observações. <b>Alterações</b>: desde a leitura salva. <b>Filtros</b>: arquivos no mapa.',
+  '<b>Summary</b>: what the scan read (<b>Scan</b>), what each harness loads (<b>Loaded</b>) and the <b>References</b>.':
+    '<b>Resumo</b>: o que a leitura leu (<b>Leitura</b>), o que cada harness carrega (<b>Carregado</b>) e as <b>Referências</b>.',
+  '<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.':
+    '<b>Mais</b>: painéis, tema, idioma, <b>Tour rápido</b> e <b>Ajuda</b>.',
   '{step} of {total}': '{step} de {total}',
   'Skip': 'Pular',
   'Previous': 'Anterior',

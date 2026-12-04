@@ -26,17 +26,20 @@ const TEXTS = {
   en: {
     explorer: 'Explorer: shows or hides the tree of folders and files.',
     'view-mode': 'Structure lists folders and files; Map draws the references between them.',
-    tools: 'Tools: path between two files, observations, changes since the baseline, filters.',
-    status: 'Summary: what the scan read, what each harness loads and the references counted.',
-    more: 'More: panels, theme, language, Help and this tour.',
+    tools:
+      'Trace: a path between two files. Audit: the observations. Changes: since the saved scan. Filters: files on the map.',
+    status:
+      'Summary: what the scan read (Scan), what each harness loads (Loaded) and the References.',
+    more: 'More: panels, theme, language, Quick tour and Help.',
   },
   pt: {
     explorer: 'Explorador: mostra ou recolhe a árvore de pastas e arquivos.',
     'view-mode': 'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles.',
     tools:
-      'Ferramentas: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-    status: 'Resumo: o que a leitura leu, o que cada harness carrega e as referências contadas.',
-    more: 'Mais: painéis, tema, idioma, Ajuda e este tour.',
+      'Caminho: entre dois arquivos. Auditoria: as observações. Alterações: desde a leitura salva. Filtros: arquivos no mapa.',
+    status:
+      'Resumo: o que a leitura leu (Leitura), o que cada harness carrega (Carregado) e as Referências.',
+    more: 'Mais: painéis, tema, idioma, Tour rápido e Ajuda.',
   },
 } as const;
 type Step = keyof (typeof TEXTS)['en'];
@@ -212,7 +215,7 @@ test('placeCard: below a control at the top, above one at the foot, right edges 
   expect(placeCard(at(995, 5, 4), size, view).left).toBe(1000 - 264 - 8);
 });
 
-test('first use, with a server of its own: nothing on an empty Home; after Add folder, step 1 with the focus on Next and the key written', async ({
+test('first use, with a server of its own: nothing on an empty Home; after Add folder, step 1 with the focus on Next, and the key written only when the tour ends', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -239,6 +242,8 @@ test('first use, with a server of its own: nothing on an empty Home; after Add f
     await expect(card(page)).toBeVisible();
     await onStep(page, await expected(page), 0);
     await expect(primary(page)).toBeFocused();
+    expect(await stored(page)).toBeNull();
+    await card(page).getByRole('button', { name: 'Skip' }).click();
     expect(await stored(page)).toBe('seen');
   } finally {
     await stopServer(server.child);
@@ -253,8 +258,8 @@ test('the steps: in the order of the window, the cutout on each control, Previou
   page.on('pageerror', (error) => errors.push(error.message));
   const close = await enter(page, project());
   await expect(card(page)).toBeVisible();
-  // Written as step 1 appears, before any click.
-  expect(await stored(page)).toBe('seen');
+  // Not written while the tour is on: only an end the user chooses counts as seen.
+  expect(await stored(page)).toBeNull();
   const steps = await expected(page);
   await expect(card(page)).toHaveAttribute('role', 'dialog');
   await expect(card(page)).toHaveAttribute('aria-modal', 'true');
@@ -293,7 +298,57 @@ test('the steps: in the order of the window, the cutout on each control, Previou
   }
   await expect(card(page)).toHaveCount(0);
   await expect(page.locator('.tour-shade')).toHaveCount(0);
+  expect(await stored(page)).toBe('seen');
   expect(errors).toEqual([]);
+  await close();
+});
+
+test('every name in bold on a card is a control of the window today: the tools, the tabs of the Summary and the items of More, in English and Portuguese', async ({
+  page,
+}) => {
+  const close = await openOnly(page, [project()]);
+  for (const [lang, more, summary] of [
+    ['en', 'More', 'Summary'],
+    ['pt', 'Mais', 'Resumo'],
+  ] as const) {
+    await page.goto('/');
+    await page.evaluate((value) => {
+      localStorage.removeItem('aae-tour');
+      localStorage.setItem('aae-lang', value);
+    }, lang);
+    await page.reload();
+    await enterProject(page);
+    await expect(card(page)).toBeVisible();
+    const named: string[] = [];
+    for (const _ of await expected(page, lang)) {
+      named.push(...(await card(page).locator('p b').allTextContents()));
+      await primary(page).click();
+    }
+    await expect(card(page)).toHaveCount(0);
+    expect(named.length, lang).toBeGreaterThan(8);
+    // Where each name is: a button of the bars, a tab of the Summary or an item of More.
+    await page.locator('.app-header').getByRole('button', { name: summary }).first().click();
+    const tabs = await page.locator('[role="tab"][data-tab]').allTextContents();
+    await page.keyboard.press('Escape');
+    await page.locator('.app-header').getByRole('button', { name: more, exact: true }).click();
+    const items = await page.getByRole('menuitem').allTextContents();
+    await page.keyboard.press('Escape');
+    // A button with only an icon is named by its label (the Explorer).
+    const buttons = await page
+      .locator('button:visible')
+      .evaluateAll((list) =>
+        list.map((button) => button.textContent?.trim() || button.getAttribute('aria-label') || ''),
+      );
+    const controls = [...buttons, ...tabs, ...items].map((text) => text.replace(/\s+/g, ' '));
+    for (const name of named)
+      expect(
+        // The name, alone or followed by a count: "Auditoria", "Auditoria · 2".
+        controls.some(
+          (text) => text.startsWith(name) && !/^[\p{L}]/u.test(text.slice(name.length)),
+        ),
+        `${lang}: ${name}`,
+      ).toBe(true);
+  }
   await close();
 });
 
@@ -332,7 +387,7 @@ test('the card never covers its control: 1512×671 at 1.25 and 749×396, in Engl
       }
 });
 
-test('Done, Skip, Esc and a reload in the middle all count as seen: the tour does not come back, the focus goes to the view; a stored key of any value keeps it away', async ({
+test('Done, Skip and Esc count as seen: the tour does not come back, the focus goes to the view; a reload in the middle brings it back on the next load; a stored key of any value keeps it away', async ({
   page,
 }) => {
   const close = await openOnly(page, [project()]);
@@ -353,14 +408,6 @@ test('Done, Skip, Esc and a reload in the middle all count as seen: the tour doe
         await page.keyboard.press('Escape');
       },
     ],
-    [
-      'reload on step 2',
-      async () => {
-        await primary(page).click();
-        await expect(card(page)).toHaveAttribute('data-step', 'view-mode');
-        await page.reload();
-      },
-    ],
   ];
   await page.goto('/');
   for (const [name, ending] of endings) {
@@ -378,6 +425,21 @@ test('Done, Skip, Esc and a reload in the middle all count as seen: the tour doe
     await expect(card(page), name).toHaveCount(0);
     expect(await stored(page), name).toBe('seen');
   }
+  // A reload on step 2 is not an end the user chose: no key, and the tour starts again on the next load,
+  // from step 1.
+  await page.evaluate(() => localStorage.removeItem('aae-tour'));
+  await page.reload();
+  await enterProject(page);
+  await expect(card(page)).toBeVisible();
+  await primary(page).click();
+  await expect(card(page)).toHaveAttribute('data-step', 'view-mode');
+  await page.reload();
+  expect(await stored(page)).toBeNull();
+  await enterProject(page);
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).toHaveAttribute('data-step', 'explorer');
+  await card(page).getByRole('button', { name: 'Skip' }).click();
+  expect(await stored(page)).toBe('seen');
   await page.evaluate(() => localStorage.setItem('aae-tour', 'anything'));
   await page.reload();
   await enterProject(page);
@@ -728,6 +790,9 @@ test('a key or a press in the view before the automatic start gives it up until 
   await later.goto('/');
   await enterProject(later);
   await expect(card(later)).toBeVisible();
+  // Still no key while it is on: Skip writes it.
+  expect(await stored(later)).toBeNull();
+  await card(later).getByRole('button', { name: 'Skip' }).click();
   expect(await stored(later)).toBe('seen');
   await later.close();
   const headers = await sessionHeaders(page);
