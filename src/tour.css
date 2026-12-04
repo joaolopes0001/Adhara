@@ -63,10 +63,10 @@ html[data-theme='dark'] .tour-shade {
 html[data-theme] .tour-shade.tour-cutout {
   background: transparent;
 }
-/* A menu or the scan summary (30) that opens while the tour is on stays under the backdrop: the window
+/* A menu or the Summary box (30) that opens while the tour is on stays under the backdrop: the window
    behind the card is inert, and what is drawn above the backdrop would look like it takes clicks. The
    attribute, not :has(.tour-card): that made every change of the page match the whole document again. */
 html[data-theme][data-tour-on]
-  :is(.dock-menu, .status-summary, .root-menu > div, .pane-arrange > div) {
+  :is(.dock-menu, .summary-popover, .root-menu > div, .pane-arrange > div) {
   z-index: 23;
 }

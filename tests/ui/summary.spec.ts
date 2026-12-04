@@ -1,32 +1,38 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditTab } from './audit-list';
 import { pickFile, still } from './edit-helpers';
 import {
   ALERT_ICONS,
+  closeSummary,
   colorOf,
   enterProject,
   newProfile,
   openOnly,
-  openStatus,
+  openSummary,
+  partialStatus,
   readable,
+  scanCounts,
   sessionHeaders,
   showMap,
-  statusRow,
-  statusTrigger,
+  summaryContent,
+  summaryRow,
+  summaryTool,
+  summaryTotal,
   toneColor,
   writeTree,
 } from './helpers';
 
-// The right side of the bottom bar is one trigger with the coverage ("26 de 26 arquivos lidos", in the
-// warning colour when the scan is partial), which opens the scan summary: when and in which mode, then each
-// number once with its base. The causes of a partial scan and the targets not found open the Audit.
-// The tools count in one format ("Auditoria · 5"), and the explorer and the
-// Structure count with the bases of the summary.
+// The Summary (the default variant: the bottom panel, beside Trace, Audit and Changes) gathers the numbers
+// of the scan in three tabs of lists: Scan (the files listed, in parts that add up to them), Loaded (what each
+// harness loads from the project's files) and References (of the project, then of the folder of the active
+// view). The bottom bar keeps only "Leitura parcial", in the warning colour, when a limit or a failure cut the
+// scan. The causes of a partial scan and the targets not found open the Audit. The tools count in one format
+// ("Auditoria · 5"), and the explorer counts with the bases of the Summary.
 
 /** The synthetic audit lab (tests/create_audit_lab.py): a partial scan, symlinks, three projects. */
 function lab() {
@@ -95,39 +101,18 @@ const textSizes = (scope: Locator) =>
     return sizes;
   });
 
-/**
- * The quantities on the screen of the bar, the open summary and the Structure's header, as "number word"
- * keys (the first number and the stem of the last word): "37 de 39 arquivos lidos" is 37:lido.
- */
-async function quantities(page: Page) {
-  const parts = await page.evaluate(() => {
-    const found: string[] = [];
-    for (const tool of document.querySelectorAll('.dock-tools > button')) {
-      const count = tool.querySelector('.tool-count');
-      if (count) found.push(`${count.textContent!.replace('·', '').trim()} ${tool.ariaLabel}`);
-    }
-    found.push(document.querySelector('#status-summary-button')!.textContent!);
-    for (const lead of document.querySelectorAll('#status-summary .status-summary-lead'))
-      found.push(lead.textContent!);
-    found.push(
-      ...document.querySelector('#status-summary .status-summary-mode')!.textContent!.split(' · '),
-    );
-    found.push(...document.querySelector('.structure-summary')!.textContent!.split(' · '));
-    return found.map((part) => part.trim()).filter((part) => /\d/.test(part));
-  });
-  return parts.map((part) => {
-    const number = part.match(/\d[\d.]*/)![0];
-    const word = part
-      .replace(/[^\p{L} ]/gu, ' ')
-      .trim()
-      .split(/\s+/)
-      .at(-1)!
-      .toLowerCase();
-    return { part, key: `${number}:${word.slice(0, 4)}` };
-  });
-}
+/** The keys of the rows of the open tab, in order. */
+const rowKeys = (page: Page) =>
+  page
+    .locator('.summary-tabpanel [data-row]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row')));
+/** The number of a row as a number (the Portuguese separator of thousands taken out). */
+const rowNumber = async (page: Page, key: string) =>
+  Number(
+    (await summaryRow(page, key).locator('.summary-number').textContent())!.replace(/\D/g, ''),
+  );
 
-test('status summary: the lab (a partial scan) has the coverage in the warning colour, and its summary lists each number once, with its base', async ({
+test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and the Scan tab adds up to the files listed, each number once, with its base', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -136,148 +121,191 @@ test('status summary: the lab (a partial scan) has the coverage in the warning c
   await page.goto('/');
   const model = await workspace(page);
   const files = model.stats.files;
-  const coverage = `${model.stats.parsed} de ${files} arquivos lidos`;
 
-  // The bar: one trigger at the right, in the warning colour.
-  const trigger = statusTrigger(page);
-  await expect(trigger).toHaveText(coverage);
-  await expect(trigger).toHaveAttribute('data-tour', 'status');
-  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
-  expect(await colorOf(trigger)).toBe(await toneColor(page, 'warning'));
+  // The bar: one control at the right, in the warning colour, with no number; the Summary is a tool.
+  const partial = partialStatus(page);
+  await expect(partial).toHaveText('Leitura parcial');
+  expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
   const bar = page.locator('.app-footer');
-  for (const gone of ['Pronto', 'Somente leitura', 'projetos', 'relações', 'citados'])
+  await expect(bar.locator('.status-bar')).not.toContainText(/\d/);
+  for (const gone of ['Pronto', 'Somente leitura', 'projetos', 'relações', 'citados', 'lidos'])
     await expect(bar).not.toContainText(gone);
   await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
+  const tool = summaryTool(page);
+  await expect(tool).toHaveAccessibleName('Resumo');
+  await expect(page.locator('.dock-tools [data-tour="status"]')).toHaveCount(1);
 
-  // The summary opens above the trigger, aligned to its right, with the focus.
-  await trigger.click();
-  const summary = page.getByRole('dialog', { name: 'Resumo da leitura' });
-  await expect(summary).toBeFocused();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  const [box, button] = [(await summary.boundingBox())!, (await trigger.boundingBox())!];
-  expect(box.y + box.height).toBeLessThanOrEqual(button.y);
-  expect(Math.abs(box.x + box.width - (button.x + button.width))).toBeLessThanOrEqual(1);
-  await expect(summary.locator('.status-summary-when')).toHaveText(
-    /^Leitura de hoje, \d{2}:\d{2}$/,
+  // "Leitura parcial" opens the Summary on Scan, of every project (Home, three projects), with the focus.
+  await partial.click();
+  const panel = page.getByRole('region', { name: 'Resumo · todos os projetos' });
+  await expect(panel).toBeVisible();
+  const scanTab = panel.getByRole('tab', { name: 'Leitura', exact: true });
+  await expect(scanTab).toHaveAttribute('aria-selected', 'true');
+  await expect(scanTab).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.getByRole('tab')).toHaveText(['Leitura', 'Carregado', 'Referências']);
+  await expect(panel.getByLabel('Projeto do resumo')).toHaveValue('');
+  await expect(panel.locator('.summary-meta')).toHaveText(
+    /^Leitura de hoje, \d{2}:\d{2} · 3 projetos abertos · somente leitura$/,
   );
-  await expect(summary.locator('.status-summary-mode')).toHaveText(
-    '3 projetos abertos · somente leitura',
-  );
-  await expect(summary.locator('h3')).toHaveText(['Arquivos', 'Referências']);
-  const rows = summary.locator('[data-row]');
-  await expect(rows).toHaveCount(6);
-  expect(
-    await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-row'))),
-  ).toEqual(['coverage', 'text', 'unreadable', 'symlinks', 'relations', 'unresolved']);
-  const unresolved = model.nodes.filter(
-    (node: { kind: string }) => node.kind === 'unresolved',
-  ).length;
-  await expect(summary.locator('.status-summary-lead')).toHaveText([
-    coverage,
-    '1 arquivo não lido',
-    '1 falha de leitura',
-    '2 links simbólicos',
-    `${model.stats.edges} relações`,
-    `${unresolved} citados não encontrados`,
+  // The base once, in the heading of the block, with the total; the parts below it.
+  await expect(panel.locator('.summary-heading')).toHaveText([
+    `Arquivos listados nos projetos abertos, sem pastas nem links simbólicos${files}`,
   ]);
-  const bases = [
-    'arquivos listados, sem pastas nem links simbólicos',
+  expect(await rowKeys(page)).toEqual(['read', 'other', 'limit', 'unreadable', 'symlinks']);
+  const counted = (predicate: (node: Record<string, string>) => boolean) =>
+    model.nodes.filter(
+      (node: Record<string, string>) =>
+        !['directory', 'unresolved', 'symlink'].includes(node.kind) && predicate(node),
+    ).length;
+  expect(await rowNumber(page, 'read')).toBe(model.stats.parsed);
+  expect(await rowNumber(page, 'limit')).toBe(
+    counted((node) => ['size', 'budget'].includes(node.skippedBy)),
+  );
+  expect(await rowNumber(page, 'unreadable')).toBe(
+    counted((node) => node.skippedBy === 'unreadable'),
+  );
+  expect(await rowNumber(page, 'symlinks')).toBe(
+    model.nodes.filter((node: { kind: string }) => node.kind === 'symlink').length,
+  );
+  // The four parts add up to the files listed.
+  expect(
+    (await rowNumber(page, 'read')) +
+      (await rowNumber(page, 'other')) +
+      (await rowNumber(page, 'limit')) +
+      (await rowNumber(page, 'unreadable')),
+  ).toBe(files);
+  await expect(panel.locator('.summary-row .summary-name')).toHaveText([
+    'Lidos em busca de referências',
+    'De outros tipos, só listados',
+    'Não lidos por um limite',
+    'Falhas de leitura',
+    'Links simbólicos',
+  ]);
+  const details = await panel.locator('.summary-row > .summary-detail').allTextContents();
+  expect(details[0]).toBe('.md .markdown .txt .json .yaml .yml .toml');
+  // The extensions of the files of other types, the most first; none in the lab.
+  expect(details[1]).toBe('');
+  expect(await rowNumber(page, 'other')).toBe(0);
+  expect(details.slice(2)).toEqual([
     'acima do limite de tamanho',
     'falha ao abrir, listar ou decodificar',
     'listados, não seguidos',
-    'cada referência, com repetições e convenções',
-    'destino escrito sem arquivo',
-  ];
-  await expect(summary.locator('.status-summary-base')).toHaveText(bases);
-  for (const base of bases) expect(base.split(' ').length).toBeLessThanOrEqual(7);
-  // Colour only for the warnings: the coverage and the two causes; the rest in the text colour.
+  ]);
+  // Colour only for the warnings: the two causes; the rest in the text colour.
   const warning = await toneColor(page, 'warning');
-  for (const key of ['coverage', 'text', 'unreadable'])
-    expect(await colorOf(statusRow(page, key).locator('.status-summary-lead'))).toBe(warning);
-  for (const key of ['symlinks', 'relations', 'unresolved'])
-    expect(await colorOf(statusRow(page, key).locator('.status-summary-lead'))).not.toBe(warning);
-  // The links are underlined text, at least 24 px tall; no icon and no type under 11 px.
-  const links = summary.getByRole('button');
-  await expect(links).toHaveCount(3);
+  for (const key of ['limit', 'unreadable'])
+    expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).toBe(warning);
+  for (const key of ['read', 'other', 'symlinks'])
+    expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).not.toBe(warning);
+  expect(await colorOf(summaryTotal(page, 'files'))).not.toBe(warning);
+  // The links are underlined text, at least 24 px tall; no icon, no card and no type under 11 px.
+  const links = panel.locator('.summary-tabpanel').getByRole('button');
+  await expect(links).toHaveText(['Não lidos por um limite', 'Falhas de leitura']);
   for (const link of await links.all()) {
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-    expect(
-      await link
-        .locator('.status-summary-lead')
-        .evaluate((lead) => getComputedStyle(lead).textDecorationLine),
-    ).toBe('underline');
+    expect(await link.evaluate((item) => getComputedStyle(item).textDecorationLine)).toBe(
+      'underline',
+    );
   }
-  await expect(summary.locator(ALERT_ICONS)).toHaveCount(0);
-  await expect(summary.locator('svg')).toHaveCount(0);
-  expect(Math.min(...(await textSizes(summary)))).toBeGreaterThanOrEqual(11);
+  await expect(panel.locator(ALERT_ICONS)).toHaveCount(0);
+  await expect(panel.locator('.summary-tabpanel svg')).toHaveCount(0);
+  expect(Math.min(...(await textSizes(panel)))).toBeGreaterThanOrEqual(11);
   expect(Math.min(...(await textSizes(page.locator('.app-footer'))))).toBeGreaterThanOrEqual(11);
+  // The numbers in one column, at the right edge of the list.
+  const rights = await panel
+    .locator('.summary-tabpanel .summary-number')
+    .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().right)));
+  expect(new Set(rights).size).toBe(1);
 
-  // The keyboard: Tab goes through the links, Esc closes and gives the focus back to the trigger.
+  // The keyboard: one tab stop for the tabs, the arrows, Home and End move between them.
+  await page.keyboard.press('ArrowRight');
+  const loadedTab = panel.getByRole('tab', { name: 'Carregado', exact: true });
+  await expect(loadedTab).toBeFocused();
+  await expect(loadedTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(panel.getByRole('tab', { name: 'Referências', exact: true })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(scanTab).toBeFocused();
+  await expect(panel.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  // Tab goes to the project, then through the links; Esc closes and gives the focus to the tool.
   await page.keyboard.press('Tab');
-  await expect(statusRow(page, 'text').getByRole('button')).toBeFocused();
+  await expect(panel.getByLabel('Projeto do resumo')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(statusRow(page, 'unreadable').getByRole('button')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(statusRow(page, 'unresolved').getByRole('button')).toBeFocused();
+  await expect(summaryRow(page, 'limit').getByRole('button')).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(summary).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  // A click outside closes it, as it does the menus.
-  await trigger.click();
-  await expect(summary).toBeVisible();
-  const header = (await page.locator('.app-header').boundingBox())!;
-  await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
-  await expect(summary).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
+  await expect(tool).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-expanded', 'false');
+  // The × closes it too, with the focus on the tool.
+  await tool.click();
+  await expect(panel).toBeVisible();
+  await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(tool).toBeFocused();
 
   // Each link opens the Audit on its cause.
-  await openStatus(page);
-  await statusRow(page, 'text').getByRole('button').click();
-  await expect(summary).toHaveCount(0);
+  await openSummary(page, 'scan');
+  await summaryRow(page, 'limit').getByRole('button').click();
+  await expect(summaryContent(page)).toHaveCount(0);
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
-  await openStatus(page);
-  await statusRow(page, 'unreadable').getByRole('button').click();
+  await openSummary(page, 'scan');
+  await summaryRow(page, 'unreadable').getByRole('button').click();
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unreadable');
-  await openStatus(page);
-  await statusRow(page, 'unresolved').getByRole('button').click();
+  // References: the written references (no scope arrow) and the distinct targets not found.
+  await openSummary(page, 'references');
+  expect(await rowNumber(page, 'written')).toBe(
+    model.edges.filter((edge: { kind: string }) => edge.kind !== 'scope').length,
+  );
+  expect(await rowNumber(page, 'unresolved')).toBe(
+    model.nodes.filter((node: { kind: string }) => node.kind === 'unresolved').length,
+  );
+  // On Home there is no folder: only the block of the projects.
+  await expect(page.locator('.summary-tabpanel .summary-block')).toHaveCount(1);
+  await summaryRow(page, 'unresolved').getByRole('button').click();
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
   await close();
   expect(errors).toEqual([]);
 });
 
-test('status summary: no quantity is shown twice among the bar, the summary and the Structure header (the lab)', async ({
+test('Summary: it opens on the project of the active view, with the folder of the view in References; the Structure keeps its counts (the lab)', async ({
   page,
 }) => {
-  const roots = lab();
-  const close = await openOnly(page, roots);
+  const close = await openOnly(page, lab());
   await page.goto('/');
+  const model = await workspace(page);
   await enterProject(page, 'aurora');
+  const aurora = model.roots.find((root: { name: string }) => root.name === 'aurora').path;
   // The root of aurora, then a folder with files that were not read.
   for (const folder of [null, 'limites']) {
     if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
-    await openStatus(page);
-    const found = await quantities(page);
-    const keys = found.map((item) => item.key);
-    // The coverage is the trigger, and the summary repeats it only as the row with its base.
-    const coverage = keys[found.findIndex((item) => item.part.endsWith('arquivos lidos'))];
-    expect(
-      keys.filter((key) => key === coverage),
-      found.map((item) => item.part).join(' | '),
-    ).toHaveLength(2);
-    // The links of the folder shown, in the Structure, and those of the scan, in the summary: two bases
-    // that give the same number in the root of aurora, where all of the lab's links are.
-    const symlinks = folder ? '' : '2:simb';
-    if (symlinks)
-      expect(
-        keys.filter((key) => key === symlinks),
-        found.map((item) => item.part).join(' | '),
-      ).toHaveLength(2);
-    const others = keys.filter((key) => key !== coverage && key !== symlinks);
-    expect(new Set(others).size, found.map((item) => item.part).join(' | ')).toBe(others.length);
-    await page.keyboard.press('Escape');
+    const content = await openSummary(page, 'scan');
+    await expect(page.getByRole('region', { name: 'Resumo · aurora' })).toBeVisible();
+    await expect(content.getByLabel('Projeto do resumo')).toHaveValue(aurora);
+    await expect(content.locator('.summary-heading')).toHaveText([
+      /^Arquivos listados em aurora, sem pastas nem links simbólicos\d+$/,
+    ]);
+    // The files of aurora only, as the Audit's project filter counts them.
+    const inAurora = model.nodes.filter(
+      (node: { kind: string; path: string }) =>
+        !['directory', 'unresolved', 'symlink'].includes(node.kind) &&
+        node.path.startsWith(`${aurora}/`),
+    ).length;
+    expect(Number((await summaryTotal(page, 'files').textContent())!.replace(/\D/g, ''))).toBe(
+      inAurora,
+    );
+    await openSummary(page, 'references');
+    const headings = content.locator('.summary-heading');
+    await expect(headings.first()).toHaveText(
+      'No projeto aurora: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
+    );
+    await expect(headings.nth(1)).toHaveText(
+      `Na pasta ${folder ?? 'aurora'}: referências escritas nos seus arquivos e subpastas`,
+    );
+    await closeSummary(page);
   }
   // The Structure counts the folder shown; "not read" only where a limit or a failure kept files out.
   const header = page.locator('.structure-summary').first();
@@ -290,10 +318,17 @@ test('status summary: no quantity is shown twice among the bar, the summary and 
   );
   await page.locator('.structure-up').click();
   await expect(header).not.toContainText('lido');
+  // Every project from the selector, as the Audit's: the numbers of the three.
+  const content = await openSummary(page, 'scan');
+  await content.getByLabel('Projeto do resumo').selectOption('');
+  await expect(page.getByRole('region', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  expect(Number((await summaryTotal(page, 'files').textContent())!.replace(/\D/g, ''))).toBe(
+    model.stats.files,
+  );
   await close();
 });
 
-test('status summary: the counts of the explorer and of the tools have the bases of the summary and one format', async ({
+test('Summary: the counts of the explorer and of the tools have the bases of the Summary and one format', async ({
   page,
 }) => {
   const close = await openOnly(page, lab());
@@ -301,13 +336,15 @@ test('status summary: the counts of the explorer and of the tools have the bases
   const model = await workspace(page);
   await enterProject(page, 'aurora');
   const explorer = page.locator('.explorer');
-  // "Todos" counts the files of the coverage (no symbolic link); the tab counts with "·" too.
+  // "Todos" counts the files listed in the Summary (no symbolic link); the tab counts with "·" too.
   await expect(explorer.getByLabel('Classe dos arquivos').locator('option').first()).toHaveText(
     `Todos · ${model.stats.files}`,
   );
-  await expect(statusTrigger(page)).toHaveText(
-    new RegExp(` de ${model.stats.files} arquivos lidos$`),
-  );
+  // The Summary opens on aurora, the project of the view; with every project, the same count.
+  const content = await openSummary(page, 'scan');
+  await content.getByLabel('Projeto do resumo').selectOption('');
+  await expect(summaryTotal(page, 'files')).toHaveText(String(model.stats.files));
+  await closeSummary(page);
   await expect(explorer.locator('.small-tabs button').nth(1)).toHaveText(
     `Skills e objetos · ${model.objects.length}`,
   );
@@ -387,7 +424,7 @@ test('status summary: the counts of the explorer and of the tools have the bases
   await close();
 });
 
-test('status summary: a symbolic link is listed, but no count of files takes it, and the class filter leaves it out', async ({
+test('Summary: a symbolic link is listed, but no count of files takes it, and the class filter leaves it out', async ({
   page,
 }) => {
   const root = linked();
@@ -395,7 +432,7 @@ test('status summary: a symbolic link is listed, but no count of files takes it,
   await page.goto('/');
   await enterProject(page, 'vinculos');
   const explorer = page.locator('.explorer');
-  await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
+  expect(await scanCounts(page)).toMatchObject({ listed: 2, read: 2 });
   const classes = explorer.getByLabel('Classe dos arquivos');
   await expect(classes.locator('option')).toHaveText([
     'Todos · 2',
@@ -425,14 +462,16 @@ test('status summary: a symbolic link is listed, but no count of files takes it,
   await expect(header).toHaveText('Filtro de classe: 1 arquivo nesta pasta e nas subpastas (de 2)');
   await classes.selectOption('');
   await expect.poll(listed).toHaveLength(3);
-  // The folder with the link: one file, and the link apart, as the summary names it.
+  // The folder with the link: one file, and the link apart, as the Summary names it.
   await page.locator('.structure-open', { hasText: /^docs$/ }).click();
   await expect(header).toHaveText('0 pastas · 1 arquivo · 1 link simbólico');
-  await openStatus(page);
-  await expect(statusRow(page, 'symlinks').locator('.status-summary-lead')).toHaveText(
-    '1 link simbólico',
+  await openSummary(page, 'scan');
+  await expect(summaryRow(page, 'symlinks').locator('.summary-number')).toHaveText('1');
+  await openSummary(page, 'references');
+  await expect(summaryRow(page, 'items').locator('.summary-detail')).toHaveText(
+    '0 pastas · 1 arquivo · 1 link simbólico',
   );
-  await page.keyboard.press('Escape');
+  await closeSummary(page);
   // The card of the folder in the map of the root counts the same file.
   await page.locator('.structure-up').click();
   await showMap(page);
@@ -443,41 +482,217 @@ test('status summary: a symbolic link is listed, but no count of files takes it,
   await close();
 });
 
-test('status summary: the focus leaving it closes it, also past the last link, and Esc gives the focus back to the trigger', async ({
+/**
+ * A project with what Claude Code and AGENTS.md load: CLAUDE.md with two imports, a local memory, a rule
+ * always loaded and one with `paths:`, two skills, an agent, a command, three hooks with a script (one of
+ * them missing, one without permission to execute), and files of other types.
+ */
+function harnessProject() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-harness-')), 'orion');
+  writeTree(root, {
+    'CLAUDE.md':
+      '# Orion\n\n@AGENTS.md\n@docs/glossario.md\n\nLeia [a arquitetura](docs/arquitetura.md).\n',
+    'CLAUDE.local.md': 'Notas locais. Veja [o roteiro](docs/roteiro.md).\n',
+    'AGENTS.md':
+      '# Agentes\n\nVeja [convenções](docs/convencoes.md).\nQuebrado: [plano](docs/plano-antigo.md).\n',
+    '.claude/rules/estilo.md': '# Estilo\nSiga [convenções](../../docs/convencoes.md).\n',
+    '.claude/rules/cobranca.md':
+      '---\npaths: times/cobranca/**\n---\n# Cobrança\nVeja [o time](../../times/cobranca/AGENTS.md).\n',
+    '.claude/skills/lancar/SKILL.md':
+      '---\nname: lancar\ndescription: Lança uma versão.\n---\nPassos no [roteiro](../../../docs/roteiro.md).\n',
+    '.claude/skills/triagem/SKILL.md':
+      '---\nname: triagem\ndescription: Triagem.\n---\nVeja [o suporte](../../../times/suporte/AGENTS.md).\n',
+    '.claude/agents/revisor.md':
+      '---\nname: revisor\ndescription: Revisa.\n---\nSiga [convenções](../../docs/convencoes.md).\n',
+    '.claude/commands/enviar.md': 'Rode a [skill](../skills/lancar/SKILL.md).\n',
+    '.claude/settings.json': JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [{ type: 'command', command: '$CLAUDE_PROJECT_DIR/.claude/hooks/guarda.sh' }],
+          },
+        ],
+        PostToolUse: [
+          {
+            matcher: 'Edit|Write',
+            hooks: [{ type: 'command', command: '$CLAUDE_PROJECT_DIR/.claude/hooks/formata.sh' }],
+          },
+        ],
+        SessionStart: [{ hooks: [{ type: 'command', command: 'bash .claude/hooks/falta.sh' }] }],
+      },
+    }),
+    '.claude/hooks/guarda.sh': '#!/bin/sh\nexit 0\n',
+    '.claude/hooks/formata.sh': '#!/bin/sh\nexit 0\n',
+    'docs/arquitetura.md': '# Arquitetura\nVeja [convenções](convencoes.md).\n',
+    'docs/convencoes.md': '# Convenções\n',
+    'docs/roteiro.md': '# Roteiro\n',
+    'docs/glossario.md': '# Glossário\n',
+    'times/cobranca/AGENTS.md': '# Cobrança\nVeja [a raiz](../../AGENTS.md).\n',
+    'times/suporte/AGENTS.md': '# Suporte\n',
+    'assets/logo.png': 'png',
+    'scripts/a.ts': 'export const a = 1;\n',
+  });
+  chmodSync(join(root, '.claude/hooks/guarda.sh'), 0o755);
+  chmodSync(join(root, '.claude/hooks/formata.sh'), 0o644);
+  return root;
+}
+
+test('Summary: Loaded and References of a project with Claude Code and AGENTS.md, each number checked against the API', async ({
   page,
 }) => {
-  const close = await openOnly(page, [whole()]);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const root = harnessProject();
+  const close = await openOnly(page, [root]);
   await page.goto('/');
-  const trigger = statusTrigger(page);
-  const summary = page.getByRole('dialog', { name: 'Resumo da leitura' });
-  const link = statusRow(page, 'unresolved').getByRole('button');
-  // Back to the trigger, which belongs to it, it stays open.
-  await trigger.click();
-  await expect(summary).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(link).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(trigger).toBeFocused();
-  await expect(summary).toBeVisible();
-  // Tab past its last link: nothing follows it on the page, and the focus leaves for the browser.
-  await page.keyboard.press('Tab');
-  await expect(link).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(summary).toHaveCount(0);
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  // The focus taken away by other means, to the page itself, closes it too.
-  await trigger.click();
-  await expect(summary).toBeFocused();
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  await expect(summary).toHaveCount(0);
-  // Esc from a link: closed, with the focus on the trigger.
-  await trigger.click();
-  await page.keyboard.press('Tab');
-  await expect(link).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(summary).toHaveCount(0);
-  await expect(trigger).toBeFocused();
+  const model = await workspace(page);
+  const at = (relative: string) => join(root, relative);
+  const bytes = (path: string) =>
+    model.nodes.find((node: { id: string }) => node.id === path).bytes as number;
+  await enterProject(page, 'orion');
+
+  // Loaded: from the files of the project; what Claude Code loads always, with the rule or the import.
+  await openSummary(page, 'loaded');
+  const panel = page.getByRole('region', { name: 'Resumo · orion' });
+  await expect(panel.locator('.summary-meta')).toHaveText('Dos arquivos de orion');
+  const always = model.alwaysLoaded[root]['claude-code'];
+  expect(always.files.map((file: { node: string }) => file.node)).toEqual([
+    at('CLAUDE.md'),
+    at('CLAUDE.local.md'),
+    at('.claude/rules/estilo.md'),
+    at('AGENTS.md'),
+    at('docs/glossario.md'),
+  ]);
+  const block = (id: string) => panel.locator(`[data-block="${id}"]`);
+  const total = always.files.reduce(
+    (sum: number, file: { node: string }) => sum + bytes(file.node),
+    0,
+  );
+  expect(total).toBeLessThan(1024);
+  await expect(block('claude-code-always').locator('.summary-heading')).toHaveText(
+    `Claude Code · sempre5 arquivos${total} B`,
+  );
+  await expect(block('claude-code-always').locator('.summary-row')).toHaveText(
+    [
+      ['CLAUDE.md', 'memória'],
+      ['CLAUDE.local.md', 'memória local'],
+      ['.claude/rules/estilo.md', 'regra'],
+      ['AGENTS.md', 'importado por CLAUDE.md'],
+      ['docs/glossario.md', 'importado por CLAUDE.md'],
+    ].map(([name, why], index) => `${name}${why}${bytes(always.files[index].node)} B`),
+  );
+  // On demand: the trigger rules of the conventions, with the files they found.
+  const rules = model.stats.conventions.rules.filter(
+    (rule: { harness: string; loads: string; files: string[] }) =>
+      rule.harness === 'claude-code' && rule.loads === 'trigger' && rule.files.length,
+  );
+  const count = (name: string) =>
+    rules.find((rule: { rule: string }) => rule.rule === name).files.length;
+  await expect(block('claude-code-demand').locator('.summary-row')).toHaveText([
+    `Skillslancar, triagem${count('skills')}`,
+    `Agentesrevisor${count('agents')}`,
+    `Comandosenviar${count('commands')}`,
+    `Regras com paths:cobranca${count('path-rules')}`,
+  ]);
+  // A list opens under its row, each file a link that selects it.
+  const skills = summaryRow(page, 'demand-skills').getByRole('button');
+  await expect(skills).toHaveAttribute('aria-expanded', 'false');
+  await skills.click();
+  await expect(skills).toHaveAttribute('aria-expanded', 'true');
+  const nested = block('claude-code-demand').locator('.summary-row.is-nested');
+  await expect(nested).toHaveText([
+    '.claude/skills/lancar/SKILL.md',
+    '.claude/skills/triagem/SKILL.md',
+  ]);
+  // The hooks with a script: the event and the matcher from the settings, the state from the observations.
+  const hooks = model.edges.filter((edge: { kind: string }) => edge.kind === 'hook');
+  expect(hooks).toHaveLength(3);
+  await expect(block('hooks').locator('.summary-heading')).toHaveText(
+    'Claude Code · hooks com script3',
+  );
+  await expect(block('hooks').locator('.summary-row')).toHaveText([
+    'PreToolUse · Bash.claude/hooks/guarda.sh',
+    'PostToolUse · Edit|Write.claude/hooks/formata.shsem permissão de execução',
+    'SessionStart.claude/hooks/falta.shscript não encontrado',
+  ]);
+  expect(
+    await colorOf(block('hooks').locator('.summary-row').nth(2).locator('.summary-number')),
+  ).toBe(await toneColor(page, 'problem'));
+  expect(
+    await colorOf(block('hooks').locator('.summary-row').nth(1).locator('.summary-number')),
+  ).toBe(await toneColor(page, 'warning'));
+  // AGENTS.md: the root file always, the nested ones on demand.
+  await expect(block('agents-md-always').locator('.summary-heading')).toHaveText(
+    `Harnesses do AGENTS.md · sempre1 arquivo${bytes(at('AGENTS.md'))} B`,
+  );
+  await expect(block('agents-md-demand').locator('.summary-row')).toHaveText([
+    'AGENTS.md aninhadostimes/cobranca, times/suporte2',
+  ]);
+  // A file of the list opens in the inspector, with the same words under its name.
+  await block('claude-code-always')
+    .getByRole('button', { name: '.claude/rules/estilo.md' })
+    .click();
+  await expect(page.locator('.inspector h2')).toHaveText('estilo.md');
+  await expect(page.locator('.inspector .convention-start')).toHaveText(
+    'Carregado pelo Claude Code · sempre',
+  );
+  // The event of a hook opens its evidence.
+  await openSummary(page, 'loaded');
+  await block('hooks').getByRole('button', { name: 'SessionStart' }).click();
+  await expect(page.locator('.inspector h2')).toHaveText('settings.json');
+
+  // References of the folder .claude: what leaves it and what arrives, as the API's relations say.
+  await page.locator('.explorer .tree-item', { hasText: /^\.claude$/ }).click();
+  await openSummary(page, 'references');
+  await expect(panel.locator('.summary-heading').nth(1)).toHaveText(
+    'Na pasta .claude: referências escritas nos seus arquivos e subpastas',
+  );
+  const folder = at('.claude');
+  const inside = (path: string) => path.startsWith(`${folder}/`);
+  const written = model.edges.filter(
+    (edge: { kind: string; origin: string }) => edge.kind !== 'scope' && inside(edge.origin),
+  );
+  const item = (path: string) => path.slice(folder.length + 1).split('/')[0];
+  // A target with no file leaves the folder, as the map's "Ausente" card counts it.
+  const real = (path: string) =>
+    model.nodes.find((node: { id: string }) => node.id === path)?.kind !== 'unresolved';
+  const stays = (edge: { target: string }) => inside(edge.target) && real(edge.target);
+  const leave = written.filter((edge: { target: string }) => !stays(edge));
+  const stay = written.filter(stays);
+  const between = stay.filter(
+    (edge: { origin: string; target: string }) => item(edge.origin) !== item(edge.target),
+  );
+  const arrive = model.edges.filter(
+    (edge: { kind: string; origin: string; target: string }) =>
+      edge.kind !== 'scope' && !inside(edge.origin) && inside(edge.target),
+  );
+  const items = model.nodes.filter(
+    (node: { id: string }) => inside(node.id) && !node.id.slice(folder.length + 1).includes('/'),
+  );
+  expect(await rowNumber(page, 'items')).toBe(
+    items.filter((node: { kind: string }) => node.kind !== 'unresolved').length,
+  );
+  expect(await rowNumber(page, 'written-here')).toBe(written.length);
+  expect(await rowNumber(page, 'between')).toBe(between.length);
+  expect(await rowNumber(page, 'inside')).toBe(stay.length - between.length);
+  expect(await rowNumber(page, 'leave')).toBe(leave.length);
+  expect(await rowNumber(page, 'arrive')).toBe(arrive.length);
+  expect(leave.length).toBeGreaterThan(0);
+  // The list of those that leave: source, line and target, each a link.
+  const toggle = summaryRow(page, 'leave').getByRole('button');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.locator('[data-row^="edge-"]')).toHaveCount(leave.length);
+  // The project's block: the references written in it, and the targets not found.
+  expect(await rowNumber(page, 'written')).toBe(
+    model.edges.filter((edge: { kind: string }) => edge.kind !== 'scope').length,
+  );
+  expect(await rowNumber(page, 'unresolved')).toBe(
+    model.nodes.filter((node: { kind: string }) => node.kind === 'unresolved').length,
+  );
   await close();
+  expect(errors).toEqual([]);
 });
 
 test('Home: an observation without a file (the cap of relations) stays out of the rows, is said once after the count of open projects and opens the Audit of all projects at its line; a marker then opens its own level', async ({
@@ -507,7 +722,7 @@ test('Home: an observation without a file (the cap of relations) stays out of th
     'aria-label',
     /^1 problema nos arquivos deste projeto/,
   );
-  // The header says it once: a text button in the warning colour, with the numbers of the scan summary.
+  // The header says it once: a text button in the warning colour, with the numbers of the Summary.
   const header = page.locator('.home-list .structure-summary');
   await expect(header).toHaveText('2 projetos abertos · limite de relações atingido');
   const link = header.getByRole('button', {
@@ -612,22 +827,23 @@ test('Home: with one project, the cap is reached by the keyboard (Tab and Enter)
   await close();
 });
 
-test('status summary: during a scan the trigger says so; with editing on, the summary says the mode', async ({
+test('Summary: during a scan the bar says so, and nothing after a whole one; with editing on, the Summary says the mode', async ({
   page,
 }) => {
   const root = whole();
   const close = await openOnly(page, [root]);
   await page.goto('/');
-  const trigger = statusTrigger(page);
-  await expect(trigger).toHaveText('2 de 2 arquivos lidos');
-  expect(await colorOf(trigger)).not.toBe(await toneColor(page, 'warning'));
+  const status = page.locator('.status-bar');
+  await expect(summaryTool(page)).toBeVisible();
+  await expect(status).toHaveText('');
   await page.route('**/api/refresh', async (route) => {
     await new Promise((done) => setTimeout(done, 800));
     await route.continue();
   });
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  await expect(trigger).toHaveText('Lendo arquivos…');
-  await expect(trigger).toHaveText('2 de 2 arquivos lidos');
+  await expect(status.locator('.status-scanning')).toHaveText('Lendo arquivos…');
+  await expect(status.locator('.status-scanning')).toHaveCount(0);
+  await expect(partialStatus(page)).toHaveCount(0);
   await page.unrouteAll();
   const headers = await sessionHeaders(page);
   await page.request.post('/api/edit/enable', { headers, data: { root } });
@@ -635,11 +851,11 @@ test('status summary: during a scan the trigger says so; with editing on, the su
   await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
     'Edição ligada: inteiro',
   );
-  await openStatus(page);
-  await expect(page.locator('.status-summary-mode')).toHaveText(
-    '1 projeto aberto · edição ligada em inteiro',
+  await openSummary(page, 'scan');
+  await expect(page.locator('.summary-meta')).toHaveText(
+    /^Leitura de hoje, \d{2}:\d{2} · 1 projeto aberto · edição ligada$/,
   );
-  await page.keyboard.press('Escape');
+  await closeSummary(page);
   await page.request.post('/api/edit/disable', { headers, data: { root } });
   await close();
 });
@@ -664,6 +880,7 @@ const footerLayout = (page: Page) =>
       room: bar.clientWidth,
       gap: parseFloat(getComputedStyle(bar).columnGap),
       tools: box(footer.querySelector('.dock-tools')!),
+      summary: box(footer.querySelector('.dock-tools [data-tour="status"]')!),
       parts: [...bar.children]
         .filter((child) => getComputedStyle(child).position !== 'fixed' || out(child))
         .map((child) => ({
@@ -688,7 +905,7 @@ const footerLayout = (page: Page) =>
 
 /**
  * Checks the bottom bar once it is still: nothing of its right side reaches the tools or leaves the line,
- * the trigger stays, the line and column leave before "Editing on", only the project's name is cut (with an
+ * the Summary stays among the tools, the line and column leave before "Editing on", only the project's name is cut (with an
  * ellipsis, whole in the tooltip, and not below 5em while the cursor is on the line), and nothing left
  * that would fit. Returns what left, and whether the name is cut.
  */
@@ -713,10 +930,9 @@ async function checkFooter(page: Page, label: string, project: string, shot = tr
   for (const [a, b] of shown.slice(1).map((part, index) => [shown[index], part]))
     expect(a.right, `${label}: ${a.key} over ${b.key}`).toBeLessThanOrEqual(b.left);
   const out = fit.parts.filter((part) => part.out).map((part) => part.key);
-  expect(
-    shown.map((part) => part.key),
-    label,
-  ).toContain('status-summary-button');
+  // The Summary stays among the tools, whole.
+  expect(fit.summary.left, `${label}: the Summary`).toBeGreaterThanOrEqual(fit.tools.left);
+  expect(fit.summary.right, `${label}: the Summary`).toBeLessThanOrEqual(fit.tools.right + 0.5);
   if (out.includes('editing'))
     expect(
       shown.map((part) => part.key),
@@ -821,7 +1037,7 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         }
         if (size.width !== 1512) continue;
         // Tools that leave less and less room (a longer translation, more counts), with the Map: the
-        // name shrinks, then the line and column leave, then "Editing on"; the trigger stays.
+        // name shrinks, then the line and column leave, then "Editing on"; the Summary stays.
         await mode(true);
         const wider = await page.addStyleTag({ content: '/* tools */' });
         const steps: string[] = [];
@@ -846,8 +1062,8 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         await wider.evaluate((style) => style.remove());
       }
     }
-    // The sizes alone give the name whole and cut; with no Conventions box among the tools, the line and
-    // column always fit from 600 px, and they leave only when the tools take more room (above, at 1512).
+    // The sizes alone give the name whole and cut: the line and column leave only when the tools take
+    // more room, as the steps at 1512 px above check.
     expect([...seen].sort()).toEqual(['name cut', 'whole']);
   } finally {
     await page.request.post('/api/edit/disable', { headers, data: { root } });
@@ -980,7 +1196,7 @@ for (const size of [
       viewport: { width: size.width, height: size.height },
       deviceScaleFactor: size.scale,
     });
-    test(`status summary at ${size.width}×${size.height}: whole, inside the window, readable in both themes`, async ({
+    test(`Summary at ${size.width}×${size.height}: each tab whole, inside the window, readable in both themes`, async ({
       page,
     }) => {
       // A new profile, in English; the first-run tour is marked as seen, as the suite does elsewhere.
@@ -993,63 +1209,81 @@ for (const size of [
         await page.reload();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-        const trigger = statusTrigger(page);
-        await expect(trigger).toHaveText(size.width < 1024 ? '2 of 2 read' : '2 of 2 files read');
-        if (size.width < 1024) await expect(trigger).toHaveAttribute('title', '2 of 2 files read');
-        for (const gone of ['Ready', 'Read-only', 'project'])
+        // A whole scan: nothing at the right of the bar.
+        await expect(partialStatus(page)).toHaveCount(0);
+        for (const gone of ['Ready', 'Read-only', 'project', 'files read'])
           await expect(page.locator('.app-footer')).not.toContainText(gone);
-        const summary = await openStatus(page);
-        await expect(summary).toHaveAttribute('aria-label', 'Scan summary');
-        await expect(summary.locator('.status-summary-mode')).toHaveText(
-          '1 project open · read-only',
+        const tool = summaryTool(page);
+        await expect(tool).toHaveAccessibleName('Summary');
+        await tool.click();
+        const panel = page.getByRole('region', { name: 'Summary · inteiro' });
+        await expect(panel).toBeVisible();
+        await expect(panel.getByRole('tab')).toHaveText(['Scan', 'Loaded', 'References']);
+        await expect(panel.locator('.summary-meta')).toHaveText(
+          /^Scanned today at .+ · 1 project open · read-only$/,
         );
-        await expect(summary.locator('.status-summary-lead')).toHaveText([
-          '2 of 2 files read',
-          '2 relations',
-          '1 target not found',
+        await expect(panel.locator('.summary-heading')).toHaveText([
+          'Files listed in inteiro, without folders or symlinks2',
         ]);
-        await expect(summary.locator('.status-summary-base')).toHaveText([
-          'listed files, without folders or symlinks',
-          'every reference, with repeats and conventions',
-          'written target with no file',
+        await expect(panel.locator('.summary-row .summary-name')).toHaveText([
+          'Read for references',
+          'Of other types, only listed',
+          'Not read by a limit',
+          'Symlinks',
         ]);
-        // Inside the window, with no horizontal scroll and no scroll of its own at this size.
-        const box = (await summary.boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.y).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-        expect(box.width).toBeCloseTo(Math.min(340, size.width - 32), 0);
-        // Above the trigger, aligned to its right edge.
-        const button = (await trigger.boundingBox())!;
-        expect(box.y + box.height).toBeLessThanOrEqual(button.y);
-        expect(Math.abs(box.x + box.width - (button.x + button.width))).toBeLessThanOrEqual(1);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-        ).toBeLessThanOrEqual(0);
-        expect(
-          await summary.evaluate((element) => element.scrollHeight - element.clientHeight),
-        ).toBe(0);
-        for (const selector of [
-          '.status-summary-when',
-          '.status-summary-mode',
-          'h3',
-          '.status-summary-lead',
-          '.status-summary-base',
-        ])
+        await expect(panel.locator('.summary-row .summary-number')).toHaveText([
+          '2',
+          '0',
+          '0',
+          '0',
+        ]);
+        const check = async (tab: string) => {
+          // Inside the window, with no horizontal scroll of the page.
+          const box = (await panel.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(size.height);
           expect(
-            await readable(summary.locator(selector).first()),
-            `${selector} (${theme})`,
-          ).toBeGreaterThanOrEqual(4.5);
-        expect(
-          await readable(trigger.locator('span')),
-          `trigger (${theme})`,
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(Math.min(...(await textSizes(summary)))).toBeGreaterThanOrEqual(11);
-        await page.screenshot({
-          path: test.info().outputPath(`status-summary-${size.width}-${theme}.png`),
-        });
+            await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+          ).toBeLessThanOrEqual(0);
+          for (const selector of [
+            '[role="tab"][aria-selected="true"]',
+            '.summary-meta',
+            '.summary-heading',
+            '.summary-row .summary-name',
+            '.summary-row > .summary-detail',
+            '.summary-row .summary-number',
+          ]) {
+            const element = panel.locator(selector).first();
+            if (!(await element.count())) continue;
+            expect(await readable(element), `${tab} ${selector} (${theme})`).toBeGreaterThanOrEqual(
+              4.5,
+            );
+          }
+          expect(Math.min(...(await textSizes(panel)))).toBeGreaterThanOrEqual(11);
+          await page.screenshot({
+            path: test.info().outputPath(`summary-${tab}-${size.width}-${theme}.png`),
+          });
+        };
+        await check('scan');
+        // Loaded: the AGENTS.md of the project, with its size.
+        await panel.getByRole('tab', { name: 'Loaded', exact: true }).click();
+        await expect(panel.locator('.summary-heading')).toHaveText([
+          /^AGENTS\.md harnesses · always1 file\d+ B$/,
+        ]);
+        await expect(panel.locator('.summary-row')).toHaveText([/^AGENTS\.mdinstructions\d+ B$/]);
+        await check('loaded');
+        await panel.getByRole('tab', { name: 'References', exact: true }).click();
+        await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('2');
+        await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');
+        await expect(summaryRow(page, 'unresolved').locator('.summary-detail')).toHaveText(
+          'written target with no file',
+        );
+        await check('references');
+        await panel.getByRole('tab', { name: 'References', exact: true }).focus();
         await page.keyboard.press('Escape');
-        await expect(trigger).toBeFocused();
+        await expect(panel).toHaveCount(0);
+        await expect(tool).toBeFocused();
       }
       await close();
     });

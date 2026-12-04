@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, readable, showFileMap, writeTree } from './helpers';
+import { enterProject, openOnly, openSummary, readable, showFileMap, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
 // Geometry, contrast and fixed text of the interface: grab area of the dividers,
@@ -90,9 +90,7 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
   const close = await openOnly(page, [root]);
   await selectAgents(page, root);
   const selectors = [
-    // The coverage of the bottom bar (the files read are said there, not in the explorer) and the muted
-    // count of a tool ("Auditoria · 1").
-    '.status-bar .status-trigger > span',
+    // The muted count of a tool ("Auditoria · 1").
     '.dock-tools .tool-count',
     '.inspector .source-code > div > span',
     '.file-tile.focused .tile-kind',
@@ -115,6 +113,21 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
         await readable(missing.nth(index)),
         `${name} · missing card foot ${index}`,
       ).toBeGreaterThanOrEqual(4.5);
+  }
+  // The muted texts of the Summary (the files listed and read are said there): the line above the tab,
+  // a block's heading and what a row counts.
+  await openSummary(page, 'scan');
+  for (const name of ['dark', 'light'] as const) {
+    await theme(page, name);
+    for (const selector of [
+      '.summary-meta',
+      '.summary-heading',
+      '.summary-row > .summary-detail',
+    ]) {
+      const element = page.locator(`.summary-content ${selector}`).first();
+      await expect(element, selector).toBeVisible();
+      expect(await readable(element), `${name} · ${selector}`).toBeGreaterThanOrEqual(4.5);
+    }
   }
   // The A/B labels of the Caminho fields.
   await page.getByRole('button', { name: 'Caminho', exact: true }).first().click();

@@ -6,9 +6,10 @@ import {
   enterProject,
   openBeside,
   openOnly,
+  partialStatus,
   selectFile,
   showMap,
-  statusTrigger,
+  summaryTool,
   writeTree,
 } from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
@@ -370,7 +371,7 @@ test('frame: an old layout preference with the collapsed tool bar opens without 
   await expect(footer).toBeVisible();
   await expect(
     footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button'),
-  ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
+  ).toHaveText(['Resumo', 'Caminho', 'Auditoria', 'Alterações', 'Filtros']);
   await footer.getByRole('button', { name: 'Auditoria', exact: true }).click();
   const panel = page.locator('.bottom-panel');
   await expect(panel).toBeVisible();
@@ -493,7 +494,7 @@ for (const size of [
   { width: 1100, height: 700 },
   { width: 749, height: 396 },
 ])
-  test(`frame: in ${size.width}×${size.height} with a map on screen, the bottom bar holds its tools and the trigger of the scan summary whole, with nothing left out`, async ({
+  test(`frame: in ${size.width}×${size.height} with a map on screen, the bottom bar holds its tools, the Summary among them, and "Leitura parcial" whole, with nothing left out`, async ({
     page,
   }) => {
     const root = partialProject();
@@ -507,26 +508,30 @@ for (const size of [
     await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
     await resize(page, size);
     await expect.poll(() => statusCut(page)).toEqual([]);
-    // One control on the right, whole and in view, in its short form in the narrow window; no "Estado"
-    // menu, no "Pronto", no project count and no "Somente leitura".
-    const trigger = statusTrigger(page);
-    await expect(trigger).toHaveText(size.width < 1024 ? '2 de 3 lidos' : '2 de 3 arquivos lidos');
-    await expect(trigger).toBeInViewport({ ratio: 1 });
+    // One control on the right, whole and in view, with no number; no "Estado" menu, no "Pronto", no
+    // project count and no "Somente leitura".
+    const partial = partialStatus(page);
+    await expect(partial).toHaveText('Leitura parcial');
+    await expect(partial).toBeInViewport({ ratio: 1 });
+    await expect(summaryTool(page)).toBeInViewport({ ratio: 1 });
     const bar = page.locator('.app-footer');
+    await expect(bar.locator('.status-bar')).not.toContainText(/\d/);
     await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
     for (const gone of ['Pronto', 'Somente leitura', '1 projeto', 'citados não encontrados'])
       await expect(bar).not.toContainText(gone);
     // Nothing of the bar sits over the tools.
     const tools = (await page.locator('.dock-tools').boundingBox())!;
-    const right = (await trigger.boundingBox())!;
+    const right = (await partial.boundingBox())!;
     expect(tools.x + tools.width).toBeLessThanOrEqual(right.x);
-    // The trigger is a click target of at least 24 px, and opens the summary by keyboard too.
+    // It is a click target of at least 24 px, and opens the Summary on Scan by keyboard too, with the
+    // focus on the tab; Esc closes it and gives the focus to the Summary's tool.
     expect(right.height).toBeGreaterThanOrEqual(24);
-    await trigger.focus();
+    await partial.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#status-summary')).toBeFocused();
+    await expect(page.locator('.summary-content [role="tab"][data-tab="scan"]')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(trigger).toBeFocused();
+    await expect(page.locator('.summary-content')).toHaveCount(0);
+    await expect(summaryTool(page)).toBeFocused();
   });
 
 test('frame: the focus outline of the location is drawn inside, never cut by the bar', async ({

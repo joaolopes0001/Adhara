@@ -66,13 +66,22 @@ export function HelpDialog({
           <summary>{t('Inspector')}</summary>
           <p>
             {rich(
-              'Shows the text and observations of the selected file; “By … convention” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
+              'Shows the text and observations of the selected file; “Loaded by …” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>
             {rich(
               '<b>Edit</b> makes a Markdown file editable, after turning editing on in the project. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.',
+              { b: (chunks) => <strong>{chunks}</strong> },
+            )}
+          </p>
+        </details>
+        <details>
+          <summary>{t('Summary')}</summary>
+          <p>
+            {rich(
+              '<b>Summary</b>: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -159,7 +168,7 @@ export function HelpDialog({
               ? ` ${t('Ignored folders: {folders}.', { folders: policy.excluded.join(', ') })}`
               : ''}{' '}
             {t(
-              'A partial scan shows in the bottom bar or in a strip at the top; the link opens the limits in the Audit.',
+              'A partial scan shows in the bottom bar, which opens the Summary, or in a strip at the top, which opens the Audit.',
             )}
           </p>
         </details>

@@ -4,14 +4,7 @@ import { mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runProjectsAction } from './more-menu';
-import {
-  openOnly,
-  scanDone,
-  selectFile,
-  sessionHeaders,
-  statusTrigger,
-  writeTree,
-} from './helpers';
+import { openOnly, scanDone, selectFile, sessionHeaders, summaryTool, writeTree } from './helpers';
 import { editorText, enableEditing, outcome, startEditing } from './edit-helpers';
 
 // Drafts belong to the window, not to the model: they survive choosing another file, a reading and a
@@ -203,7 +196,7 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await page.getByRole('button', { name: 'Remover loja da tela', exact: true }).click();
     await remove.getByRole('button', { name: 'Remover da tela' }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não gravado');
     await bar.getByRole('button', { name: '1 não gravado' }).click();
@@ -346,7 +339,7 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       expect(after.saved).not.toContain(a);
       expect(after.editing).not.toContain(a);
       await expect(page.locator(`[data-pane-id="scope:${a}"]`)).toHaveCount(0);
-      await expect(statusTrigger(page)).toBeVisible();
+      await expect(summaryTool(page)).toBeVisible();
       await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
       await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não gravado');
       await bar.getByRole('button', { name: '1 não gravado' }).click();

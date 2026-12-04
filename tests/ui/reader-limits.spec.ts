@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enterProject, expectStatusRow, statusTrigger } from './helpers';
+import { enterProject, expectSummaryRow, openSummary, partialStatus, summaryRow } from './helpers';
 import { auditRow, auditRows, auditTab, showAudit } from './audit-list';
 import { runMenuAction, runMoreAction } from './more-menu';
 
@@ -107,15 +107,16 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   });
   await page.goto('/');
 
-  // Bottom bar: real files of the reading out of those on disk, in the warning colour. The warning is one
-  // strip, below the header, and the summary lists the cut with its base.
+  // Bottom bar: "Leitura parcial", in the warning colour, and no number. The warning is one strip, below
+  // the header, and the Summary lists the cut with its base.
   const footer = page.locator('.status-bar');
-  await expect(statusTrigger(page)).toHaveText(/^\d+ de 5 arquivos lidos$/);
-  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
+  await expect(partialStatus(page)).toHaveText('Leitura parcial');
+  await expect(partialStatus(page)).toHaveClass(/tone-warning/);
+  await expect(footer).not.toContainText(/\d/);
   const strip = page.locator('.error-banner');
   await expect(strip).toHaveCount(1);
   await expect(strip).toHaveText('Leitura parcial: 3 itens não listados.Ver limites');
-  await expectStatusRow(page, 'inventory', '3 itens não listados');
+  await expectSummaryRow(page, 'scan', 'inventory', '3');
 
   // Structure of the root: a folder not read and one read in part, never "0 itens". From Home, the list of
   // projects, by the row of the project.
@@ -157,15 +158,16 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;
-  await expect(statusTrigger(page)).toHaveText('2 de 2 arquivos lidos');
-  await expect(footer).not.toContainText('de 5 arquivos');
   await expect(strip).toHaveCount(0);
-  await expect(statusTrigger(page)).toHaveClass(/tone-warning/);
-  await expect(statusTrigger(page)).toHaveAttribute(
+  await expect(partialStatus(page)).toHaveClass(/tone-warning/);
+  await expect(partialStatus(page)).toHaveAttribute(
     'title',
     'Leitura parcial (teto de relações): pode faltar observação.',
   );
-  await expectStatusRow(page, 'relations-cut', '7 relações deixadas de fora');
+  // The Summary: no item left out any more, and the relations the cap left out, with their base.
+  await openSummary(page, 'scan');
+  await expect(summaryRow(page, 'inventory')).toHaveCount(0);
+  await expectSummaryRow(page, 'references', 'relations-cut', '7');
   expect(errors).toEqual([]);
 });
 

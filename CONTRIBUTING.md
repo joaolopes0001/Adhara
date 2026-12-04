@@ -182,7 +182,7 @@ The same terms in both languages, in labels, messages and documentation. These s
 | barra de vistas | Views strip | where the minimized view stays |
 | explorador, inspetor, painel inferior | explorer, inspector, bottom panel | |
 | Memória, Skill, Agente, Manifesto, Outros | Memory, Skill, Agent, Manifest, Other | file classes; Agent is a sub-agent (`agent` in the contract) |
-| convenção do harness; Pela convenção do Claude Code | harness convention; By Claude Code convention | what a harness loads by itself; not the `scope` conventions between ancestor instruction files |
+| convenção do harness; Carregado pelo Claude Code · sempre | harness convention; Loaded by Claude Code · always | what a harness loads by itself; not the `scope` conventions between ancestor instruction files |
 | referência (o que está escrito) / relação (o que o app conta e desenha) | reference / relation | no “citation” or “connection” |
 | cita / citado por | references / referenced by | |
 | aponta para (a direção de uma referência: de quem a escreve para o destino) | points to | in a folder's map, the cards “Point to this folder” (what arrives from outside) and “This folder points to” (what leaves); the Structure column “points to” |

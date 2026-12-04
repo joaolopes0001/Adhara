@@ -5,7 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { selectFile, statusTrigger, writeTree } from './helpers';
+import { selectFile, summaryTool, writeTree } from './helpers';
 import { editorText, outcome, permissionDialog, startEditing } from './edit-helpers';
 
 // Editing against a server of each test's own (`--port 0`, temporary state), so that it can be restarted
@@ -141,10 +141,10 @@ test('edit with a server of its own: the permission survives a reload and a rest
     await page.getByRole('button', { name: 'Fechar editor' }).click();
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto' }).click();
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await page.reload();
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
 
     // On again, then the project closed and forgotten: opened again, it is read-only.
@@ -154,7 +154,7 @@ test('edit with a server of its own: the permission survives a reload and a rest
     expect((await api(page, server.url, 'forget', { path: root })).status()).toBe(200);
     expect((await api(page, server.url, 'open', { path: root })).status()).toBe(200);
     await page.reload();
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

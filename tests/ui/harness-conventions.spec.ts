@@ -80,7 +80,8 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('revisor.md');
   const label = page.locator('.inspector .convention-start');
-  await expect(label).toHaveText('Pela convenção do Claude Code');
+  // The words of the Summary's Loaded tab: the harness, then when it loads the file.
+  await expect(label).toHaveText('Carregado pelo Claude Code · sob demanda');
   await page
     .locator('.inspector')
     .screenshot({ path: test.info().outputPath('agent-inspector.png') });
@@ -95,6 +96,7 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await classes.selectOption('entry');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
+  await expect(label).toHaveText('Carregado pelo Claude Code · sempre');
   await expect(label).toHaveAttribute('title', 'Carregado no início de toda sessão');
 
   // The settings: one relation of type Hook per script, and the script without the execute bit.

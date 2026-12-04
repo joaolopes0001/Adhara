@@ -28,9 +28,10 @@ function stepText(step: TourStep, rich: Translator['rich']) {
         { b: bold },
       );
     case 'status':
-      return rich('<b>Scan summary</b>: files read, targets not found, whether editing is on.', {
-        b: bold,
-      });
+      return rich(
+        '<b>Summary</b>: what the scan read, what each harness loads and the references counted.',
+        { b: bold },
+      );
     case 'more':
       return rich('<b>More</b>: panels, theme, language, Help and this tour.', { b: bold });
   }
@@ -76,8 +77,8 @@ function anchorOf(step: TourStep) {
   return [...document.querySelectorAll(`[data-tour="${step}"]`)].find(onScreen) ?? null;
 }
 
-/** The menus and the scan summary: drawn above the backdrop, they would take its clicks. */
-const POPUPS = '.dock-menu, .status-summary, .root-menu[open], .pane-arrange[open]';
+/** The menus and the Summary box: drawn above the backdrop, they would take its clicks. */
+const POPUPS = '.dock-menu, .summary-popover, .root-menu[open], .pane-arrange[open]';
 /** A field where keys type: a space pressed there would press a button of the card. */
 function typesKeys(element: Element | null) {
   if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;

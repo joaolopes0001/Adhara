@@ -160,6 +160,8 @@ export type Issue = {
   from?: string;
   to?: string;
   manifest?: string;
+  /** Hook observations (`hook-local-only`, `hook-external`, `hook-not-executable`): the event of the hook. */
+  event?: string;
   key?: string;
   suggestion?: ScopeSuggestion;
 };

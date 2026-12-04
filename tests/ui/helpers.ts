@@ -274,41 +274,73 @@ export function writeTree(root: string, files: Record<string, string>) {
   }
 }
 
-/** The trigger of the scan summary, at the end of the bottom bar ("26 de 26 arquivos lidos"). */
-export const statusTrigger = (page: Page) => page.locator('#status-summary-button');
-/** Opens the scan summary of the bottom bar (if it is not open yet) and returns it. */
-export async function openStatus(page: Page) {
-  const summary = page.locator('#status-summary');
-  if (!(await summary.isVisible())) await statusTrigger(page).click();
-  await expect(summary).toBeVisible();
-  return summary;
+/** The Summary's button: in the bottom bar's tools (the default variant) or in the top bar (`?variante=a`). */
+export const summaryTool = (page: Page) => page.locator('[data-tour="status"]');
+/** "Partial scan", at the end of the bottom bar, when a limit or a failure cut the scan. */
+export const partialStatus = (page: Page) => page.locator('.status-bar .status-partial');
+/** The Summary's tabs and lists, in the bottom panel or in the box of the top bar. */
+export const summaryContent = (page: Page) => page.locator('.summary-content');
+/** Opens the Summary (if it is not open yet) on a tab and returns its content. */
+export async function openSummary(page: Page, tab: 'scan' | 'loaded' | 'references' = 'scan') {
+  const content = summaryContent(page);
+  if (!(await content.isVisible())) await summaryTool(page).click();
+  await expect(content).toBeVisible();
+  await content.locator(`[role="tab"][data-tab="${tab}"]`).click();
+  await expect(content.locator(`[role="tabpanel"][data-tab="${tab}"]`)).toBeVisible();
+  return content;
+}
+/** Closes the Summary by its button, as a second click on a tool closes its panel. */
+export async function closeSummary(page: Page) {
+  if (await summaryContent(page).isVisible()) await summaryTool(page).click();
+  await expect(summaryContent(page)).toHaveCount(0);
 }
 /**
- * A row of the scan summary: `coverage`, a cause of a partial scan (`inventory`, `text`, `unreadable`,
- * `depth`, `relations-cut`), `symlinks`, `relations` or `unresolved`.
+ * A row of the Summary, by its key: on Scan, `read`, `other`, `limit`, `unreadable`, `depth`, `unlisted`,
+ * `inventory`, `symlinks`; on References, `written`, `unresolved`, `relations-cut`, `items`, `leave`,
+ * `arrive`...; a block's heading (its total) is `summaryTotal`.
  */
-export const statusRow = (page: Page, key: string) =>
-  page.locator(`#status-summary [data-row="${key}"]`);
-/** Opens the scan summary and clicks the link of one of its rows. */
-export async function clickStatus(page: Page, key: string) {
-  await openStatus(page);
-  await statusRow(page, key).getByRole('button').click();
+export const summaryRow = (page: Page, key: string) =>
+  page.locator(`.summary-content [data-row="${key}"]`);
+/** The number of a block's heading: `files` (the files listed), `claude-code-always`, `hooks`... */
+export const summaryTotal = (page: Page, block: string) =>
+  page.locator(`.summary-content [data-block="${block}"] .summary-heading [data-number]`);
+/** Opens the Summary on a tab and clicks the link of one of its rows. */
+export async function clickSummary(page: Page, tab: 'scan' | 'loaded' | 'references', key: string) {
+  await openSummary(page, tab);
+  await summaryRow(page, key).getByRole('button').first().click();
 }
-/** Checks the words of a row of the scan summary (its count, without the base), then closes the summary. */
-export async function expectStatusRow(page: Page, key: string, text: string | RegExp) {
-  await openStatus(page);
-  await expect(statusRow(page, key).locator('.status-summary-lead')).toHaveText(text);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#status-summary')).toHaveCount(0);
+/** Checks the number of a row of the Summary, then closes it. */
+export async function expectSummaryRow(
+  page: Page,
+  tab: 'scan' | 'loaded' | 'references',
+  key: string,
+  number: string | RegExp,
+) {
+  await openSummary(page, tab);
+  await expect(summaryRow(page, key).locator('.summary-number')).toHaveText(number);
+  await closeSummary(page);
+}
+/** The files listed and read, from the Summary's Scan tab, which is left closed. */
+export async function scanCounts(page: Page) {
+  await openSummary(page, 'scan');
+  const number = async (locator: Locator) =>
+    Number((await locator.textContent())!.replace(/\D/g, ''));
+  const counts = {
+    listed: await number(summaryTotal(page, 'files')),
+    read: await number(summaryRow(page, 'read').locator('.summary-number')),
+    other: await number(summaryRow(page, 'other').locator('.summary-number')),
+    limit: await number(summaryRow(page, 'limit').locator('.summary-number')),
+  };
+  await closeSummary(page);
+  return counts;
 }
 /** Waits for the scan in progress, if any: the bottom bar no longer says "Lendo arquivos…". */
 export async function scanDone(page: Page) {
   await expect(page.locator('.status-bar')).not.toContainText('Lendo arquivos…');
 }
-/** Checks the mode line of the scan summary ("2 projetos abertos · somente leitura"), then closes it. */
-export async function expectStatusMode(page: Page, text: string | RegExp) {
-  await openStatus(page);
-  await expect(page.locator('#status-summary .status-summary-mode')).toContainText(text);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#status-summary')).toHaveCount(0);
+/** Checks the line above the Scan tab ("Leitura de hoje, 10:00 · 2 projetos abertos · somente leitura"), then closes it. */
+export async function expectSummaryMode(page: Page, text: string | RegExp) {
+  await openSummary(page, 'scan');
+  await expect(page.locator('.summary-content .summary-meta')).toContainText(text);
+  await closeSummary(page);
 }

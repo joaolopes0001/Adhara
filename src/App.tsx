@@ -18,6 +18,7 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
+  ClipboardList,
   Code2,
   Copy,
   FileText,
@@ -161,23 +162,27 @@ import {
   partialReading,
 } from './partialReading';
 import type { PartialCause } from './partialReading';
-import { StatusSummary } from './StatusSummary';
+import { ScanStatus } from './StatusSummary';
+import { SummaryContent, SummaryPopover, summaryTitle } from './SummaryPanel';
+import type { SummaryTab } from './SummaryPanel';
+import { summaryVariant } from './summaryVariant';
 import type { ClassFilter } from './fileClasses';
-import {
-  markOf,
-  rememberReason,
-  rememberedReason,
-  settledDestinations,
-  splitExpected,
-} from './expected';
+import { markOf, rememberReason, rememberedReason, splitExpected } from './expected';
 
-type Tool = 'trace' | 'audit' | 'changes';
+type Tool = 'summary' | 'trace' | 'audit' | 'changes';
 /** A Trace field that does not designate one file: candidates to choose or suggestions, next to the field. */
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
 function toolName(tool: Tool, t: Translator['t']) {
-  return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
+  return tool === 'summary'
+    ? t('Summary')
+    : tool === 'trace'
+      ? t('Trace')
+      : tool === 'audit'
+        ? t('Audit')
+        : t('Changes');
 }
 function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
+  if (tool === 'summary') return [t('Summary'), t('Summary')];
   if (tool === 'trace') return [t('Trace between files'), t('Trace between files')];
   if (tool === 'audit') return [t('Audit of references'), t('Audit of references')];
   return [t('Changes between scans'), t('Changes since the baseline')];
@@ -663,6 +668,17 @@ export default function App() {
   // screen, the panel applies the opening rule again as it mounts.
   const auditViewModel = useRef<Model | undefined>(undefined);
   const [auditProject, setAuditProject] = useState(allProjects);
+  // The Summary: its tab, its project ('' for every open project), the box of the top bar when that is the
+  // variant (summaryVariant.ts), and whether its tab takes the focus when it draws.
+  const [summaryTab, setSummaryTab] = useState<SummaryTab>('scan');
+  const [summaryProject, setSummaryProject] = useState(allProjects);
+  const [summaryBox, setSummaryBox] = useState(false);
+  const [summaryFocus, setSummaryFocus] = useState(false);
+  const summaryButton = useRef<HTMLButtonElement>(null);
+  const closeSummaryBox = useCallback((focus: boolean) => {
+    setSummaryBox(false);
+    if (focus) summaryButton.current?.focus();
+  }, []);
   // An observation the Audit shows when it draws (its group open, its line in view), once: the Audit
   // clears it.
   const [auditReveal, setAuditReveal] = useState('');
@@ -842,17 +858,17 @@ export default function App() {
     setSearch('');
   }
   const node = useMemo(() => model?.nodes.find((n) => n.id === selected), [model, selected]);
+  // The folder of the active view, whose references the Summary counts: the folder selected, or the folder of
+  // the file selected; none on Home.
+  const summaryFolder =
+    !node || atHome || isUnresolved(node)
+      ? ''
+      : node.kind === 'directory'
+        ? node.id
+        : dirname(node.id);
   const changes = deltaCount(model?.delta);
   // Relations and observations of some project not compared: the count is a lower bound, never "no change".
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
-  // Real inventoried files only, as stats.files and `aae audit` metrics.files (no symlink); reference
-  // placeholders are counted apart. Destinations whose references are all marked as expected leave the count.
-  const settled = useMemo(() => (model ? settledDestinations(model) : new Set<string>()), [model]);
-  const fileCount = useMemo(() => model?.nodes.filter(isCountedFile).length ?? 0, [model]);
-  const unresolvedCount = useMemo(
-    () => (model?.nodes.filter(isUnresolved).length ?? 0) - settled.size,
-    [model, settled],
-  );
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
   // A folder with its own entry, inside an open project, without a view of its own: it can open beside.
@@ -1680,11 +1696,23 @@ export default function App() {
       </small>
     );
   }
-  const unresolvedText = `${i18nPlural(unresolvedCount, '{total} target not found', '{total} targets not found', { total: unresolvedCount })}${settled.size > 0 ? ` ${i18nPlural(settled.size, '(+{count} expected)', '(+{count} expected)')}` : ''}`;
-  function openUnresolved() {
+  function openUnresolved(project = allProjects) {
     chooseAuditView({ level: 'all', type: unresolvedFilter });
-    setAuditProject(allProjects);
+    setAuditProject(project);
     openTool('audit');
+  }
+  /** The Summary on a tab, on the project of the active view (every project on Home, with several open). */
+  function openSummary(tab: SummaryTab = summaryTab) {
+    const roots = model?.roots ?? [];
+    setSummaryTab(tab);
+    setSummaryProject(
+      atHome && roots.length > 1
+        ? allProjects
+        : (projectOf(roots, summaryFolder || selected)?.path ?? roots[0]?.path ?? allProjects),
+    );
+    setSummaryFocus(true);
+    if (summaryVariant === 'a') setSummaryBox(true);
+    else openTool('summary');
   }
   function chooseAuditView(value: AuditView) {
     auditViewModel.current = model;
@@ -2378,6 +2406,58 @@ export default function App() {
           </nav>
           <div id="top-view-mode" className="top-view-mode" />
           <span className="bar-space" />
+          {summaryVariant === 'a' && !!model?.roots.length && (
+            <button
+              ref={summaryButton}
+              className={`icon-button reread-button summary-button${summaryBox ? ' active' : ''}`}
+              data-tour="status"
+              aria-label={t('Summary')}
+              title={t('Summary')}
+              aria-haspopup="dialog"
+              aria-expanded={summaryBox}
+              aria-controls={summaryBox ? 'summary-popover' : undefined}
+              onClick={() => (summaryBox ? closeSummaryBox(false) : openSummary())}
+            >
+              <ClipboardList size={16} aria-hidden="true" />
+              <span>{t('Summary')}</span>
+            </button>
+          )}
+          {/* Right after its button: the keyboard goes from one to the other. */}
+          {summaryVariant === 'a' && summaryBox && model && model.roots.length > 0 && (
+            <SummaryPopover
+              anchor={summaryButton}
+              title={summaryTitle(model, summaryProject, t)}
+              onClose={closeSummaryBox}
+            >
+              <SummaryContent
+                model={model}
+                project={summaryProject}
+                setProject={setSummaryProject}
+                folder={summaryFolder}
+                tab={summaryTab}
+                setTab={setSummaryTab}
+                onSelect={(id) => {
+                  closeSummaryBox(true);
+                  select(id);
+                  show('inspector', true);
+                }}
+                onEdge={(id) => {
+                  closeSummaryBox(true);
+                  inspectEdge(id);
+                }}
+                onLimits={(cause) => {
+                  closeSummaryBox(true);
+                  openLimits(cause);
+                }}
+                onUnresolved={() => {
+                  closeSummaryBox(true);
+                  openUnresolved(summaryProject);
+                }}
+                focusTab={summaryFocus}
+                onFocused={() => setSummaryFocus(false)}
+              />
+            </SummaryPopover>
+          )}
           <button
             className="icon-button reread-button"
             aria-label={t('Rescan projects')}
@@ -2686,7 +2766,23 @@ export default function App() {
               {model && bottomOpen && model.roots.length > 0 && (
                 <section
                   className={`bottom-panel tool-panel tool-${bottom}`}
-                  aria-label={toolTitles(bottom, t)[0]}
+                  aria-label={
+                    bottom === 'summary'
+                      ? summaryTitle(model, summaryProject, t)
+                      : toolTitles(bottom, t)[0]
+                  }
+                  onKeyDown={(event) => {
+                    // Esc closes the Summary, as its box does in the top bar; the focus goes back to its tool.
+                    if (bottom !== 'summary' || event.key !== 'Escape' || event.defaultPrevented)
+                      return;
+                    event.preventDefault();
+                    setBottomOpen(false);
+                    document
+                      .querySelector<HTMLButtonElement>(
+                        `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
+                      )
+                      ?.focus();
+                  }}
                   style={
                     bottomRoom === null
                       ? undefined
@@ -2706,7 +2802,11 @@ export default function App() {
                     }
                   />
                   <div className="tool-panel-title">
-                    <strong>{toolTitles(bottom, t)[1]}</strong>
+                    <strong>
+                      {bottom === 'summary'
+                        ? summaryTitle(model, summaryProject, t)
+                        : toolTitles(bottom, t)[1]}
+                    </strong>
                     <button
                       className="icon-button"
                       aria-label={t('Hide bottom panel')}
@@ -2757,6 +2857,25 @@ export default function App() {
                     </div>
                   )}
                   <div className="bottom-content">
+                    {bottom === 'summary' && (
+                      <SummaryContent
+                        model={model}
+                        project={summaryProject}
+                        setProject={setSummaryProject}
+                        folder={summaryFolder}
+                        tab={summaryTab}
+                        setTab={setSummaryTab}
+                        onSelect={(id) => {
+                          select(id);
+                          show('inspector', true);
+                        }}
+                        onEdge={inspectEdge}
+                        onLimits={openLimits}
+                        onUnresolved={() => openUnresolved(summaryProject)}
+                        focusTab={summaryFocus}
+                        onFocused={() => setSummaryFocus(false)}
+                      />
+                    )}
                     {bottom === 'trace' &&
                       (trace ? (
                         trace.found ? (
@@ -3010,8 +3129,12 @@ export default function App() {
                               }
                             >
                               {start.harness === 'agents-md'
-                                ? t('By AGENTS.md convention')
-                                : t('By Claude Code convention')}
+                                ? start.loads === 'always'
+                                  ? t('Loaded by AGENTS.md harnesses · always')
+                                  : t('Loaded by AGENTS.md harnesses · on demand')
+                                : start.loads === 'always'
+                                  ? t('Loaded by Claude Code · always')
+                                  : t('Loaded by Claude Code · on demand')}
                             </p>
                           ) : null;
                         })()}
@@ -3478,6 +3601,9 @@ export default function App() {
             <nav className="dock-tools" data-tour="tools" aria-label={t('Tools')}>
               {(
                 [
+                  ...(summaryVariant === 'c'
+                    ? ([{ key: 'summary', icon: ClipboardList }] as const)
+                    : []),
                   { key: 'trace', icon: Route },
                   { key: 'audit', icon: ShieldCheck },
                   { key: 'changes', icon: History },
@@ -3485,6 +3611,7 @@ export default function App() {
               ).map(({ key, icon: Icon }) => (
                 <button
                   key={key}
+                  data-tour={key === 'summary' ? 'status' : undefined}
                   aria-label={toolName(key, t)}
                   title={
                     key === 'changes' && model?.delta
@@ -3507,7 +3634,11 @@ export default function App() {
                   className={bottomOpen && bottom === key ? 'active' : ''}
                   aria-expanded={bottomOpen && bottom === key}
                   onClick={() =>
-                    bottomOpen && bottom === key ? setBottomOpen(false) : openTool(key)
+                    bottomOpen && bottom === key
+                      ? setBottomOpen(false)
+                      : key === 'summary'
+                        ? openSummary()
+                        : openTool(key)
                   }
                 >
                   <Icon size={15} />
@@ -3547,29 +3678,7 @@ export default function App() {
           <div className="status-bar" ref={statusRef}>
             {footerEditing()}
             {model?.roots.length ? (
-              <StatusSummary
-                model={model}
-                busy={busy}
-                compact={compact}
-                files={fileCount}
-                unresolved={{
-                  text: unresolvedText,
-                  count: unresolvedCount,
-                  expected: settled.size,
-                  title: settled.size
-                    ? i18nPlural(
-                        settled.size,
-                        'Not in this count: {count} target whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                        'Not in this count: {count} targets whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                      )
-                    : t(
-                        'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-                      ),
-                }}
-                editingOn={editingStatus(editing, model).on.map((root) => root.name)}
-                onLimits={openLimits}
-                onUnresolved={openUnresolved}
-              />
+              <ScanStatus busy={busy} reading={partial} onOpen={() => openSummary('scan')} />
             ) : (
               busy && <span className="status-scanning">{t('Scanning…')}</span>
             )}

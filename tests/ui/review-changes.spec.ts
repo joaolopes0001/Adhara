@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, expectStatusRow, sessionHeaders, statusTrigger } from './helpers';
+import { closeAllProjects, expectSummaryRow, scanCounts, sessionHeaders } from './helpers';
 
 // The scope note and the partial comparison of "Alterações", and the unresolved
 // destinations of the search. Synthetic projects in temporary directories.
@@ -118,8 +118,8 @@ test('review: collapsed unresolved destinations do not claim that an unanalysed 
   );
   const { errors } = await openOnly(page, root);
   await page.goto('/');
-  await expect(statusTrigger(page)).toHaveText('1 de 1 arquivo lido');
-  await expectStatusRow(page, 'unresolved', '2 citados não encontrados');
+  expect(await scanCounts(page)).toMatchObject({ listed: 1, read: 1 });
+  await expectSummaryRow(page, 'references', 'unresolved', '2');
   await page.keyboard.press('Control+k');
   await page.locator('#workspace-search').fill('guia');
   const group = page.locator('.search-unresolved');

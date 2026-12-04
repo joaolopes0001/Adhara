@@ -13,11 +13,11 @@ import {
   showAudit,
 } from './audit-list';
 import {
-  clickStatus,
+  clickSummary,
   closeAllProjects,
   enterProject,
   sessionHeaders,
-  statusTrigger,
+  partialStatus,
   writeTree,
 } from './helpers';
 
@@ -228,11 +228,9 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
   await expect(counting.locator('.audit-cli-note')).toContainText(
     'O aae audit conta 2: esta observação e 1 resolução fora do caminho escrito.',
   );
-  await expect(counting.locator('.unresolved-note')).toContainText(
-    'Resumo da leitura: 1 destino distinto',
-  );
-  // A complete reading: no limit anywhere, the coverage of the bar in the usual colour.
-  await expect(statusTrigger(page)).not.toHaveClass(/tone-warning/);
+  await expect(counting.locator('.unresolved-note')).toContainText('Resumo: 1 destino distinto');
+  // A complete reading: no limit anywhere, and no "Leitura parcial" in the bar.
+  await expect(partialStatus(page)).toHaveCount(0);
   await expect(page.getByLabel('Tipo de observação').locator('option[value="limit"]')).toHaveCount(
     0,
   );
@@ -338,15 +336,15 @@ test('audit levels (g): "Leitura parcial" opens the warnings on the limits, and 
   // Opened first on the problems, so that the links have something to change.
   await openAudit(page);
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
-  await clickStatus(page, 'text');
+  await clickSummary(page, 'scan', 'limit');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
   await expect(page.locator('.audit-type-meaning')).toHaveText(observationCodes.limit.meaning);
   await expect(auditFiles(page)).toHaveCount(1);
   await expect(auditFiles(page).locator('.observation-group-head')).toContainText('grande.md');
   await expect(auditRows(page)).toHaveCount(1);
-  // The summary's count of unresolved destinations: every level, the type that gathers them.
-  await clickStatus(page, 'unresolved');
+  // The Summary's count of unresolved destinations: every level, the type that gathers them.
+  await clickSummary(page, 'references', 'unresolved');
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
   await openAllAuditFiles(page);

@@ -8,10 +8,10 @@ import {
   ALERT_ICONS,
   enterProject,
   expectAuditLineColours,
-  expectStatusRow,
+  expectSummaryRow,
   openOnlyWithWorkspace,
   readable,
-  statusTrigger,
+  scanCounts,
   writeTree,
 } from './helpers';
 import { runMoreAction } from './more-menu';
@@ -74,9 +74,9 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // Bottom bar: the files read of the real files, and the unresolved destinations apart.
-  await expect(statusTrigger(page)).toHaveText(`${model.stats.parsed} de 21 arquivos lidos`);
-  await expectStatusRow(page, 'unresolved', '2 citados não encontrados');
+  // Summary: the files read of the real files, and the unresolved destinations apart.
+  expect(await scanCounts(page)).toMatchObject({ listed: 21, read: model.stats.parsed });
+  await expectSummaryRow(page, 'references', 'unresolved', '2');
 
   // Search: one real file; the two placeholders are collapsed in one line, marked as not existing.
   await page.keyboard.press('Control+k');
@@ -106,7 +106,6 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
       '.search-unresolved summary',
       '.search-unresolved .unresolved-tag',
       '.search-unresolved .unresolved-item small',
-      '.status-bar .status-trigger > span',
     ]) {
       expect(
         await readable(page.locator(selector).first()),

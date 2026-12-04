@@ -27,7 +27,7 @@ const TEXTS = {
     explorer: 'Explorer: shows or hides the tree of folders and files.',
     'view-mode': 'Structure lists folders and files; Map draws the references between them.',
     tools: 'Tools: path between two files, observations, changes since the baseline, filters.',
-    status: 'Scan summary: files read, targets not found, whether editing is on.',
+    status: 'Summary: what the scan read, what each harness loads and the references counted.',
     more: 'More: panels, theme, language, Help and this tour.',
   },
   pt: {
@@ -35,15 +35,15 @@ const TEXTS = {
     'view-mode': 'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles.',
     tools:
       'Ferramentas: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-    status: 'Resumo da leitura: arquivos lidos, citados não encontrados, se a edição está ligada.',
+    status: 'Resumo: o que a leitura leu, o que cada harness carrega e as referências contadas.',
     more: 'Mais: painéis, tema, idioma, Ajuda e este tour.',
   },
 } as const;
 type Step = keyof (typeof TEXTS)['en'];
 
 /**
- * The steps the tour should show now, in order: the status step only while the bottom bar has its
- * control (`data-tour="status"`), and without the steps in `absent`.
+ * The steps the tour should show now, in order: the status step only while the window has the Summary's
+ * button (`data-tour="status"`), and without the steps in `absent`.
  */
 async function expected(page: Page, lang: 'en' | 'pt' = 'en', absent: Step[] = []) {
   const status = await page.locator('[data-tour="status"]').first().isVisible();
@@ -882,12 +882,12 @@ test('a step whose control is not on the screen is skipped: two views, all minim
   await close();
 });
 
-test('the status step is skipped while the bottom bar has no status control, and takes its place when it has one', async ({
+test('the status step is skipped while the window has no Summary button, and takes its place when it has one', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
   const close = await enter(page, project());
-  // Without a status control (the test takes the mark off the bar's, if the bar has one).
+  // Without the Summary's button (the test takes the mark off it).
   await page.evaluate(() =>
     document
       .querySelectorAll('[data-tour="status"]')
@@ -901,11 +901,11 @@ test('the status step is skipped while the bottom bar has no status control, and
     await primary(page).click();
   }
   await expect(card(page)).toHaveCount(0);
-  // A stand-in for the status control, at the right of the bottom bar.
+  // A stand-in for the Summary's button, at the right of the bottom bar.
   await page.evaluate(() => {
     const button = document.createElement('button');
     button.dataset.tour = 'status';
-    button.textContent = '12 of 12 files read';
+    button.textContent = 'Summary';
     button.style.marginLeft = 'auto';
     document.querySelector('.app-footer')!.append(button);
   });

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { openStatus, readable, scanDone, selectFile, statusTrigger } from './helpers';
+import { expectSummaryMode, readable, scanDone, selectFile, summaryTool } from './helpers';
 import { runMoreAction } from './more-menu';
 import {
   editProject,
@@ -46,14 +46,10 @@ test('edit: the permission once per project, the editor at the observation, a di
   const guide = join(root, 'docs/guia.md');
   const cleanup = await openForEditing(page, root);
   try {
-    // Read-only by default: the scan summary says so, and nothing edits until asked.
+    // Read-only by default: the Summary says so, and nothing edits until asked.
     const bar = page.locator('.status-bar');
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
-    await openStatus(page);
-    await expect(page.locator('.status-summary-mode')).toHaveText(
-      '1 projeto aberto · somente leitura',
-    );
-    await page.keyboard.press('Escape');
+    await expectSummaryMode(page, / · somente leitura$/);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
     // A file that is not Markdown: Editar is unavailable, with the reason.
@@ -92,7 +88,7 @@ test('edit: the permission once per project, the editor at the observation, a di
     // Esc closes it, and nothing was enabled.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
@@ -164,7 +160,7 @@ test('edit: the permission once per project, the editor at the observation, a di
     // Turning editing off in the bar.
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto', exact: true }).click();
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
@@ -412,14 +408,14 @@ for (const size of [
       const versions = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
       await expect(versions).toBeVisible();
       await page.keyboard.press('Escape');
-      // What writes stays in the bar, whole, beside the scan summary's trigger; the narrow window has the
+      // What writes stays in the bar, whole, as the Summary among the tools; the narrow window has the
       // short forms (the project is named in the menu, the whole position in the tooltip).
       const bar = page.locator('.status-bar');
       const narrow = size.width < 1024;
       const editingOn = bar.getByRole('button', {
         name: narrow ? /^Edição ligada · / : /^Edição ligada: projeto/,
       });
-      for (const part of [editingOn, bar.locator('[data-key="cursor"]'), statusTrigger(page)])
+      for (const part of [editingOn, bar.locator('[data-key="cursor"]'), summaryTool(page)])
         await expect(part).toBeInViewport({ ratio: 1 });
       if (narrow)
         await expect(bar.locator('[data-key="cursor"]')).toHaveAttribute(
@@ -576,7 +572,7 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
     const bar = page.locator('.status-bar');
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto' }).click();
-    await expect(statusTrigger(page)).toBeVisible();
+    await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
 
     const after = tree(root);

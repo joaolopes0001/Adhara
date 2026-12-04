@@ -17,10 +17,10 @@ import {
   ALERT_ICONS,
   colorOf,
   enterProject,
-  expectStatusRow,
+  expectSummaryRow,
   openOnly,
   readable,
-  statusTrigger,
+  scanCounts,
   toneColor,
   writeTree,
 } from './helpers';
@@ -117,8 +117,9 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   const close = await openOnly(page, [loja, infra]);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(statusTrigger(page)).toHaveText(/ de 10 arquivos lidos$/);
-  await expectStatusRow(page, 'unresolved', '5 citados não encontrados');
+  // The Summary of both projects (Home): 10 files listed, 5 targets not found.
+  expect((await scanCounts(page)).listed).toBe(10);
+  await expectSummaryRow(page, 'references', 'unresolved', '5');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   // Tabs by level: 4 problems (3 in loja, 1 in infra) and 5 informative ones; it opens on the problems.
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 4');

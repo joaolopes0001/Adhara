@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,13 +8,28 @@ import { join } from 'node:path';
 import { auditTab, openAllAuditFiles, showAudit } from './audit-list';
 import {
   enterProject,
-  expectStatusRow,
+  closeSummary,
   inBothThemes,
-  openStatus,
+  openSummary,
   selectFile,
-  statusRow,
+  summaryRow,
   writeTree,
 } from './helpers';
+
+/**
+ * The Summary's targets not found, with what its row says beside the number; then back to the Audit, which
+ * the Summary takes the place of in the tools panel, with its files open.
+ */
+async function expectUnresolved(page: Page, count: string, detail: string) {
+  await openSummary(page, 'references');
+  const row = summaryRow(page, 'unresolved');
+  await expect(row.locator('.summary-number')).toHaveText(count);
+  await expect(row.locator('.summary-detail')).toHaveText(detail);
+  await closeSummary(page);
+  await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+  await expect(page.locator('.audit-content')).toBeVisible();
+  await openAllAuditFiles(page);
+}
 
 // "Marcar como esperada", end to end on a server of its own (port chosen by the system, temporary state),
 // so the server can be restarted with the same state: mark with a reason (the item leaves the active counts
@@ -115,7 +130,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     const treeRow = (path: string) =>
       explorer.locator('.tree-file-row', { has: page.getByTitle(path, { exact: true }) });
     const chips = explorer.getByRole('group', { name: 'Filtrar arquivos por classe' });
-    const footer = statusRow(page, 'unresolved').getByRole('button');
+    const footer = summaryRow(page, 'unresolved').getByRole('button');
     const audit = page.locator('.audit-content');
     const summary = audit.locator('.audit-summary');
     const total = auditTab(page, 'Todas');
@@ -146,7 +161,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(chips.getByRole('button', { name: /^Com observações/ })).toHaveText(
       'Com observações · 1',
     );
-    await expectStatusRow(page, 'unresolved', '2 citados não encontrados');
+    await expectUnresolved(page, '2', 'destino escrito sem arquivo');
     await expect(expectedSection).toHaveCount(0);
 
     // Two references on the same line: the accessible name of each line says code and destination; the
@@ -199,19 +214,21 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(summary).not.toContainText('sem observação correspondente');
     await expect(markRelatorio).toHaveCount(0);
     await expect(treeRow(claude).locator('.observation-marker')).toHaveText('1');
-    await openStatus(page);
-    await expect(footer.locator('.status-summary-lead')).toHaveText(
-      '1 citado não encontrado (+1 esperado)',
-    );
-    await expect(footer).toHaveAttribute('title', /todas marcadas como esperadas/);
     // The CLI still reports it: the note says so.
     await expect(audit.locator('.audit-cli-note')).toContainText(
       'conta 6: estas 5 observações e 1 marcada como esperada neste app',
     );
-    // The summary's link opens the unresolved references; its note says why the count went down.
+    // The Summary counts the target apart, as expected.
+    await openSummary(page, 'references');
+    const unresolved = summaryRow(page, 'unresolved');
+    await expect(unresolved.locator('.summary-number')).toHaveText('1');
+    await expect(unresolved.locator('.summary-detail')).toHaveText(
+      'destino escrito sem arquivo · +1 esperado',
+    );
+    // The Summary's link opens the unresolved references; its note says why the count went down.
     await footer.click();
     const note = audit.locator('.unresolved-note');
-    await expect(note).toContainText('Resumo da leitura: 1 destino distinto');
+    await expect(note).toContainText('Resumo: 1 destino distinto');
     await expect(note).toContainText(
       '1 destino cujas referências foram todas marcadas como esperadas fica fora da contagem',
     );
@@ -308,7 +325,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       'CLAUDE.md:6',
     );
     await expect(orphans).toHaveCount(0);
-    await expectStatusRow(page, 'unresolved', '1 citado não encontrado (+1 esperado)');
+    await expectUnresolved(page, '1', 'destino escrito sem arquivo · +1 esperado');
 
     // A new observation marked as expected is "esperada" in Alterações, in the neutral tone.
     writeFileSync(claude, readFileSync(claude, 'utf8') + '[Novo](out/novo.md)\n');
@@ -353,7 +370,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     ).toBeVisible();
     await expect(expectedSection.locator('summary')).toContainText('Esperadas (2)');
     await expect(orphans.locator('summary')).toContainText('Marcações sem observação (1)');
-    // Reopened after visiting Alterações: the sections start collapsed again; the counts in the header
+    await expectUnresolved(page, '2', 'destino escrito sem arquivo · +1 esperado');
+    // Reopened after visiting Alterações (or the Summary): the sections start collapsed again; the counts in the header
     // (expected apart from the marks without observation) open them and scroll to them.
     await expect(orphans).not.toHaveAttribute('open', /.*/);
     await expect(expectedSection).not.toHaveAttribute('open', /.*/);
@@ -365,7 +383,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(expectedSection).toHaveAttribute('open', '');
     await expect(expectedSection.locator('summary')).toBeInViewport();
     await expect(orphans.locator('.audit-orphan')).toContainText('CLAUDE.md → out/relatorio.md');
-    await expectStatusRow(page, 'unresolved', '2 citados não encontrados (+1 esperado)');
     await inBothThemes(
       page,
       [
@@ -405,12 +422,12 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(orphans).toHaveCount(0);
     await expect(summary).toContainText('1 esperada');
     await expect(summary).not.toContainText('sem observação correspondente');
-    await expectStatusRow(page, 'unresolved', '3 citados não encontrados');
     // The confirmation speaks of this reading: an edit on disk and a new reading clear it.
     await expect(audit.locator('.audit-expected-status')).toContainText('Marcação removida');
     writeFileSync(join(root, 'notas/nova.md'), '# Nova\n');
     await reread();
     await expect(audit.locator('.audit-expected-status')).toHaveCount(0);
+    await expectUnresolved(page, '3', 'destino escrito sem arquivo');
 
     // 5. Restart the server with the same state: the mark is still there.
     await stopServer(server.child);

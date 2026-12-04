@@ -34,8 +34,8 @@ export const ptBR: Pack = {
     '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles.',
   '<b>Tools</b>: path between two files, observations, changes since the baseline, filters.':
     '<b>Ferramentas</b>: caminho entre dois arquivos, observações, alterações desde a referência, filtros.',
-  '<b>Scan summary</b>: files read, targets not found, whether editing is on.':
-    '<b>Resumo da leitura</b>: arquivos lidos, citados não encontrados, se a edição está ligada.',
+  '<b>Summary</b>: what the scan read, what each harness loads and the references counted.':
+    '<b>Resumo</b>: o que a leitura leu, o que cada harness carrega e as referências contadas.',
   '<b>More</b>: panels, theme, language, Help and this tour.':
     '<b>Mais</b>: painéis, tema, idioma, Ajuda e este tour.',
   '{step} of {total}': '{step} de {total}',
@@ -460,10 +460,10 @@ export const ptBR: Pack = {
   '[reference] {count} unverified | {count} unverified':
     '{count} não verificada | {count} não verificadas',
   '{count} ambiguous | {count} ambiguous': '{count} ambígua | {count} ambíguas',
-  'Scan summary: {count} distinct target ({statuses}). | Scan summary: {count} distinct targets ({statuses}).':
-    'Resumo da leitura: {count} destino distinto ({statuses}). | Resumo da leitura: {count} destinos distintos ({statuses}).',
-  'Scan summary: {count} distinct target. | Scan summary: {count} distinct targets.':
-    'Resumo da leitura: {count} destino distinto. | Resumo da leitura: {count} destinos distintos.',
+  'Summary: {count} distinct target ({statuses}). | Summary: {count} distinct targets ({statuses}).':
+    'Resumo: {count} destino distinto ({statuses}). | Resumo: {count} destinos distintos ({statuses}).',
+  'Summary: {count} distinct target. | Summary: {count} distinct targets.':
+    'Resumo: {count} destino distinto. | Resumo: {count} destinos distintos.',
   'Audit: {count} reference ({parts}, no target chosen). | Audit: {count} references ({parts}, no target chosen).':
     'Auditoria: {count} referência ({parts}, sem destino escolhido). | Auditoria: {count} referências ({parts}, sem destino escolhido).',
   'Audit: {count} reference ({parts}). | Audit: {count} references ({parts}).':
@@ -1153,16 +1153,92 @@ export const ptBR: Pack = {
   'Changes since the baseline': 'Alterações desde a referência',
   'Dismiss notice': 'Dispensar aviso',
   '{count} notice | {count} notices': '{count} aviso | {count} avisos',
-  '{parsed} of {total} file read | {parsed} of {total} files read':
-    '{parsed} de {total} arquivo lido | {parsed} de {total} arquivos lidos',
-  '{parsed} of at least {total} file read | {parsed} of at least {total} files read':
-    '{parsed} de pelo menos {total} arquivo lido | {parsed} de pelo menos {total} arquivos lidos',
-  '{parsed} of {total} read | {parsed} of {total} read':
-    '{parsed} de {total} lido | {parsed} de {total} lidos',
-  '{parsed} of at least {total} read | {parsed} of at least {total} read':
-    '{parsed} de pelo menos {total} lido | {parsed} de pelo menos {total} lidos',
-  // The scan summary of the bottom bar (src/StatusSummary.tsx)
-  'Scan summary': 'Resumo da leitura',
+  // The Summary: its tabs, the scan, what the harnesses load, the references (src/SummaryPanel.tsx)
+  'Summary': 'Resumo',
+  'Summary · {project}': 'Resumo · {project}',
+  'Summary · all projects': 'Resumo · todos os projetos',
+  'Summary tabs': 'Abas do resumo',
+  'Summary project': 'Projeto do resumo',
+  'Scan': 'Leitura',
+  'Loaded': 'Carregado',
+  'editing on': 'edição ligada',
+  '{when} · {mode}': '{when} · {mode}',
+  'Files listed in {project}, without folders or symlinks':
+    'Arquivos listados em {project}, sem pastas nem links simbólicos',
+  'Files listed in the open projects, without folders or symlinks':
+    'Arquivos listados nos projetos abertos, sem pastas nem links simbólicos',
+  'Read for references': 'Lidos em busca de referências',
+  'Of other types, only listed': 'De outros tipos, só listados',
+  '{extension} {count}': '{extension} {count}',
+  'Not read by a limit': 'Não lidos por um limite',
+  'Read failures': 'Falhas de leitura',
+  'Read in part': 'Lidos em parte',
+  'Listing failures': 'Falhas de listagem',
+  'Items not listed': 'Itens não listados',
+  'at least {count}': 'pelo menos {count}',
+  'Symlinks': 'Links simbólicos',
+  'From the files of {project}': 'Dos arquivos de {project}',
+  'From the files of the open projects': 'Dos arquivos dos projetos abertos',
+  'AGENTS.md harnesses': 'Harnesses do AGENTS.md',
+  'Plugin {name}': 'Plugin {name}',
+  '{project} · {harness}': '{project} · {harness}',
+  '{harness} · always': '{harness} · sempre',
+  '{harness} · on demand': '{harness} · sob demanda',
+  '{size} B': '{size} B',
+  '{size} KB': '{size} KB',
+  '{size} MB': '{size} MB',
+  'at least {size}': 'pelo menos {size}',
+  'The size of a file, or a part of the imports, is not known':
+    'O tamanho de um arquivo, ou parte dos imports, não é conhecido',
+  'memory': 'memória',
+  'local memory': 'memória local',
+  'rule': 'regra',
+  'without CLAUDE.md': 'sem CLAUDE.md',
+  'instructions': 'instruções',
+  'imported by {file}': 'importado por {file}',
+  'Commands': 'Comandos',
+  'Rules with paths:': 'Regras com paths:',
+  'Output styles': 'Estilos de saída',
+  'Nested CLAUDE.md': 'CLAUDE.md aninhados',
+  'Nested AGENTS.md': 'AGENTS.md aninhados',
+  'Claude Code · hooks with a script': 'Claude Code · hooks com script',
+  '{event} · {matcher}': '{event} · {matcher}',
+  'Evidence of the hook: {file}, line {line}': 'Evidência do hook: {file}, linha {line}',
+  'script not found': 'script não encontrado',
+  'no permission to execute': 'sem permissão de execução',
+  'only in settings.local.json': 'só em settings.local.json',
+  'outside the project': 'fora do projeto',
+  'No CLAUDE.md, .claude folder, AGENTS.md or plugin in {project}.':
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin em {project}.',
+  'No CLAUDE.md, .claude folder, AGENTS.md or plugin in the open projects.':
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin nos projetos abertos.',
+  'In the project {project}: references written in its files; each line counts, repeats included':
+    'No projeto {project}: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
+  'In the open projects: references written in their files; each line counts, repeats included':
+    'Nos projetos abertos: referências escritas nos seus arquivos; cada linha conta, repetições incluídas',
+  'Written references': 'Referências escritas',
+  '{syntax} {count}': '{syntax} {count}',
+  'Targets not found': 'Destinos não encontrados',
+  'written target with no file · +{count} expected | written target with no file · +{count} expected':
+    'destino escrito sem arquivo · +{count} esperado | destino escrito sem arquivo · +{count} esperados',
+  'Relations left out': 'Relações deixadas de fora',
+  'In the folder {folder}: references written in its files and subfolders':
+    'Na pasta {folder}: referências escritas nos seus arquivos e subpastas',
+  'Items': 'Itens',
+  'Written here': 'Escritas aqui',
+  'Between items': 'Entre itens',
+  'Inside an item': 'Dentro de um item',
+  'Leave the folder': 'Saem da pasta',
+  'Arrive from outside': 'Chegam de fora',
+  'written in other files': 'escritas em outros arquivos',
+  'written in other files · {places}': 'escritas em outros arquivos · {places}',
+  '{place} {count}': '{place} {count}',
+  'L{line}': 'L{line}',
+  'Loaded by Claude Code · always': 'Carregado pelo Claude Code · sempre',
+  'Loaded by Claude Code · on demand': 'Carregado pelo Claude Code · sob demanda',
+  'Loaded by AGENTS.md harnesses · always': 'Carregado pelos harnesses do AGENTS.md · sempre',
+  'Loaded by AGENTS.md harnesses · on demand':
+    'Carregado pelos harnesses do AGENTS.md · sob demanda',
   'Scanned today at {time}': 'Leitura de hoje, {time}',
   'Scanned on {date} at {time}': 'Leitura de {date}, {time}',
   '{count} project open | {count} projects open':
@@ -1172,13 +1248,9 @@ export const ptBR: Pack = {
   'editing on in {count} project | editing on in {count} projects':
     'edição ligada em {count} projeto | edição ligada em {count} projetos',
   '{projects} · {mode}': '{projects} · {mode}',
-  'listed files, without folders or symlinks': 'arquivos listados, sem pastas nem links simbólicos',
-  'with the files past the item limit': 'com os arquivos além do limite de itens',
   '{count} symlink | {count} symlinks': '{count} link simbólico | {count} links simbólicos',
   'listed, not followed': 'listados, não seguidos',
   'References': 'Referências',
-  '{total} relation | {total} relations': '{total} relação | {total} relações',
-  'every reference, with repeats and conventions': 'cada referência, com repetições e convenções',
   'written target with no file': 'destino escrito sem arquivo',
   'Class filter and with observations': 'Filtro de classe e com observações',
   'Filter with observations': 'Filtro com observações',
@@ -1212,17 +1284,8 @@ export const ptBR: Pack = {
   'No change since the baseline scan': 'Nenhuma alteração desde a leitura de referência',
   'Create and manage filters': 'Criar e gerenciar filtros',
   'Scanning…': 'Lendo arquivos…',
-  'Files read for references, out of all those listed (without folders or symbolic links). In a scan cut by the item limit, the total adds the files left out':
-    'Arquivos lidos em busca de referências, de todos os listados (sem pastas nem links simbólicos). Numa leitura cortada pelo limite de itens, o total soma os arquivos que ficaram de fora',
-  '{total} target not found | {total} targets not found':
-    '{total} citado não encontrado | {total} citados não encontrados',
-  '(+{count} expected) | (+{count} expected)': '(+{count} esperado) | (+{count} esperados)',
-  'Not in this count: {count} target whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line. | Not in this count: {count} targets whose references were all marked as expected. Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.':
-    'Fora desta contagem: {count} destino cujas referências foram todas marcadas como esperadas. Abre na Auditoria as referências sem destino encontrado (ausentes, nomes sem arquivo e ambíguas), com arquivo e linha. | Fora desta contagem: {count} destinos cujas referências foram todas marcadas como esperadas. Abre na Auditoria as referências sem destino encontrado (ausentes, nomes sem arquivo e ambíguas), com arquivo e linha.',
   'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.':
     'Abre na Auditoria as referências sem destino encontrado (ausentes, nomes sem arquivo e ambíguas), com arquivo e linha.',
-  'All the relations of the scan: each reference counts, with its line, including repeats and self-references; relations declared in a manifest and scope conventions count here even with Conventions off':
-    'Todas as relações da leitura: cada referência conta, com sua linha, inclusive repetidas e autorreferências; relações declaradas em manifesto e convenções de escopo entram aqui mesmo com Convenções desligado',
 
   // Trace: the fields A and B, the result (src/App.tsx)
   'Source file A': 'Arquivo de origem A',
@@ -1305,8 +1368,6 @@ export const ptBR: Pack = {
   'Loaded at the start of every session': 'Carregado no início de toda sessão',
   'Loaded when invoked or when a file it covers is read':
     'Carregado quando invocado ou quando um arquivo que ele cobre é lido',
-  'By AGENTS.md convention': 'Pela convenção do AGENTS.md',
-  'By Claude Code convention': 'Pela convenção do Claude Code',
   'Copy absolute path': 'Copiar caminho absoluto',
   'Copy absolute path: {path}': 'Copiar caminho absoluto: {path}',
   'Could not copy the path.': 'Não foi possível copiar o caminho.',
@@ -1355,8 +1416,10 @@ export const ptBR: Pack = {
     'O app não relê sozinho: depois de mudar arquivos em outro programa, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text and observations of the selected file; “By … convention” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
-    'Mostra o texto e as observações do arquivo selecionado; “Pela convenção do …” sob o nome: o harness o carrega sozinho. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  'Shows the text and observations of the selected file; “Loaded by …” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
+    'Mostra o texto e as observações do arquivo selecionado; “Carregado pelo …” sob o nome: o harness o carrega sozinho. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  '<b>Summary</b>: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.':
+    '<b>Resumo</b>: os números da leitura, em <b>Leitura</b>, <b>Carregado</b> e <b>Referências</b>.',
   'Audit': 'Auditoria',
   'Lists the observations of the open projects by level: Problems, Warnings, Info and All. Signals (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações dos projetos abertos por nível: Problemas, Avisos, Informativos e Todas. Sinais (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
@@ -1382,8 +1445,8 @@ export const ptBR: Pack = {
   '{items} items divided among the open projects, {file} MiB per file, {text} MiB of text per scan. Symbolic links are not followed.':
     '{items} itens repartidos pelos projetos, {file} MiB por arquivo, {text} MiB de texto por leitura. Links simbólicos não são seguidos.',
   'Ignored folders: {folders}.': 'Pastas ignoradas: {folders}.',
-  'A partial scan shows in the bottom bar or in a strip at the top; the link opens the limits in the Audit.':
-    'Uma leitura parcial aparece na barra de baixo ou numa faixa no topo; o link abre os limites na Auditoria.',
+  'A partial scan shows in the bottom bar, which opens the Summary, or in a strip at the top, which opens the Audit.':
+    'Uma leitura parcial aparece na barra de baixo, que abre o Resumo, ou numa faixa no topo, que abre a Auditoria.',
 
   // Header of a view, Structure | Map, the view opened by the scope rule (src/ScopeWorkspace.tsx)
   'View mode of {name}': 'Modo da vista {name}',

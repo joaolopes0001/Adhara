@@ -1,0 +1,223 @@
+/* The Summary (SummaryPanel.tsx): the tabs in the form of the Audit's levels, then lists with columns, as the
+   Structure and Home: the name, what it counts or is, and the number aligned on the right. Rows of 30 px (24 px
+   in a short window), no box, card or icon; only a number that is a warning takes its colour. */
+html .summary-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+html .summary-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+html .summary-tabs > select {
+  margin-left: auto;
+  font-size: var(--fs-ui);
+}
+html .summary-tabpanel {
+  max-width: 1000px;
+  padding: 2px 0 12px;
+}
+html .summary-meta,
+html .summary-empty {
+  margin: 0;
+  padding: 6px 12px 2px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+html .summary-block + .summary-block {
+  border-top: 1px solid var(--line);
+}
+html .summary-block {
+  padding: 2px 0;
+}
+html .summary-block > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The rows: one grid, name, detail, number; the detail gives way first, cut with an ellipsis and whole in
+   its tooltip. The heading says what the block counts, whole, with its number at the same right edge. */
+html .summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) minmax(4.5rem, max-content);
+  align-items: center;
+  column-gap: 12px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 12px 0 26px;
+}
+/* Above dark.css, which lights every heading of the dark theme. */
+html[data-theme] .summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 12px 2px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  line-height: 14px;
+}
+html .summary-heading > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+html .summary-heading > .summary-detail {
+  flex: none;
+  font-weight: 400;
+}
+html .summary-heading > .summary-detail:empty {
+  display: none;
+}
+html .summary-row:hover {
+  background: var(--scope-soft);
+}
+html .summary-name,
+html .summary-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .summary-row > .summary-detail {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+html .summary-number {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+html .summary-heading > .summary-number {
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+html .summary-number.tone-warning {
+  color: var(--tone-warning);
+}
+html .summary-number.tone-problem {
+  color: var(--tone-problem);
+}
+html .summary-row.is-nested {
+  padding-left: 44px;
+}
+html .summary-path {
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+}
+/* Text buttons: underlined in both themes, with a target of at least 24 px; the toggle of a list has the
+   chevron of the Structure and no underline. */
+html[data-theme] .summary-content button:is(.summary-link, .summary-toggle) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  justify-self: start;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: inherit;
+  text-align: left;
+}
+html[data-theme] .summary-content button.summary-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html[data-theme] .summary-content button:is(.summary-link, .summary-toggle):hover {
+  background: transparent;
+  color: var(--accent);
+}
+/* The chevron of a row whose list opens sits in the row's indent, so the names stay in one column. */
+html[data-theme] .summary-content button.summary-toggle {
+  gap: 3px;
+  margin-left: -16px;
+}
+html .summary-content button.summary-toggle > svg {
+  flex: none;
+  color: var(--muted);
+}
+html .summary-content button.summary-link > .summary-path,
+html .summary-row > .summary-name .summary-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-theme] .summary-content button:is(.summary-link, .summary-toggle):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The variant of the top bar: the surface of the menus, under its button, scrolling inside. */
+html[data-theme] .summary-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 16px));
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #0004;
+  color: var(--text);
+  white-space: normal;
+}
+html .summary-popover-title {
+  padding: 7px 12px 5px;
+  font-size: var(--fs-ui);
+}
+html .summary-popover-title > strong {
+  font-weight: 600;
+}
+html .summary-popover .summary-row {
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(3.5rem, max-content);
+}
+html .app-header .summary-button {
+  flex: none;
+  gap: 5px;
+}
+
+@media (max-width: 1023px) {
+  html .summary-row {
+    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(3.5rem, max-content);
+    column-gap: 8px;
+    padding: 0 10px 0 24px;
+  }
+  html .summary-row.is-nested {
+    padding-left: 40px;
+  }
+  html[data-theme] .summary-heading {
+    padding: 4px 10px 2px;
+  }
+  html .summary-tabs {
+    padding: 3px 10px;
+  }
+  html .app-header .summary-button > span {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  html .summary-row,
+  html[data-theme] .summary-heading {
+    min-height: 24px;
+  }
+  html .summary-meta {
+    padding-top: 3px;
+  }
+}

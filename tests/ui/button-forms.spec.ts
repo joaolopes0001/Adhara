@@ -135,7 +135,7 @@ test('inspector actions: Edit is the plain button where the name starts; Close e
   await close();
 });
 
-test('bars: the icon buttons, Rescan, the menus, the tools and the scan summary take the same frame on hover as the inspector, with no plate and nothing moving; an open menu and the pressed explorer button keep their plate', async ({
+test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among them) take the same frame on hover as the inspector, with no plate and nothing moving; an open menu and the pressed explorer button keep their plate', async ({
   page,
 }) => {
   const { close } = await begin(page, { width: 1536, height: 960 });
@@ -150,7 +150,11 @@ test('bars: the icon buttons, Rescan, the menus, the tools and the scan summary 
       page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true }),
       footer,
     ],
-    ['scan summary', page.locator('#status-summary-button'), footer],
+    [
+      'Summary',
+      page.locator('.dock-tools').getByRole('button', { name: 'Resumo', exact: true }),
+      footer,
+    ],
     ['Editing on', footer.locator('.status-editing'), footer],
     // Icon buttons of the top bar: Back (enabled once the file was chosen) and Home.
     [

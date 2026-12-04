@@ -10,13 +10,14 @@ import {
   colorOf,
   enterProject,
   expectAuditLineColours,
-  openStatus,
+  closeSummary,
+  openSummary,
   readable,
   selectFile,
   sessionHeaders,
   showMap,
-  statusRow,
-  statusTrigger,
+  partialStatus,
+  summaryRow,
   toneColor,
   writeTree,
 } from './helpers';
@@ -152,17 +153,17 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     const listing = row('notas-parciais').locator('.structure-listing');
     await expect(listing).toContainText('lida em parte');
     expect(await colorOf(listing)).toBe(await toneColor(page, 'warning'));
-    // The coverage of the bottom bar in the warning colour, and each cause of the partial reading in the
-    // summary too, without an icon.
-    const partial = statusTrigger(page);
-    await expect(partial).toHaveText(/^\d+ de \d+ arquivos lidos$/);
+    // "Leitura parcial" in the bottom bar in the warning colour, and the number of each cause of the
+    // partial reading in the Summary too, without an icon.
+    const partial = partialStatus(page);
+    await expect(partial).toHaveText('Leitura parcial');
     expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
-    const summary = await openStatus(page);
-    const cause = statusRow(page, 'text').locator('.status-summary-lead');
-    await expect(cause).toHaveText('1 arquivo não lido');
+    const summary = await openSummary(page, 'scan');
+    const cause = summaryRow(page, 'limit').locator('.summary-number');
+    await expect(cause).toHaveText('1');
     expect(await colorOf(cause)).toBe(await toneColor(page, 'warning'));
     await noAlertIcon([structure, page.locator('.explorer'), page.locator('.status-bar'), summary]);
-    await page.keyboard.press('Escape');
+    await closeSummary(page);
 
     // Inspector: the counts by tone in their colours, the word of each group's tone in its colour.
     await selectFile(page, join(root, 'AGENTS.md'));
@@ -242,7 +243,7 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
       '.structure-view .observation-marker.tone-problem',
       '.structure-view .observation-marker.tone-warning',
       '.structure-view .structure-listing',
-      '.status-bar .status-trigger.tone-warning > span',
+      '.status-bar .status-partial.tone-warning',
       '.audit-levels .audit-level.tone-problem',
       '.audit-levels .audit-level.tone-warning',
       '.audit-line.tone-problem .file-observation-target',

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   enterProject,
-  expectStatusMode,
+  expectSummaryMode,
   openBeside,
   readable,
   sessionHeaders,
@@ -98,7 +98,7 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   // Home lists the projects, without the tree: the tree is in a project.
   await enterProject(page, 'alfa');
   await expect(treeOrder(page)).toHaveText(['alfa', 'beta', 'gama']);
-  await expectStatusMode(page, '3 projetos abertos');
+  await expectSummaryMode(page, '3 projetos abertos');
 
   // With two views, the view of an opened root ends in Minimizar, with no ×: never "Fechar vista" nor
   // Excluir (on Home and in Abrir projeto), and "Remover da tela" lives in the tree. Going to beta from
@@ -121,7 +121,7 @@ test('projects: "Remover da tela" closes the project from the tree or its menu a
   await removeView.click();
   // Out of the tree, the views, the Auditoria and the counter; a notice says it stays saved.
   await expect(treeOrder(page)).toHaveText(['alfa', 'gama']);
-  await expectStatusMode(page, '2 projetos abertos');
+  await expectSummaryMode(page, '2 projetos abertos');
   await expect(page.locator(`[data-pane-id="scope:${beta}"]`)).toHaveCount(0);
   await expect(page.locator('.removed-notice')).toContainText('beta saiu da tela');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();

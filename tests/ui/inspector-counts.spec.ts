@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   enterProject,
-  expectStatusRow,
+  expectSummaryRow,
   openOnlyWithWorkspace,
   readable,
-  statusTrigger,
+  scanCounts,
   writeTree,
 } from './helpers';
 import { runMoreAction } from './more-menu';
@@ -69,16 +69,17 @@ test('inspector counts distinct files and relations, keeps self-references apart
   const listing = readdirSync(root, { recursive: true }).map(String).sort();
   const model = await (await openOnlyWithWorkspace(page, root))();
   await page.goto('/');
-  // The footer counts real files like stats.files and `aae audit` metrics.files: the symlink is not one.
+  // The Summary counts real files like stats.files and `aae audit` metrics.files: the symlink is not one.
   expect(model.nodes.some((node: any) => node.kind === 'symlink')).toBe(true);
   expect([model.stats.files, model.stats.unresolvedTargets]).toEqual([
     Object.keys(files).length,
     1,
   ]);
-  await expect(statusTrigger(page)).toHaveText(
-    `${model.stats.parsed} de ${model.stats.files} arquivos lidos`,
-  );
-  await expectStatusRow(page, 'unresolved', '1 citado não encontrado');
+  expect(await scanCounts(page)).toMatchObject({
+    listed: model.stats.files,
+    read: model.stats.parsed,
+  });
+  await expectSummaryRow(page, 'references', 'unresolved', '1');
   await search(page, 'shared/politica', 'shared/politica.md');
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   const [outgoingHeading, incomingHeading] = [

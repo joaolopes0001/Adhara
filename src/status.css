@@ -1,9 +1,8 @@
-/* The right side of the bottom bar (App.tsx), the scan summary (StatusSummary.tsx) and the counts that share
-   its bases: the tools of the bar and the Structure's header. */
+/* The right side of the bottom bar (App.tsx), the state of the scan (StatusSummary.tsx) and the counts of the
+   tools of the bar and of the Structure's header. */
 
-/* What writes (the editor's line and column, "Editing on"), then the trigger of the summary, at the right end,
-   in the room the tools leave. Past it (only the trigger left, and still too wide) it runs off the window's
-   edge, never back over the tools. */
+/* What writes (the editor's line and column, "Editing on"), then the state of the scan, at the right end, in
+   the room the tools leave. Past it it runs off the window's edge, never back over the tools. */
 html[data-theme] .app-footer .status-bar {
   position: relative;
   flex: 1 1 0;
@@ -71,10 +70,10 @@ html .app-footer .status-editing-slot {
   display: inline-flex;
 }
 
-/* The trigger and "Editing on" have the shape of the top bar's menus: text, no frame, the frame of that
+/* "Partial scan" and "Editing on" have the shape of the top bar's menus: text, no frame, the frame of that
    family on hover (frame.css) and a soft background while open. The pencil of "Editing on" is a state, in
    the colour of the text. */
-html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
+html[data-theme] .app-footer :is(.status-partial, .status-editing.bar-menu) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -86,122 +85,18 @@ html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu):not(.active):hover {
+html[data-theme] .app-footer :is(.status-partial, .status-editing.bar-menu):not(.active):hover {
   border-color: var(--line);
   background: transparent;
 }
-html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu).active {
+html[data-theme] .app-footer .status-editing.bar-menu.active {
   background: var(--scope-soft);
   color: var(--text);
 }
-html[data-theme] .app-footer .status-trigger {
-  gap: 3px;
-  font-variant-numeric: tabular-nums;
-}
-/* A partial scan: the coverage in the warning colour, also on hover and while open. */
-html[data-theme] .app-footer .status-trigger.tone-warning,
-html[data-theme] .app-footer .status-trigger.tone-warning:hover {
+/* A partial scan: the words in the warning colour, also on hover. */
+html[data-theme] .app-footer .status-partial.tone-warning,
+html[data-theme] .app-footer .status-partial.tone-warning:hover {
   color: var(--tone-warning);
-}
-html .app-footer .status-trigger-arrow {
-  color: var(--muted);
-}
-html .app-footer .status-trigger.tone-warning .status-trigger-arrow {
-  color: inherit;
-}
-
-/* The summary: the surface of the menus, a list with 1 px lines between the groups and no box inside. */
-html[data-theme] .status-summary {
-  position: fixed;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  width: min(340px, calc(100vw - 32px));
-  overflow-y: auto;
-  padding: 0 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px #0004;
-  color: var(--text);
-  font-size: var(--fs-ui);
-  line-height: 16px;
-  white-space: normal;
-  text-align: left;
-}
-html .status-summary:focus {
-  outline: none;
-}
-html .status-summary-head {
-  padding: 7px 12px 6px;
-}
-html .status-summary-head > p {
-  margin: 0;
-}
-html .status-summary-mode {
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-html .status-summary > section {
-  padding: 4px 0;
-  border-top: 1px solid var(--line);
-}
-/* Above dark.css, which lights every heading of the dark theme. */
-html[data-theme] .app-footer .status-summary h3 {
-  margin: 0;
-  padding: 3px 12px 1px;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  line-height: 16px;
-}
-html .status-summary ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-html[data-theme] .status-summary :is(.status-summary-fact, .status-summary-link) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0;
-  width: 100%;
-  min-height: 24px;
-  margin: 0;
-  padding: 2px 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-ui);
-  line-height: 16px;
-  text-align: left;
-  white-space: normal;
-}
-html[data-theme] .status-summary .status-summary-link:hover {
-  background: var(--scope-soft);
-  color: var(--text);
-}
-html[data-theme] .status-summary .status-summary-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-/* A text button: underlined in both themes; the base under it is not part of the link's words. */
-html .status-summary .status-summary-link > .status-summary-lead {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-html .status-summary .status-summary-base {
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  line-height: 14px;
-}
-html .status-summary .status-summary-lead.tone-warning {
-  color: var(--tone-warning);
-}
-html .status-summary .status-summary-lead.tone-problem {
-  color: var(--tone-problem);
 }
 
 /* The count of a tool, one format for all ("Audit · 5"): muted, or the tone of the strongest observation. */
@@ -230,7 +125,7 @@ html .structure-summary .structure-unread {
   html[data-theme] .app-footer .status-bar {
     gap: 4px;
   }
-  html[data-theme] .app-footer :is(.status-trigger, .status-editing.bar-menu) {
+  html[data-theme] .app-footer :is(.status-partial, .status-editing.bar-menu) {
     padding: 4px 6px;
   }
 }

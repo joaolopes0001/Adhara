@@ -233,15 +233,11 @@ function unresolvedNote(
       ? statuses.length
         ? plural(
             total,
-            'Scan summary: {count} distinct target ({statuses}).',
-            'Scan summary: {count} distinct targets ({statuses}).',
+            'Summary: {count} distinct target ({statuses}).',
+            'Summary: {count} distinct targets ({statuses}).',
             { statuses: statusList },
           )
-        : plural(
-            total,
-            'Scan summary: {count} distinct target.',
-            'Scan summary: {count} distinct targets.',
-          )
+        : plural(total, 'Summary: {count} distinct target.', 'Summary: {count} distinct targets.')
       : '',
     referenceTotal
       ? of(references, 'ambiguous')
