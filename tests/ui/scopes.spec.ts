@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { mkdtempSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -187,6 +188,43 @@ test('a folder with its own entry opens in the same view; Abrir ao lado gives it
   await expect(page.locator('.scope-pane')).toHaveCount(2);
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
   await expect(childPane.locator('.scope-location')).toContainText('context.md');
+  // Read as any folder of the project: the map of context.md there is the one the parent's view shows,
+  // with the parent's AGENTS.md, and nothing in the view says it has an entry of its own.
+  const tiles = (pane: Locator) =>
+    pane
+      .locator('.react-flow__node-file strong')
+      .evaluateAll((names) => names.map((name) => name.getAttribute('title')).sort());
+  const mapOfContext = async (pane: Locator, toggle: Locator) => {
+    if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+    const marked = pane.locator('.folder-map .file-tile.item-tile.focused');
+    if (await marked.count()) await marked.click();
+    await expect(pane.locator('.folder-map')).toHaveCount(0);
+    await expect(pane.locator('.file-tile.focused strong')).toHaveAttribute(
+      'title',
+      join(child, 'context.md'),
+    );
+    return tiles(pane);
+  };
+  const beside = await mapOfContext(
+    childPane,
+    childPane.getByRole('button', { name: 'Mapa de research', exact: true }),
+  );
+  expect(beside).toEqual(
+    [join(root, 'AGENTS.md'), join(child, 'context.md'), join(child, 'notes/details.md')].sort(),
+  );
+  await expect(page.locator('.tree-item').filter({ hasText: /^research$/ })).toBeVisible();
+  await childPane.getByRole('button', { name: 'Fechar vista research', exact: true }).click();
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await page
+    .locator('.tree-item')
+    .filter({ hasText: /^context.md$/ })
+    .click();
+  expect(
+    await mapOfContext(
+      parentPane,
+      page.locator('#top-view-mode').getByRole('button', { name: 'Mapa de parent', exact: true }),
+    ),
+  ).toEqual(beside);
   expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(before);
   expect(errors).toEqual([]);
 });
