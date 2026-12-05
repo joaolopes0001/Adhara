@@ -617,12 +617,20 @@ test('no conventions; a filter and a trace take the place of the folder map; the
   await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
   // A state is said by its words: no check mark before them.
   await expect(page.locator('.trace-summary > svg')).toHaveCount(0);
-  // A trace into the nested project: each project is a box with its name and path, with no line that
-  // says how it is nested.
+  // A trace into the nested project: each project is a box with its name, the absolute path in its
+  // tooltip, with no line that says how it is nested.
   await page.getByLabel('Arquivo de destino B').fill(at('equipes/pesquisa/nota.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
   await expect(page.locator('.trace-pane .root-title')).toHaveText(['aurora', 'pesquisa']);
+  expect(
+    await page
+      .locator('.trace-pane .root-title strong')
+      .evaluateAll((names) => names.map((name) => name.getAttribute('title'))),
+  ).toEqual([root, at('equipes/pesquisa')]);
+  expect((await page.locator('.trace-pane .root-tile').allTextContents()).join(' ')).not.toContain(
+    root,
+  );
   await page.locator('.trace-clear').click();
   await expect(view.locator('.folder-map')).toBeVisible();
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();

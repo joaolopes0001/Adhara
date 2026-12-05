@@ -199,10 +199,10 @@ function RootTile({ data }: NodeProps) {
       <Handle type="target" position={Position.Top} />
       <div className="root-title">
         <Folder size={15} />
-        <strong>{String(data.name)}</strong>
+        {/* The project by its name, as the rest of the map and the Trace; its absolute path in the tooltip. */}
+        <strong title={data.path ? String(data.path) : undefined}>{String(data.name)}</strong>
         {data.meta ? <span>{String(data.meta)}</span> : null}
       </div>
-      <div className="root-path">{String(data.path)}</div>
       {(data.lanes as string[]).length > 0 && (
         <div className="canvas-lanes">
           {(data.lanes as string[]).map((label, i) => (

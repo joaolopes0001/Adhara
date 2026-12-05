@@ -630,11 +630,6 @@ button.icon-button.active {
   padding: 3px 7px;
   border-radius: 4px;
 }
-.root-path {
-  font: var(--fs-meta) var(--font-mono);
-  color: var(--muted);
-  margin-left: 43px;
-}
 .root-tile .react-flow__handle {
   opacity: 0;
 }
@@ -1498,7 +1493,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
 }
 /* Keep evidence and file paths legible, including on lower contrast displays. */
 .tile-path,
-.root-path,
 .copy-path,
 .source-path {
   color: var(--muted);

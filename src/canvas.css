@@ -146,12 +146,6 @@ html .map-corners .canvas-legend > div > small {
   color: var(--muted, #71829b);
   font-size: var(--fs-meta);
 }
-.contextual-canvas .root-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-right: 25px;
-}
 .contextual-canvas .root-tile {
   height: 100%;
 }

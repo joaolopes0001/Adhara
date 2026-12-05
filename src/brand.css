@@ -76,7 +76,6 @@ html[data-theme='light']
   :is(
     .tile-path,
     .tile-foot,
-    .root-path,
     .relation-target small,
     .inspector-identity > p,
     .file-status,
