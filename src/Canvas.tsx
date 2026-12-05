@@ -410,9 +410,60 @@ function fitReadable(
         : Math.max(...framed.map((box) => box.x + box.width))) - x,
     height: bottom - top,
   };
-  frameBounds(flow, bounds, width, fullHeight, least, Math.max(1, least), padding, duration);
+  // Every card of the map, for the framing to leave none half under the corners or across an edge.
+  const cards = flow
+    .getNodes()
+    .filter((node) => !node.hidden && CARDS.has(node.type ?? ''))
+    .map((node) => flow.getInternalNode(node.id))
+    .filter((node) => !!node)
+    .map((node) => ({
+      x: node.internals.positionAbsolute.x,
+      y: node.internals.positionAbsolute.y,
+      width: node.measured.width || 274,
+      height: node.measured.height || 125,
+    }));
+  frameBounds(flow, bounds, width, fullHeight, least, Math.max(1, least), padding, duration, {
+    cards,
+    framed,
+  });
 }
-/** Frames `bounds` in the area of the map under the band of its corners. */
+/** The nodes that are cards (a file, an item of a folder, the boxes outside), not groups or lanes. */
+const CARDS = new Set(['file', 'outside', 'inbound']);
+type Box = { x: number; y: number; width: number; height: number };
+/**
+ * The least move of the map, along one axis, that leaves no card across one of the `edges` (on the screen,
+ * before the move: the top of the area, the bottom of the band of the corners, whose cards they cover, and
+ * the bottom; or the left and right edges), with the framed cards still whole between `low` and `high`.
+ * Null when no move does it.
+ */
+function clearShift(
+  cards: [number, number][],
+  framed: [number, number][],
+  edges: number[],
+  low: number,
+  high: number,
+) {
+  const [least, most] = framed.reduce(
+    ([least, most], [start, end]) => [Math.max(least, low - start), Math.min(most, high - end)],
+    [-Infinity, Infinity],
+  );
+  if (least > most) return 0;
+  // A move inside one of these intervals leaves a card across an edge.
+  const across = cards.flatMap(([start, end]) =>
+    edges.map((edge): [number, number] => [edge - end, edge - start]),
+  );
+  const free = (shift: number) =>
+    shift >= least - 0.5 &&
+    shift <= most + 0.5 &&
+    across.every(([from, to]) => shift <= from + 0.5 || shift >= to - 0.5);
+  const candidates = [0, least, most, ...across.flat()].filter(Number.isFinite);
+  return candidates.filter(free).sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? null;
+}
+/**
+ * Frames `bounds` in the area of the map under the band of its corners. With `clear`, it then moves the map
+ * as little as it can so that no card is half under the band of the corners or across an edge of the area,
+ * the framed cards kept whole.
+ */
 function frameBounds(
   flow: Pick<ReactFlowInstance, 'setViewport'>,
   bounds: { x: number; y: number; width: number; height: number },
@@ -422,6 +473,7 @@ function frameBounds(
   maxZoom: number,
   padding: number,
   duration: number,
+  clear?: { cards: Box[]; framed: Box[] },
 ) {
   const viewport = getViewportForBounds(
     bounds,
@@ -431,7 +483,25 @@ function frameBounds(
     maxZoom,
     padding,
   );
-  void flow.setViewport({ ...viewport, y: viewport.y + CORNER_ROOM }, { duration });
+  const { zoom } = viewport;
+  let { x } = viewport,
+    y = viewport.y + CORNER_ROOM;
+  if (clear?.cards.length) {
+    const on = (boxes: Box[], axis: 'x' | 'y') =>
+      boxes.map((box): [number, number] => {
+        const start = box[axis] * zoom + (axis === 'x' ? x : y);
+        return [start, start + (axis === 'x' ? box.width : box.height) * zoom];
+      });
+    const [cardsY, framedY] = [on(clear.cards, 'y'), on(clear.framed, 'y')];
+    x += clearShift(on(clear.cards, 'x'), on(clear.framed, 'x'), [0, width], 0, width) ?? 0;
+    // Clear of the bottom too when a move does it; else at least no card under the corners (a row that
+    // does not fit stays below, within reach of a drag).
+    y +=
+      clearShift(cardsY, framedY, [0, CORNER_ROOM, height], CORNER_ROOM, height) ??
+      clearShift(cardsY, framedY, [0, CORNER_ROOM], CORNER_ROOM, height) ??
+      0;
+  }
+  void flow.setViewport({ x, y, zoom }, { duration });
 }
 const glideDuration = () => (reducedMotion() ? 0 : MAP_GLIDE_MS);
 
@@ -1029,7 +1099,7 @@ export default function Canvas({
     graph.files[0]?.id;
   // From the top of the folder map: the sentence of a map without arrows and the first row of cards;
   // then the box from outside above them, which joins only when the view has room for it with that row
-  // (a short view keeps the cards, and Fit says part of the map is out of view); then the other rows.
+  // (a short view keeps the cards, and Fit shows the whole map); then the other rows.
   const rows = folder ? [...folder.layout.cards].sort((a, b) => a.y - b.y || a.x - b.x) : [];
   const firstRow = rows.filter((card) => card.y < (rows[0]?.y ?? 0) + (rows[0]?.height ?? 0));
   const framedIds = folder

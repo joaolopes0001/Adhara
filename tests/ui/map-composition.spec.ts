@@ -803,3 +803,97 @@ test('negative: a manual zoom, then another selection: the map frames the new on
     await expect(page.locator('.tile-inspect')).toHaveCount(1);
   }
 });
+
+/**
+ * On the screen: the cards of the map that lie in part in its area without being whole under the band of
+ * its corners (half under the corners, or across an edge; across the bottom only with `bottom`).
+ */
+const halfCards = (page: Page, bottom = true) =>
+  page.evaluate(
+    ([band, bottom]) => {
+      const area = document.querySelector('.map-area')!.getBoundingClientRect();
+      return [
+        ...document.querySelectorAll(
+          '.map-area :is(.react-flow__node-file, .react-flow__node-outside, .react-flow__node-inbound)',
+        ),
+      ]
+        .map((card) => ({
+          name: card.querySelector('strong')?.textContent ?? '',
+          rect: card.getBoundingClientRect(),
+        }))
+        .filter(
+          ({ rect }) =>
+            rect.right > area.left + 1 &&
+            rect.left < area.right - 1 &&
+            rect.bottom > area.top + 1 &&
+            rect.top < area.bottom - 1 &&
+            (rect.top < area.top + band - 1 ||
+              (bottom && rect.bottom > area.bottom + 1) ||
+              rect.left < area.left - 1 ||
+              rect.right > area.right + 1),
+        )
+        .map(({ name }) => name);
+    },
+    [BAND, bottom] as const,
+  );
+
+/** A file that references 40 others, referenced by AGENTS.md: its map is taller and wider than the view. */
+function crowded() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-map-composition-')), 'grande');
+  const notes = Array.from({ length: 40 }, (_, index) => `notes/n${index + 1}.md`);
+  writeTree(root, {
+    'CLAUDE.md': `# Grande\n${notes.map((note) => `- [${note}](${note})`).join('\n')}\n`,
+    'AGENTS.md': `# Agentes\n[Claude](CLAUDE.md)\n${notes
+      .slice(0, 30)
+      .map((note) => `- [${note}](${note})`)
+      .join('\n')}\n`,
+    ...Object.fromEntries(notes.map((note) => [note, `# ${note}\n`])),
+  });
+  return root;
+}
+
+test('the first framing of a map leaves no card half under the corners or across a side: a file with 40 neighbours, the inspector closed and open', async ({
+  page,
+}) => {
+  const root = crowded();
+  for (const size of [
+    { width: 1512, height: 694 },
+    { width: 1100, height: 600 },
+  ])
+    await test.step(`${size.width}×${size.height}`, async () => {
+      await open(page, [root], size);
+      await explorer(page, true);
+      await fileMap(page, join(root, 'CLAUDE.md'));
+      await expect(tile(page, join(root, 'CLAUDE.md'))).toBeVisible();
+      // The rows that do not fit stay below, within reach of a drag: the bottom may cut one.
+      await expect.poll(() => halfCards(page, false)).toEqual([]);
+      await expect(tile(page, join(root, 'CLAUDE.md'))).toBeInViewport({ ratio: 0.99 });
+      await expect.poll(() => cornerProblems(page)).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`crowded-${size.width}.png`) });
+      // With the inspector open, narrower: no card cut at a side either.
+      await tile(page, join(root, 'CLAUDE.md')).click();
+      await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
+      await settled(page.locator('.inspector'));
+      await expect.poll(() => halfCards(page, false)).toEqual([]);
+      await expect(tile(page, join(root, 'CLAUDE.md'))).toBeInViewport({ ratio: 0.99 });
+      await page.screenshot({
+        path: test.info().outputPath(`crowded-${size.width}-inspector.png`),
+      });
+    });
+});
+
+test.describe('a screen scaled to 125%', () => {
+  test.use({ deviceScaleFactor: 1.25 });
+
+  test('in a 749 × 396 window the map of the root opens with no card across the bottom bar', async ({
+    page,
+  }) => {
+    const root = project();
+    await open(page, [root], { width: 749, height: 396 });
+    await folderMap(page, root);
+    await expect(page.locator('.folder-map .react-flow__node-file').first()).toBeVisible();
+    await expect.poll(() => halfCards(page)).toEqual([]);
+    await expect.poll(() => cornerProblems(page)).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath('root-749-125.png') });
+  });
+});
