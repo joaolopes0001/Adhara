@@ -63,7 +63,6 @@ export const ptBR: Pack = {
   '@ import': 'Importação @',
   'Manifest metadata': 'Metadado de manifesto',
   'Declared relation': 'Relação declarada',
-  'Scope by convention': 'Escopo por convenção',
   'Hook': 'Hook',
   'Found': 'Localizado',
   'Missing': 'Ausente',

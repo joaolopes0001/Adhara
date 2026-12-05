@@ -396,7 +396,6 @@ export const relations: Record<string, string> = labels({
   import: () => t('@ import'),
   manifest: () => t('Manifest metadata'),
   declared: () => t('Declared relation'),
-  scope: () => t('Scope by convention'),
   hook: () => t('Hook'),
 });
 export const statuses: Record<string, string> = labels({
