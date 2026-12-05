@@ -1166,6 +1166,9 @@ export const ptBR: Pack = {
     'destino escrito sem arquivo · +{count} esperado | destino escrito sem arquivo · +{count} esperados',
   'Relations left out': 'Relações deixadas de fora',
   'In the folder {folder}': 'Na pasta {folder}',
+  'In the root folder of {project}': 'Na pasta raiz de {project}',
+  'In the root folder of {project}, with the project {projects} | In the root folder of {project}, with the projects {projects}':
+    'Na pasta raiz de {project}, com o projeto {projects} | Na pasta raiz de {project}, com os projetos {projects}',
   'In the folder {folder}, with the project {projects} | In the folder {folder}, with the projects {projects}':
     'Na pasta {folder}, com o projeto {projects} | Na pasta {folder}, com os projetos {projects}',
   'Items': 'Itens',

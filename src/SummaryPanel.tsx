@@ -793,25 +793,36 @@ export function SummaryContent({
       const arriveWords = sums.inbound
         .map((group) => count(inboundWord(t, group.kind, group.projects), group.relations))
         .join(' · ');
-      const folderName = folder.split('/').at(-1) || folder;
+      // The folder by its path in the project, and the root as the root, so that its numbers are not read as
+      // those of a folder inside it.
+      const root = model.roots.find((item) => item.path === folder);
       // The open projects inside the folder: its map sums their references too, the project's block does not.
       const nested = model.roots.filter(
-        (root) => root.path !== folder && within(root.path, folder),
+        (item) => item.path !== folder && within(item.path, folder),
       );
+      const projects = nested.map((item) => item.name).join(', ');
+      const title = root
+        ? nested.length
+          ? plural(
+              nested.length,
+              'In the root folder of {project}, with the project {projects}',
+              'In the root folder of {project}, with the projects {projects}',
+              { project: root.name, projects },
+            )
+          : t('In the root folder of {project}', { project: root.name })
+        : nested.length
+          ? plural(
+              nested.length,
+              'In the folder {folder}, with the project {projects}',
+              'In the folder {folder}, with the projects {projects}',
+              { folder: place(folder), projects },
+            )
+          : t('In the folder {folder}', { folder: place(folder) });
       blocks.push(
         <Block
           key="folder"
           id="folder-references"
-          title={
-            nested.length
-              ? plural(
-                  nested.length,
-                  'In the folder {folder}, with the project {projects}',
-                  'In the folder {folder}, with the projects {projects}',
-                  { folder: folderName, projects: nested.map((root) => root.name).join(', ') },
-                )
-              : t('In the folder {folder}', { folder: folderName })
-          }
+          title={title}
           rows={[
             {
               key: 'items',

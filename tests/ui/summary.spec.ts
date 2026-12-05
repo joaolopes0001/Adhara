@@ -314,7 +314,9 @@ test('Summary: it opens on the project of the active view, another one can be ch
     await openSummary(page, 'references');
     const headings = content.locator('.summary-heading');
     await expect(headings.first()).toHaveText('No projeto aurora');
-    await expect(headings.nth(1)).toHaveText(`Na pasta ${folder ?? 'aurora'}`);
+    await expect(headings.nth(1)).toHaveText(
+      folder ? `Na pasta ${folder}` : 'Na pasta raiz de aurora',
+    );
     await closeSummary(page);
   }
   // The header of the Structure says only "not read", where a limit or a failure kept files out; the
@@ -925,7 +927,7 @@ test('Summary: with a nested project open, the parent keeps out its files in Loa
   content = await openSummary(page, 'references');
   await expect(content.locator('.summary-heading > span:first-child')).toHaveText([
     'No projeto pai',
-    'Na pasta pai, com o projeto filho',
+    'Na pasta raiz de pai, com o projeto filho',
   ]);
   await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('1');
   await expect(summaryRow(page, 'written-here').locator('.summary-number')).toHaveText('3');

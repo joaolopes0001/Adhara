@@ -149,7 +149,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   // The line of the map says none of it: the counts are in the Summary, for the folder of the view.
   await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
-    title: inFolder('aurora'),
+    title: 'Na pasta raiz de aurora',
     items: '18',
     written: '42',
     between: '33',
@@ -965,7 +965,7 @@ test.describe('in English', () => {
     await page.getByRole('button', { name: 'Map of aurora', exact: true }).click();
     const view = pane(page, root);
     expect(await folderSummary(page)).toMatchObject({
-      title: 'In the folder aurora',
+      title: 'In the root folder of aurora',
       items: '18',
       written: '42',
       between: '33',
