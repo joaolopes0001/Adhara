@@ -2,7 +2,9 @@
 
 Visible changes to Adhara, one entry per version, with the date. What has not been released yet goes under an **Unreleased** section at the top, which becomes the entry of the next version.
 
-## Unreleased
+## 2.1.0
+
+2026-12-05
 
 - **Harness conventions:** the reader now knows which files Claude Code (with its plugins) and the AGENTS.md harnesses load by themselves, with no link to them: `CLAUDE.md`, `CLAUDE.local.md` and the rules of `.claude/rules/`, the skills, sub-agents, commands and output styles of `.claude/`, the same folders of a plugin, and `AGENTS.md` with its nested files and `.agents/skills/`. They are starting points of the scan, so in a project whose `CLAUDE.md` links to nothing, `.claude/rules/style.md`, `.claude/agents/reviewer.md` and `.claude/commands/deploy.md` are no longer “No path by explicit reference”, and a plugin folder no longer gets “No entry point”. The inspector says so under the file's name, “Loaded by Claude Code · always” or “· on demand” (“Loaded by AGENTS.md harnesses” for `AGENTS.md`), in the words of the Summary. The tables are fixed and versioned (`claude-code@1`, `claude-plugin@1`, `agents-md@1`), apart from the scope you declare.
 - **Agents:** the Markdown files of `.claude/agents/` and of a plugin's `agents/` folder are a class of their own, **Agents**, with an icon, a color in the tree, the Structure and the map legend, and a logical object named by their `name:`. A sub-agent in `.claude/agents/memory/` is an agent, not memory.
