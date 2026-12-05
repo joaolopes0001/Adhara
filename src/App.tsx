@@ -92,6 +92,7 @@ import type { ScopeView, ViewMode, Visit } from './scopeNavigation';
 import { hasFolderCard } from './folderMap';
 import Explorer from './Explorer';
 import { MenuButton } from './MenuButton';
+import { BrandMark } from './BrandMark';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
 import HomeList from './HomeList';
 import { HelpDialog } from './Help';
@@ -2300,7 +2301,7 @@ export default function App() {
       >
         <header className="app-header" ref={headerRef}>
           <div className="brand" title="Adhara">
-            <img src="/icon.svg" alt="Adhara" />
+            <BrandMark />
           </div>
           <div className="history-controls">
             {!!model?.roots.length && (

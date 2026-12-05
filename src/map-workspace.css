@@ -8,10 +8,6 @@
   font-size: var(--fs-content);
   gap: 8px;
 }
-.brand img {
-  width: 27px;
-  height: 27px;
-}
 .app-shell .map-filter-button {
   font-size: var(--fs-meta);
   padding: 5px 7px;

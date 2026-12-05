@@ -2,6 +2,10 @@
 
 Visible changes to Adhara, one entry per version, with the date. What has not been released yet goes under an **Unreleased** section at the top, which becomes the entry of the next version.
 
+## Unreleased
+
+- **Logo:** the provisional icon gives way to the Adhara logo, a running hound with a star. In the top bar the hound follows the theme (navy on the light theme, paper on the dark one); in the browser tab and in the app launcher it is drawn light on a dark rounded plate, so it reads on light and dark tab bars.
+
 ## 2.1.0
 
 2026-12-05

@@ -3,6 +3,8 @@
   --brand-ink: #00081b;
   --brand-accent: #014a94;
   --brand-paper: #f6fafd;
+  /* The hound of the logo in the top bar: its own navy here, paper on the dark theme. */
+  --brand-mark: #131f35;
   --surface: #fff;
   --text: #172b45;
   --muted: #526780;
@@ -25,6 +27,7 @@
   background: var(--brand-paper);
 }
 :root[data-theme='dark'] {
+  --brand-mark: var(--brand-paper);
   --surface: #0a172d;
   --text: var(--brand-paper);
   --muted: #abbdd2;

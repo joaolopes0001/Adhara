@@ -251,10 +251,6 @@ button.icon-button.active {
   font-size: var(--fs-title);
   font-weight: 600;
 }
-.brand img {
-  width: 36px;
-  height: 36px;
-}
 .main-layout {
   display: flex;
   flex: 1;
@@ -1535,10 +1531,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   .brand {
     font-size: var(--fs-ui);
     gap: 7px;
-  }
-  .brand img {
-    width: 29px;
-    height: 29px;
   }
   .inspector-identity {
     padding: 8px 12px 12px;
