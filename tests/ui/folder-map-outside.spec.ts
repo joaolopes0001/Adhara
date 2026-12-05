@@ -91,7 +91,7 @@ test('a folder with one unread file referenced from outside: the box from outsid
   await expect(box.locator('.tile-name')).toHaveText('Point to this folder3');
   const group = box.locator('.inbound-group[data-kind="project"]');
   await expect(group.locator('.outside-kind')).toHaveText('Elsewhere in this project · 3');
-  await expect(group.locator('.tile-path')).toHaveText(['../docs/plan.md', '../AGENTS.md']);
+  await expect(group.locator('.tile-path')).toHaveText(['docs/plan.md', 'AGENTS.md']);
   await expect(group.locator('.outside-from')).toHaveText('to run.py');
   // It reads left to right: the box from outside is above the card, in the same column.
   const [above, below] = [(await box.boundingBox())!, (await script.boundingBox())!];
@@ -99,16 +99,17 @@ test('a folder with one unread file referenced from outside: the box from outsid
   expect(Math.abs(above.x - below.x)).toBeLessThan(1);
   // No arrow to or from the box.
   await expect(view.locator('g.folder-arrow')).toHaveCount(0);
-  // A click on the group lists its references, each with its file and line.
+  // A click on the group lists its references, each with its file and line, the file relative to the
+  // project, as the box writes it.
   await group.click();
   const list = view.getByRole('region', { name: 'References of the arrow' });
   await expect(list.locator('> header strong')).toHaveText(
     'Elsewhere in this project · 3 references',
   );
   await expect(list.locator('> div > button strong')).toHaveText([
-    '../AGENTS.md · line 2',
-    '../docs/plan.md · line 2',
-    '../docs/plan.md · line 3',
+    'AGENTS.md · line 2',
+    'docs/plan.md · line 2',
+    'docs/plan.md · line 3',
   ]);
   await close();
 });

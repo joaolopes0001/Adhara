@@ -269,10 +269,10 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     'Outro projeto aberto: compartilhado · 1compartilhado/contrato.mdde AGENTS.md',
   );
   await expect(box.locator('.outside-group[data-kind="unread"]')).toHaveText(
-    'Em pasta não lida · 1node_modules/ignorado.mdde AGENTS.md',
+    'Em pasta não lida · 1aurora/node_modules/ignorado.mdde AGENTS.md',
   );
   await expect(box.locator('.outside-group[data-kind="missing"]')).toHaveText(
-    'Ausente · 1ausente.mdde AGENTS.md',
+    'Ausente · 1aurora/ausente.mdde AGENTS.md',
   );
   await expect(view.locator('g.folder-arrow[data-target="outside"]')).toHaveCount(0);
 
@@ -326,9 +326,10 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     'data-count',
     '2',
   );
-  // A file of the parent folder goes outside, written from here.
+  // A file of the parent folder goes outside, written as the list of an arrow writes it: relative to the
+  // project, after its name with two projects open.
   await expect(view.locator('.outside-group[data-kind="project"]')).toContainText(
-    '../memory/decisoes.md',
+    'aurora/memory/decisoes.md',
   );
   await card(view, at('fluxos/inicio.md')).click();
   await expect(view.locator('.file-tile.focused strong')).toHaveAttribute(
@@ -444,7 +445,7 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   await card(view, at('sub')).click();
   await expect(view.locator('.outside-group[data-kind="self"]')).toContainText('Esta pasta (.)');
   await expect(view.locator('.outside-group[data-kind="project"]')).toHaveText(
-    'Em outro lugar deste projeto · 1../AGENTS.mdde s.md',
+    'Em outro lugar deste projeto · 1AGENTS.mdde s.md',
   );
 
   // A folder without instructions starts with who references; one where nothing references.
@@ -794,7 +795,7 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   ]);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.inbound-group[data-kind="project"]')).toHaveText(
-    'Em outro lugar deste projeto · 1../AGENTS.mdpara a.png',
+    'Em outro lugar deste projeto · 1AGENTS.mdpara a.png',
   );
   await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '1' });

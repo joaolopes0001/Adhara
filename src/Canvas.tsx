@@ -1321,7 +1321,7 @@ export default function Canvas({
             <FolderEvidenceList
               key={`${evidence.from}>${evidence.to}`}
               evidence={evidence}
-              folder={overviewPath}
+              place={(path) => writtenPath(sumsModel, path)}
               onEdge={(id) => {
                 onEdge(id);
                 setEvidence(null);

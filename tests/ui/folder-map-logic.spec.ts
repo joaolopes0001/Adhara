@@ -13,7 +13,6 @@ import {
   folderSums,
   inboundBoxHeight,
   NARROW,
-  relativeTo,
   WIDE,
 } from '../../src/folderMap';
 import type { CardPlace, FolderArrow, FolderLayout } from '../../src/folderMap';
@@ -130,7 +129,7 @@ test('folder map sums: items, summed arrows, internal and outside references add
   ).toEqual([
     ['self', 1, [], ['/r/AGENTS.md']],
     ['other-project', 1, ['other/x.md'], ['/r/docs']],
-    ['missing', 1, ['missing.md'], ['/r/AGENTS.md']],
+    ['missing', 1, ['r/missing.md'], ['/r/AGENTS.md']],
   ]);
   expect(sums.totals).toEqual({
     written: 11,
@@ -147,7 +146,7 @@ test('folder map sums: items, summed arrows, internal and outside references add
   expect(toDocs).not.toHaveProperty('conventions');
 });
 
-test('folder map sums: a subfolder sends its parent and its project to the outside box, with paths seen from it', () => {
+test('folder map sums: a subfolder sends its parent and its project to the outside box, with the paths of the list of an arrow', () => {
   const sums = folderSums(
     (() => {
       const m = fixture();
@@ -161,14 +160,21 @@ test('folder map sums: a subfolder sends its parent and its project to the outsi
     '/r/docs/a.md',
     '/r/docs/b.md',
   ]);
+  // Relative to the project, after its name with two projects open, as the list of an arrow writes them.
   expect(sums.outside.map((g) => [g.kind, g.targets.map((t) => t.label)])).toEqual([
     ['self', []],
-    ['project', ['../AGENTS.md', '../notes.md']],
+    ['project', ['r/AGENTS.md', 'r/notes.md']],
     ['other-project', ['other/x.md']],
   ]);
-  expect(relativeTo('/r/docs', '/r/AGENTS.md')).toBe('../AGENTS.md');
-  expect(relativeTo('/r', '/r/docs/a.md')).toBe('docs/a.md');
-  expect(relativeTo('/r/docs', '/r/docs')).toBe('.');
+  // With one project open, relative to it, without its name.
+  const alone = fixture();
+  alone.roots = alone.roots.slice(0, 1);
+  alone.edges.push(edge('/r/docs/b.md', '/r/AGENTS.md'));
+  expect(
+    folderSums(alone, '/r/docs')
+      .outside.filter((g) => g.kind === 'project')
+      .map((g) => g.targets.map((t) => t.label)),
+  ).toEqual([['AGENTS.md', 'notes.md']]);
 });
 
 test('folder map sums: kept per reading, computed again only for another reading', () => {
@@ -1367,13 +1373,13 @@ test('folder map sums from outside: by where the file that writes is, with the f
       g.projects,
     ]),
   ).toEqual([
-    ['self', 1, [['../AGENTS.md', 1]], [], []],
+    ['self', 1, [['r/AGENTS.md', 1]], [], []],
     [
       'project',
       4,
       [
-        ['../docs/x.md', 3],
-        ['../AGENTS.md', 1],
+        ['r/docs/x.md', 3],
+        ['r/AGENTS.md', 1],
       ],
       ['/r/tools/run.py', '/r/tools/lib'],
       [],
@@ -1385,11 +1391,11 @@ test('folder map sums from outside: by where the file that writes is, with the f
   const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
   expect(item('/r/tools/run.py')).toMatchObject({ inbound: 4, incoming: 0, outside: 0 });
   expect(item('/r/tools/lib')).toMatchObject({ inbound: 1, outside: 1 });
-  // The convention from ../notes.md is never summed: it joins no group.
+  // The convention from notes.md is never summed: it joins no group.
   expect(
     sums.inbound.flatMap((g) => g.relations).some((relation) => relation.kind === 'scope'),
   ).toBe(false);
-  expect(sums.inbound.flatMap((g) => g.sources.map((s) => s.label))).not.toContain('../notes.md');
+  expect(sums.inbound.flatMap((g) => g.sources.map((s) => s.label))).not.toContain('r/notes.md');
   // Seen from the parent folder, the same references are written inside it: nothing from outside
   // but the one of the other project.
   const parent = folderSums(inboundFixture(), '/r');

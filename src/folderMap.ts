@@ -22,6 +22,7 @@
 import type { FileNode, Model, Relation } from './types';
 import { outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
+import { writtenPath } from './tracePath';
 
 /** Cards in the grid of a folder map; the rest is counted. */
 export const FOLDER_MAP_LIMIT = 24;
@@ -90,7 +91,7 @@ export type FolderArrow = {
 };
 export type OutsideTarget = {
   id: string;
-  /** The destination as seen from the folder: relative to it (`../AGENTS.md`), or `project/path`. */
+  /** The destination as the list of an arrow writes it (`writtenPath`): relative to its project. */
   label: string;
   relations: number;
 };
@@ -108,7 +109,7 @@ export type InboundKind = 'self' | 'project' | 'other-project' | 'outside';
 export const INBOUND_ORDER: InboundKind[] = ['self', 'project', 'other-project', 'outside'];
 export type InboundSource = {
   id: string;
-  /** The file that writes the references, seen from the folder: `../x.md`, or `project/path`. */
+  /** The file that writes the references, as the list of an arrow writes it (`writtenPath`). */
   label: string;
   relations: number;
 };
@@ -156,16 +157,6 @@ function nodeById(model: Model) {
   return index;
 }
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path;
-
-/** `to` written from the folder `from`: `a/b.md`, `../c.md`, `.` for the folder itself. */
-export function relativeTo(from: string, to: string) {
-  if (to === from) return '.';
-  const a = from.split('/').filter(Boolean),
-    b = to.split('/').filter(Boolean);
-  let common = 0;
-  while (common < a.length && common < b.length && a[common] === b[common]) common++;
-  return [...Array(a.length - common).fill('..'), ...b.slice(common)].join('/') || '.';
-}
 
 /** The most specific opened project that holds `path`. */
 function projectOf(model: Model, path: string) {
@@ -311,10 +302,10 @@ function computeSums(model: Model, folder: string): FolderSums {
     const key = `${kind}\n${from.path}`;
     let source = inboundSources.get(key);
     if (!source) {
-      const label = elsewhere
-        ? `${basename(elsewhere)}/${relativeTo(elsewhere, from.path)}`
-        : relativeTo(folder, from.path);
-      inboundSources.set(key, (source = { id: from.path, label, relations: 0 }));
+      inboundSources.set(
+        key,
+        (source = { id: from.path, label: writtenPath(model, from.path), relations: 0 }),
+      );
       group.sources.push(source);
     }
     source.relations++;
@@ -342,7 +333,7 @@ function computeSums(model: Model, folder: string): FolderSums {
         PLACEHOLDER[node?.status ?? 'missing'] ?? 'missing',
         edge,
         source.id,
-        relativeTo(folder, edge.target),
+        writtenPath(model, edge.target),
       );
       continue;
     }
@@ -355,7 +346,7 @@ function computeSums(model: Model, folder: string): FolderSums {
       const target = items.get(targetItem);
       if (!target) {
         // Inside the folder but under no inventoried child: only a reading that lost a folder.
-        away('unread', edge, source.id, relativeTo(folder, edge.target));
+        away('unread', edge, source.id, writtenPath(model, edge.target));
         continue;
       }
       if (target === source) {
@@ -389,16 +380,10 @@ function computeSums(model: Model, folder: string): FolderSums {
       continue;
     }
     const other = node.root ?? projectOf(model, node.path);
-    if (other && other === project) away('project', edge, source.id, relativeTo(folder, node.path));
+    if (other && other === project) away('project', edge, source.id, writtenPath(model, node.path));
     else if (other)
-      away(
-        'other-project',
-        edge,
-        source.id,
-        `${basename(other)}/${relativeTo(other, node.path)}`,
-        basename(other),
-      );
-    else away('outside', edge, source.id, relativeTo(folder, node.path));
+      away('other-project', edge, source.id, writtenPath(model, node.path), basename(other));
+    else away('outside', edge, source.id, writtenPath(model, node.path));
   }
   const tallies = fileTallies(model);
   for (const item of items.values()) {

@@ -15,7 +15,7 @@ import type {
   OutsideKind,
   Route,
 } from './folderMap';
-import { ARROW_HEAD, OUTSIDE_TARGETS_SHOWN, relativeTo } from './folderMap';
+import { ARROW_HEAD, OUTSIDE_TARGETS_SHOWN } from './folderMap';
 import { useI18n } from './i18n';
 import { relationEvidence } from './serverText';
 import type { Translator } from './i18n';
@@ -440,12 +440,13 @@ const PAGE = 50;
 /** The references of an arrow (or of a group outside), each with file, line and excerpt, page by page. */
 export function FolderEvidenceList({
   evidence,
-  folder,
+  place,
   onEdge,
   onClose,
 }: {
   evidence: FolderEvidence;
-  folder: string;
+  /** A file as the map writes it: relative to its project (`writtenPath`). */
+  place: (path: string) => string;
   onEdge: (id: string) => void;
   onClose: () => void;
 }) {
@@ -502,7 +503,7 @@ export function FolderEvidenceList({
             <button key={edge.id} onClick={() => onEdge(edge.id)}>
               <strong>
                 {t('{file} · line {line}', {
-                  file: relativeTo(folder, edge.origin),
+                  file: place(edge.origin),
                   line: String(edge.line),
                 })}
               </strong>
