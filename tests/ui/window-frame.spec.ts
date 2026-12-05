@@ -478,8 +478,7 @@ for (const size of [
     await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
     await resize(page, size);
     await expect.poll(() => statusCut(page)).toEqual([]);
-    // One control on the right, whole and in view, with no number; no "Estado" menu, no "Pronto", no
-    // project count and no "Somente leitura".
+    // One control on the right, whole and in view, with no number.
     const partial = partialStatus(page);
     await expect(partial).toHaveText('Leitura parcial');
     await expect(partial).toBeInViewport({ ratio: 1 });

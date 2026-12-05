@@ -215,7 +215,7 @@ class PluginTests(Tree):
                 self.assertEqual((nodes[prefix + 'agents/checker.md']['kind'], nodes[prefix + 'extra/auditor.md']['kind']), ('agent', 'agent'))
                 self.assertEqual(sorted((item['type'], item['name']) for item in model['objects']),
                                  [('agent', 'auditor'), ('agent', 'checker'), ('skill', 'Review')])
-                # Without the tables, the reading of before: no start, and no entry point.
+                # Without the tables: no start, and no entry point.
                 plain = scan([str(root)], conventions=False)
                 self.assertIsNone(plain['stats']['reachability'])
                 self.assertIn('no-entry', [issue['code'] for issue in plain['issues']])

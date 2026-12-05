@@ -566,7 +566,7 @@ export type DeltaFinding = {
   /** The phrase of `message`, when it has parameters. */
   messagePhrase?: ServerPhrase;
   /**
-   * A resolved finding of a baseline saved before the server wrote English: `message` is the Portuguese of
+   * A resolved finding of a saved scan written before the server wrote English: `message` is the Portuguese of
    * then, never read; shown as it came in Portuguese, and not in another language (src/serverText.ts).
    */
   earlier?: boolean;

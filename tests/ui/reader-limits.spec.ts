@@ -107,8 +107,7 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   });
   await page.goto('/');
 
-  // Bottom bar: "Leitura parcial", in the warning colour, and no number. The warning is one strip, below
-  // the header, and the Summary lists the cut with its base.
+  // Bottom bar: "Leitura parcial", in the warning colour, and no number; the Summary lists the cut with its base.
   const footer = page.locator('.status-bar');
   await expect(partialStatus(page)).toHaveText('Leitura parcial');
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);

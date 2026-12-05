@@ -124,8 +124,7 @@ test('server text: each phrase with two or more parameters puts them where the e
     readFileSync('tests/server_phrases_before_english.json', 'utf8'),
   );
   expect(Object.keys(before)).toHaveLength(46);
-  // The three about a saved scan that was not written or deleted now say "leitura salva", the glossary's
-  // name for it; their parameters stay in the same order.
+  // The three about a saved scan that was not written or deleted say "leitura salva", the glossary's name for it; their parameters stay in the same order.
   const reworded = [
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
@@ -170,8 +169,7 @@ test('server text: a finding the earlier server saved in a baseline shows as it 
     }),
   );
   expect(all).toHaveLength(110);
-  // Gone only the candidates of a skill under `.claude/skills/` and its support file: the Claude Code
-  // convention starts the reading there now (tests/test_state_before_english.py says the same).
+  // Only the candidates of a skill under `.claude/skills/` and its support file are gone: the Claude Code convention starts the reading there (tests/test_state_before_english.py says the same).
   expect(
     all.filter(({ now }) => now === null).map(({ before }) => [before.code, before.path]),
   ).toEqual([

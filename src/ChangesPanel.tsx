@@ -88,7 +88,7 @@ export function describeUncompared(delta: Delta) {
 /** Codes of the warnings that say why relations and observations of a project were not compared. */
 const CONTEXT_CODES = new Set(['reference-context-changed', 'reference-context-unknown']);
 
-/** Projects whose relations and observations were not compared: the baseline was read in other conditions. */
+/** Projects whose relations and observations were not compared: the saved scan was read in other conditions. */
 export function notCompared(delta: Delta) {
   return delta.roots.filter((root) => root.context === 'changed' || root.context === 'unknown');
 }
@@ -287,7 +287,7 @@ export default function ChangesPanel({
 }) {
   const { t, plural, rich } = useI18n();
   const delta = model.delta;
-  // The time of the baseline just adopted; the sentence is written when drawn.
+  // The time of the saved scan just adopted; the sentence is written when drawn.
   const [confirmation, setConfirmation] = useState('');
   const nodes = nodeIndex(model);
   if (!delta)
@@ -312,7 +312,7 @@ export default function ChangesPanel({
   const exists = (path: string) => nodes.get(path)?.status === 'resolved';
   const total = deltaCount(delta);
   // Reading times have one-second resolution: a reading with differences is never the reference itself.
-  // A project not compared is never "the baseline is the current scan": updating it is the way out.
+  // A project not compared is never "the saved scan is the current scan": updating it is the way out.
   const fresh =
     total === 0 &&
     !notCompared(delta).length &&
@@ -359,7 +359,7 @@ export default function ChangesPanel({
   const otherContext = findings.context.filter((item) => item.code !== 'comparison-incomplete');
   const uncompared = describeUncompared(delta);
   const unanalysed = describeUnanalysed(delta);
-  // Projects whose relations and observations were not compared (baseline read with other open projects).
+  // Projects whose relations and observations were not compared (saved scan read with other open projects).
   const skipped = notCompared(delta);
   const allSkipped = skipped.length === delta.roots.length;
   const skippedNote = skipped.length

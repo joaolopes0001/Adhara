@@ -275,8 +275,7 @@ test('an arrangement of views saved by an earlier version loads without an error
   page,
 }) => {
   const { alfa, gama } = fixture();
-  // What an earlier version could have left in the preferences of the window: the order of the views,
-  // the minimized ones and the orientation of the grid, beside the layout of the panels.
+  // Window preferences with keys that are no longer read (order of views, minimized views, grid orientation) must be ignored.
   await page.addInitScript(
     ([alfa, gama]) => {
       if (sessionStorage.getItem('arrangement-seeded')) return;
@@ -306,7 +305,7 @@ test('an arrangement of views saved by an earlier version loads without an error
     .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
     .click();
   await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', gama);
-  // The next change of the layout writes only the keys of this version.
+  // The next change of the layout writes only the current keys.
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('aae-layout')!))))

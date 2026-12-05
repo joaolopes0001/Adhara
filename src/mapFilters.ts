@@ -21,8 +21,7 @@ export const FILTER_NODE_LIMIT = 240;
 const PAIR_LIMIT = 600;
 const SEARCH_BUDGET = 2_000_000;
 
-// Definitions contain paths only. They never change the scanned model or its evidence. A filter saved
-// with the old `conventions` option still loads; the option is dropped.
+// Definitions contain paths only. They never change the scanned model or its evidence. A saved filter with a `conventions` field still loads; the field is dropped.
 export function readFilters(): MapFilter[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem('aae-map-filters') || '[]');
@@ -58,8 +57,7 @@ export function readFilters(): MapFilter[] {
   }
 }
 /**
- * Saves the filters in this browser. Each one goes with `conventions: false`: the versions that still had
- * that option drop a saved filter without it, and save the list again without that filter.
+ * Saves the filters in this browser, each with `conventions: false`: readers that still check that field drop a filter without it.
  */
 export function writeFilters(filters: MapFilter[]) {
   localStorage.setItem(

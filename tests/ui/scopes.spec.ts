@@ -45,8 +45,7 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await parentPane.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(location).toHaveText('AGENTS.md');
   await showFileMap(page);
-  // A reference into a folder with its own entry stays in this view: the map of context.md, read in
-  // research, as its own view showed it.
+  // A reference into a folder with its own entry stays in this view: the map of context.md, read in research.
   await parentPane.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
   await expect(location).toHaveText('context.md');
   await expect(page.locator('.scope-pane')).toHaveCount(1);

@@ -539,7 +539,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const paths = fixture();
-  // Saved as an earlier version did, with `conventions`: it still loads.
+  // A filter saved with a `conventions` field still loads.
   const filter = {
     id: 'home-list-filter',
     name: 'Cita a loja',

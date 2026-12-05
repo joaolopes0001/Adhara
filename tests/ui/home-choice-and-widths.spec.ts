@@ -137,7 +137,7 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
 }) => {
   await page.setViewportSize({ width: 1512, height: 694 });
   const paths = fixture();
-  // Saved as an earlier version did, with `conventions`: it still loads.
+  // A filter saved with a `conventions` field still loads.
   const filter = {
     id: 'choice-filter',
     name: 'Guia de beta',
@@ -385,8 +385,7 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   const line = pane(page, paths.alfa).locator('.structure-row', { hasText: 'modulo' });
   await expect(line.locator('.structure-own-entry')).toHaveText('instruções próprias');
   await expect(line.locator('.structure-count').first()).toHaveText(/113/);
-  // The view beside the inspector in 1512 px: no cell is drawn over its neighbour (before, the class ran
-  // over the number of "points to").
+  // The view beside the inspector in 1512 px: no cell is drawn over its neighbour (the class column must not run over the "points to" number).
   expect(await overlaps(line)).toEqual([]);
   await line.screenshot({ path: test.info().outputPath('structure-class-beside-inspector.png') });
   // The class fits here, with the names of the files in its tooltip; where it is cut (below), with an

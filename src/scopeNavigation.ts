@@ -70,14 +70,9 @@ export function viewFor(path: string, views: ScopeView[]): ScopeView | undefined
   return found;
 }
 /**
- * Next history entry for a selection. Every opened root has its view, and nothing else opens one, so
- * entering a folder with its own entry stays in the view of its project. The selection goes to the view with
- * the deepest root that holds it, the one the centre shows. A view whose selection no longer exists shows
- * its folder, and one whose selection is now held by a deeper view shows its nearest folder outside it,
- * never a file chosen for the user. The view that receives the selection keeps the mode it shows (Structure
- * or Map): only its own switch changes it, never a new selection or a re-reading. A view that opens with
- * this selection takes `inherit`, the mode of the view the user was in, when there is one; without it, the
- * default for what it shows.
+ * Next history entry for a selection. It goes to the view with the deepest root that holds it, which keeps the mode it shows
+ * (only its own switch changes it). A view whose selection is gone, or is now held by a deeper view, shows its nearest folder,
+ * never a file chosen for the user. A view that opens with this selection takes `inherit`, else the default for what it shows.
  */
 export function visit(
   model: Model | undefined,

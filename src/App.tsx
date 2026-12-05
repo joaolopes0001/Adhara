@@ -1219,7 +1219,7 @@ export default function App() {
   });
   /**
    * `quiet`: the caller shows the error next to its own control, never in the global banner. `keepView`: the
-   * reading after a save (or the snapshot after the session was renewed): no "Since the baseline…"
+   * reading after a save (or the snapshot after the session was renewed): no "Since the saved scan…"
    * notice, and the traced path is traced again instead of cleared.
    */
   async function updateModel(

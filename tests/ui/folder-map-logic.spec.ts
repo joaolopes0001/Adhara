@@ -140,7 +140,7 @@ test('folder map sums: items, summed arrows, internal and outside references add
     // The reference from /outside/y.md starts at a placeholder, not at a file of the reading.
     inbound: 0,
   });
-  // The convention (12) is never summed: the arrow it would share keeps the two written references.
+  // The scope relation (12) is never summed: the arrow it would share keeps the two written references.
   const toDocs = sums.arrows.find((a) => a.target === '/r/docs')!;
   expect(toDocs.relations.map((relation) => relation.kind)).toEqual(['markdown', 'markdown']);
   expect(toDocs).not.toHaveProperty('conventions');
@@ -1391,7 +1391,7 @@ test('folder map sums from outside: by where the file that writes is, with the f
   const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
   expect(item('/r/tools/run.py')).toMatchObject({ inbound: 4, incoming: 0, outside: 0 });
   expect(item('/r/tools/lib')).toMatchObject({ inbound: 1, outside: 1 });
-  // The convention from notes.md is never summed: it joins no group.
+  // The scope relation from notes.md is never summed: it joins no group.
   expect(
     sums.inbound.flatMap((g) => g.relations).some((relation) => relation.kind === 'scope'),
   ).toBe(false);

@@ -1,5 +1,5 @@
 // The numbers of the Summary as pure functions (src/summary.ts): the scan, what each harness loads, the hooks
-// and the references of a project. Each expectation below was worked out by hand from the fixture.
+// and the references of a project.
 import { expect, test } from '@playwright/test';
 import {
   everyProject,

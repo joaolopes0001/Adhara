@@ -598,8 +598,7 @@ test('no conventions; a filter and a trace take the place of the folder map; the
     '2 arquivos · 1 dentro',
   );
 
-  // The convention relations are never summed, and there is no box to add them: what the map sums
-  // (arrows, the box at the end, the cards) stays on 42, and no arrow is dashed.
+  // Scope relations are never summed: what the map sums (arrows, the box at the end, the cards) stays on 42, and no arrow is dashed.
   const summed = async () =>
     (
       (await view

@@ -305,7 +305,7 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
     text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   const englishText = (await english.textContent()) ?? '';
   expect(count(englishText), 'words in English').toBeLessThanOrEqual(600);
-  // The words the screen no longer has: the comparison point is the saved scan, the signals are patterns.
+  // Terms the screen does not use: the comparison point is the saved scan, the signals are patterns.
   for (const stale of ['baseline', 'Signals', 'island', 'aae '])
     expect(englishText, stale).not.toContain(stale);
   await page.evaluate(() => localStorage.setItem('aae-lang', 'pt'));

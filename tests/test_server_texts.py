@@ -37,8 +37,7 @@ from tests.server_pack import english, portuguese  # noqa: E402
 
 PLACEHOLDER = re.compile(r'\{([A-Za-z]\w*)\}')
 BEFORE = REPO / 'tests' / 'server_phrases_before_english.json'
-# Phrases of BEFORE whose Portuguese now has other words: the point of comparison of Changes is the "leitura salva",
-# as the glossary says, and "referência" names only a link between files.
+# Phrases whose Portuguese differs from the BEFORE file: the glossary names the comparison point of Changes "leitura salva", and "referência" only a link between files.
 REWORDED = {
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',

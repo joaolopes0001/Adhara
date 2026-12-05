@@ -278,7 +278,7 @@ test('Summary: what the box cuts (the extensions read, the places a folder is re
       seen.push(cut.text);
     }
   }
-  // The three that the review found cut without a tooltip are among them.
+  // The texts that were cut without a tooltip must be among them.
   expect(seen.some((text) => text.startsWith('.md .markdown'))).toBe(true);
   expect(seen.some((text) => text.startsWith('escritas em outros arquivos'))).toBe(true);
   expect(seen.some((text) => text.includes('um-script-que-nao-existe-aqui.sh'))).toBe(true);

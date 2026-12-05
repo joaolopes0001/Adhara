@@ -1,6 +1,4 @@
-// The map of a folder has nothing under it: the items without arrows with the other items are not on
-// the map (the Structure and the tree list them), and what the drawing leaves out is said on its header
-// line, beside the legend.
+// Items without arrows to the other items are not on the map (the Structure and the tree list them); what the drawing leaves out is said in the map's corner, beside the legend.
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -39,7 +37,7 @@ test('the map of a folder ends at the foot of the view: the items without arrows
   await page.setViewportSize({ width: 1280, height: 694 });
   const close = await openOnly(page, [root]);
   await page.goto('/');
-  // A preference of the line that was under the map changes nothing.
+  // A stale `aae-folder-strip` preference changes nothing.
   await page.evaluate(() => localStorage.setItem('aae-folder-strip', 'open'));
   await page.reload();
   await enterProject(page, 'um');

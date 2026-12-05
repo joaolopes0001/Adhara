@@ -670,7 +670,7 @@ export function groupMeaning(info: CodeInfo, items: { code: string; conclusive?:
 
 /**
  * The inventory limit as a server that wrote Portuguese said it, read as the interface of that version read it
- * (its expression, unchanged): a finding of a baseline saved then keeps that line in Portuguese. Never past
+ * (its expression, unchanged): a finding of a saved scan written then keeps that line in Portuguese. Never past
  * the length that server could write, on which the expression would take long.
  */
 const SAVED_LIMIT =
@@ -680,7 +680,7 @@ type LimitItem = { message?: string; messagePhrase?: ServerPhrase | null; earlie
 /**
  * The numbers of an inventory limit, from the facts the reader sends with the message (the parameters of its
  * phrase: `budget`, `partial`, `unread`, `omitted`, `minimum` and, when entry or Skill files were left out,
- * `entries` and `example`); null when the message is not that one. A finding of a baseline saved before the
+ * `entries` and `example`); null when the message is not that one. A finding of a saved scan written before the
  * server wrote English has them in its Portuguese sentence only (`SAVED_LIMIT`), read in Portuguese only.
  */
 function limitFacts(item: LimitItem) {
@@ -760,7 +760,7 @@ type SignalLine = {
   code: string;
   message: string;
   messagePhrase?: ServerPhrase | null;
-  /** A finding of a baseline saved before the server wrote English (src/serverText.ts). */
+  /** A finding of a saved scan written before the server wrote English (src/serverText.ts). */
   earlier?: boolean;
   count?: number | null;
   to?: string;

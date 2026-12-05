@@ -182,7 +182,7 @@ test('canvas layout: the map of a trace leaves out the entry points of the proje
   expect(contextualGraph(m, nodes[1].id, null, '').files.map((node) => node.id)).toContain(
     nodes[3].id,
   );
-  // The convention from a.md is never a relation of the map.
+  // The scope relation from a.md is never a relation of the map.
   expect(
     contextualGraph(m, nodes[0].id, null, '').bundles.flatMap((bundle) => bundle.relations),
   ).toEqual([]);

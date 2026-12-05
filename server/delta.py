@@ -460,7 +460,7 @@ class _Merge:
 
 
 # Codes whose findings on one line of one file differ only by message: each file left out of a folder (`unreadable`),
-# the invalid manifest and scope declaration of one file (`manifest`). Their key keeps the message: two baselines saved
+# the invalid manifest and scope declaration of one file (`manifest`). Their key keeps the message: two saved scans
 # by versions with other words then list one finding twice, which is better than leaving out a distinct one.
 DISTINCT_BY_MESSAGE = {'unreadable', 'manifest'}
 

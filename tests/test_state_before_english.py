@@ -366,8 +366,7 @@ class FindingsBeforeEnglishTests(unittest.TestCase):
         from tests.server_pack import portuguese
         pairs = findings_before_english.pairs()
         self.assertEqual(len(pairs), 110)
-        # Gone only the candidates of a skill under `.claude/skills/` (and its support file): the Claude Code
-        # convention starts the reading there now. The reading of a limited budget had found them unreached.
+        # Only the candidates of a skill under `.claude/skills/` (and its support file) are gone: the Claude Code convention starts the reading there.
         self.assertEqual({(pair['before']['code'], pair['before']['path']) for pair in pairs if pair['now'] is None},
                          {('unreachable', '.claude/skills/uma/SKILL.md'), ('unreachable', '.claude/skills/uma/fundo/apoio.md')})
         pairs = [pair for pair in pairs if pair['now'] is not None]

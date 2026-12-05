@@ -17,7 +17,7 @@ import {
 // A reading is partial for the same reasons the CLI answers "inconclusive": besides the inventory limit
 // (reader-limits.spec.ts, with a strip below the header) and the relation cap, a text over the size
 // limit or a file that cannot be read. Those show "Leitura parcial" at the end of the bottom bar, in the
-// warning colour, and a link in the Summary, never the strip; a complete reading shows neither.
+// warning colour, and a link in the Summary, with no strip (only the inventory limit has one); a complete reading shows neither.
 // openOnly of helpers.ts for one root, and then it reloads the page; nothing is returned.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);

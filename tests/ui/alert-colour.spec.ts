@@ -391,7 +391,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     expect(await colorOf(title.locator('.tone-chip'))).toBe(await toneColor(page, 'problem'));
     await noAlertIcon([title]);
 
-    // Changes: the projects open are not those of the baseline. What was not compared is a state, said in
+    // Changes: the projects open are not those of the saved scan. What was not compared is a state, said in
     // the text colour, not in the warning tone.
     await page.getByRole('button', { name: 'Reler projetos' }).click();
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();

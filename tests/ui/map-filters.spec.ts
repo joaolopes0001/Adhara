@@ -111,7 +111,7 @@ test('manual filters: exact paths, incoming/outgoing, never the conventions, and
   expect([...evaluateFilter(original, filter([a], 'connections', 'incoming')).edges]).toEqual([
     c + '>' + a,
   ]);
-  // The convention a → d is never part of a filter, also in one saved with the former option.
+  // The scope relation a → d is never part of a filter, also in one saved with a `conventions` field.
   const both = evaluateFilter(original, filter([a]));
   expect(both.edges.size).toBe(3);
   expect(both.nodes.has(d)).toBe(false);
@@ -182,7 +182,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(evaluateFilter(graph, filter(['/r/deleted.md'])).missing).toEqual(['/r/deleted.md']);
   // Browser storage can be unavailable (including when evaluated outside a browser).
   expect(readFilters()).toEqual([]);
-  // A filter saved with the former `conventions` option loads, without it; one without the field too.
+  // A filter saved with a `conventions` field loads without it; one without the field too.
   const storage = new Map<string, string>();
   const withStorage = <T>(run: () => T) => {
     const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -208,8 +208,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(saved([{ ...old, conventions: true }])).toEqual([old]);
   expect(saved([{ ...old, conventions: false }])).toEqual([old]);
   expect(saved([old])).toEqual([old]);
-  // What this version saves, an earlier one still reads: the check of its reader (2.0.1 and 2.1.0)
-  // drops a filter whose `conventions` is not a boolean, and the list is saved again without it.
+  // Readers that still check `conventions` drop a filter where it is not a boolean and save the list again without it; this is why `conventions: false` is written.
   const earlier = (filter: Record<string, unknown>) =>
     typeof filter.id === 'string' &&
     typeof filter.name === 'string' &&
@@ -239,7 +238,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(written.filter(earlier)).toHaveLength(2);
   // And back: read here again, the same filters.
   expect(withStorage(readFilters)).toEqual(ours);
-  // A filter of an earlier version, opened here and saved, goes back to it with the field.
+  // A filter saved with a `conventions` field, opened here and saved, goes back with `conventions: false`.
   expect(saved([{ ...old, conventions: true }])).toEqual([old]);
   withStorage(() => writeFilters(readFilters()));
   expect(JSON.parse(storage.get('aae-map-filters')!).filter(earlier)).toEqual([
@@ -450,10 +449,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   expect(errors).toEqual([]);
 });
 
-// The last field was cut in half at the bottom of the dialog at 1512×671 with one file chosen: the list
-// of files found gives way first, so every field stays whole; past its least height, the editor scrolls
-// (an open "targets not found" list, or a lower window). The last field is now "targets not found": the
-// option to include the scope conventions is gone.
+// At 1512×671 the list of files found gives way first, so every field stays whole; past its least height, the editor scrolls (an open "targets not found" list, or a lower window).
 test('filter dialog: at 1512×671 the last field stays whole; the list of files found gives way first', async ({
   page,
 }) => {

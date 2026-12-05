@@ -91,9 +91,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(treeOrder(page)).toHaveText(['alfa', 'beta', 'gama']);
   await expectSummaryMode(page, '3 projetos abertos');
 
-  // Going to beta from the tree puts its view in place of alfa's. The view of an opened root has no
-  // window control: never "Fechar vista" nor Excluir (on Home and in Abrir projeto), and "Fechar" lives
-  // in the tree.
+  // Going to beta from the tree puts its view in place of alfa's. The view of an opened root has no window control; "Fechar" lives in the tree.
   await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
   const betaPane = page.locator(`.scope-pane[data-scope="${beta}"]`);
   await expect(betaPane).toBeVisible();

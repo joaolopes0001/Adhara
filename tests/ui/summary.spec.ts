@@ -1392,7 +1392,7 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
       .locator('#top-view-mode')
       .getByRole('button', { name: map ? /^(Mapa de|Map of) / : /^(Estrutura de|Structure of) / })
       .click();
-    // The Map and the Structure have the same tools: there is no Conventions box.
+    // The Map and the Structure have the same tools.
     await expect(page.locator('.app-footer .convention-toggle')).toHaveCount(0);
     await expect(page.locator('.app-footer input[type="checkbox"]')).toHaveCount(0);
   };

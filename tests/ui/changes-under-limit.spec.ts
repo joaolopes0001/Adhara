@@ -8,7 +8,7 @@ import { closeAllProjects, readable, sessionHeaders } from './helpers';
 // is shared among the opened projects, so a project of a little more than 10,000 files is read whole alone
 // and in part once a second project is opened. The files left out are still on disk: the panel never says
 // they were removed, says in one sentence how many were not compared, and the dock count leaves them out. The
-// baseline was read with the project alone, so its relations and observations are not compared at all.
+// saved scan was read with the project alone, so its relations and observations are not compared at all.
 const FILES = 10050;
 
 function fixture() {
@@ -92,7 +92,7 @@ test('changes under the limit, same projects open: what one scan left out is not
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // Fits the share of one project out of two at the baseline; grows past it afterwards.
+  // Fits the share of one project out of two at the saved scan; grows past it afterwards.
   const base = mkdtempSync(join(tmpdir(), 'aae-changes-limit-same-'));
   const big = join(base, 'grande');
   mkdirSync(join(big, 'z'), { recursive: true });

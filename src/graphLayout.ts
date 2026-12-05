@@ -51,7 +51,7 @@ export function contextualGraph(
   isolate = false,
 ) {
   const byId = nodeIndex(model);
-  // The conventions are never drawn: the Trace of the app does not follow them either.
+  // Scope relations are never drawn: the Trace of the app does not follow them either.
   const allowed = model.edges.filter((edge) => edge.kind !== 'scope');
   const visible = new Set<string>(trace?.found ? trace.nodes : []);
   if (selected) visible.add(selected);

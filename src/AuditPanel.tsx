@@ -38,7 +38,7 @@ import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
 import { formatNumber, plural, rich, t, useI18n } from './i18n';
 
 /**
- * What the audit lists: a level (the tone of the observations, every observation, or the structural signals) and
+ * What the audit lists: a level (the tone of the observations, every observation, or the structural patterns) and
  * a type inside it (a code, `unresolvedFilter`, or '' for every type). An empty level opens on what asks for
  * action: problems, else warnings, else informative observations.
  */
@@ -243,7 +243,7 @@ function unresolvedNote(
 
 /**
  * Audit tool. It opens on what asks for action: tabs by level with their counts (problems, warnings, informative
- * observations, and the structural signals apart), the type chosen inside the level, then one collapsed group per
+ * observations, and the structural patterns apart), the type chosen inside the level, then one collapsed group per
  * source file (the first one open; 20 files and 10 lines per file at a time) and one short line per observation
  * (`L12 · what is written · type`). The line opens the same facts as the inspector, with the actions; what a type
  * means is said once, above the list or in the open line. How the counts are made stays in one collapsed section.

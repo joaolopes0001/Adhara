@@ -726,9 +726,7 @@ test('negative: a filter in front, then two projects one after the other', async
   const alfa = project('alfa');
   const beta = project('beta');
   await open(page, [alfa, beta], SIZES[0]);
-  // A highlight filter: its box has its header and the corners of its map, nothing over the cards. There
-  // is no Convenções box in the bar, no option for them in the filter, and no line for them in the
-  // Legend. The app opens on Home, where the explorer comes in only when asked for.
+  // A highlight filter: its box has its header and the corners of its map, nothing over the cards. The app opens on Home, where the explorer comes in only when asked for.
   await explorer(page, true);
   await page.locator(`.tree-item[title="${join(alfa, 'AGENTS.md')}"]`).click();
   await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);

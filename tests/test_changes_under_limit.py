@@ -85,8 +85,8 @@ class ChangesUnderLimitTests(unittest.TestCase):
         self.assertNotIn('broken', [item['code'] for item in delta['findings']['resolved']])
 
     def test_in_the_same_context_what_one_reading_left_out_of_the_inventory_is_not_compared(self):
-        # Baseline with both roots open, so z/ was cut; then files are deleted from z/ and it fits in the same
-        # context: z/f29.md is in the current reading only, in a folder the baseline did not list whole.
+        # Saved scan with both roots open, so z/ was cut; then files are deleted from z/ and it fits in the same
+        # context: z/f29.md is in the current reading only, in a folder the saved scan did not list whole.
         self.ws.open(str(self.root))
         self.ws.open(str(self.other))
         self.assertNotIn(str(self.root / 'z' / 'f29.md'), self.listed())

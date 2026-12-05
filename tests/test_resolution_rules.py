@@ -295,7 +295,7 @@ class OtherProject(Case):
         model = self.scan(root)
         self.assertFalse([e for e in model['edges'] if e.get('otherProject')])
         # A candidate in a folder without instructions of its own, one in a project below the source, a source
-        # without a project: the info of the name step, as before.
+        # without a project: the info of the name step.
         report = audit.audit(model)
         self.assertEqual(sorted((f['code'], f['path'], f['target']) for f in report['findings'] if f['code'].endswith('-resolved')),
                          [('basename-resolved', 'loja/docs/guide.md', 'top.md'), ('suffix-resolved', 'loja/docs/guide.md', 'scripts/check.sh'),
