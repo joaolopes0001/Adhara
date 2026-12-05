@@ -278,7 +278,7 @@ def make_handler(workspace, static_dir, token):
                 return
             try:
                 if route.path == '/api/session':
-                    self.send_data({'token': token, 'home': str(Path.home()), 'defaultParent': str(Path.home()), 'version': '1.0.0', 'product': PRODUCT,
+                    self.send_data({'token': token, 'home': str(Path.home()), 'defaultParent': str(Path.home()), 'product': PRODUCT,
                                     'edit': {'extensions': sorted(EDITABLE), 'maxBytes': EDIT_MAX_BYTES}})
                 elif route.path == '/api/workspace':
                     with workspace.lock:

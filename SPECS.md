@@ -174,7 +174,7 @@ Frontend: React 19, TypeScript, Vite and `@xyflow/react` 12. Backend: Python sta
 
 | Method / route | Main input | Result |
 | --- | --- | --- |
-| GET `/api/session` | — | Token, home directory, default parent of the New architecture (the home directory), version, product and `edit: {extensions, maxBytes}` (editable types and maximum size of an editable document, so the interface can say why a file is not editable without asking for permission first). |
+| GET `/api/session` | — | Token, home directory, default parent of the New architecture (the home directory), product and `edit: {extensions, maxBytes}` (editable types and maximum size of an editable document, so the interface can say why a file is not editable without asking for permission first). |
 | GET `/api/workspace` | — | Snapshot of the model, roots and comments; `editing` carries `{root: {at}}` of the open roots whose editing is not refused now: the root would still be granted the permission (available, neither `/` nor the personal directory, outside the protected paths, by path and by identity, and outside the app state, with the protected list readable) and is the same directory as when the permission was turned on. |
 | GET `/api/directories` | Query `path` | Normalized path, parent and navigable subdirectories. |
 | GET `/api/content` | Query `path` | Text, `truncated` flag; only an allowed and available file. |
