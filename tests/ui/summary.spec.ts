@@ -853,6 +853,51 @@ test('Summary: Loaded of a project with no instructions at its root says so of t
   await close();
 });
 
+test('Summary: Loaded of a project of subprojects with hooks and nothing at its root says so of the root, lists the folders with their own instructions, and then the hooks by folder', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-own-hooks-')), 'mono');
+  const hook = (command: string) =>
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
+  writeTree(root, {
+    'docs/guia.md': '# Guia\n',
+    'apps/web/CLAUDE.md': '# Web\n',
+    'apps/web/.claude/settings.json': hook('python3 .claude/hooks/fim.py'),
+    'apps/web/.claude/hooks/fim.py': 'print(1)\n',
+    'apps/api/AGENTS.md': '# Api\n',
+    'apps/api/.claude/settings.json': hook('bash .claude/hooks/lint.sh'),
+    'apps/api/.claude/hooks/lint.sh': 'exit 0\n',
+  });
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'mono');
+  const content = await openSummary(page, 'loaded');
+  await expect(content.locator('.summary-empty')).toHaveText(
+    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de mono.',
+  );
+  await expect(content.locator('.summary-heading > span:first-child')).toHaveText([
+    'Pastas com instruções próprias',
+    'Claude Code · hooks com script',
+  ]);
+  await expect(content.locator('[data-block="own-instructions"] .summary-row')).toHaveText([
+    'apps/apiAGENTS.md · .claude',
+    'apps/webCLAUDE.md · .claude',
+  ]);
+  await expect(content.locator('[data-block="hooks"] .summary-row:not(.is-nested)')).toHaveText([
+    'apps/api1',
+    'apps/web1',
+  ]);
+  // With a CLAUDE.md at the root, the root has a harness: no sentence and no list.
+  writeTree(root, { 'CLAUDE.md': '# Mono\n' });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await openSummary(page, 'loaded');
+  await expect(content.locator('[data-block="claude-code-always"]')).toBeVisible();
+  await expect(content.locator('.summary-empty')).toHaveCount(0);
+  await expect(content.locator('[data-block="own-instructions"]')).toHaveCount(0);
+  await close();
+});
+
 test('Summary: with a nested project open, the parent keeps out its files in Loaded as in Scan, and the heading of the folder names it', async ({
   page,
 }) => {

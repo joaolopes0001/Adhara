@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useI18n } from './i18n';
@@ -554,11 +554,15 @@ export function SummaryContent({
         rows={hookRows(hooks)}
       />
     );
-    // Project by project: the blocks of each harness, the hooks after those of Claude Code.
+    // Project by project: what its root lacks, the blocks of each harness, the hooks after those of Claude
+    // Code.
     for (const project of only ? [only] : model.roots) {
       const hooks = hookFacts(model, project.path);
       let hooksShown = false;
-      for (const group of loadedGroups(model, project.path)) {
+      const groups = loadedGroups(model, project.path);
+      if (!groups.some((group) => group.base === project.path))
+        blocks.push(nothingAtTheRoot(project.path, project.name));
+      for (const group of groups) {
         const key = `${group.harness}:${group.base}`;
         const title = name(group.harness, group.base);
         if (group.always)
@@ -639,35 +643,35 @@ export function SummaryContent({
             ? t('From the files of {project}', { project: only.name })
             : t('From the files of the open projects')}
         </p>
-        {blocks.length ? blocks : nothingAtTheRoot()}
+        {blocks}
       </>
     );
   }
 
   /**
-   * Without a harness detected: what the root lacks and, when there are any, the folders below it with
-   * their own instructions, each a link to the folder.
+   * A project with no harness detected at its root (the hooks of its subfolders do not count): what the root
+   * lacks and, when there are any, the folders below it with their own instructions, each a link to the folder.
    */
-  function nothingAtTheRoot() {
-    const folders = ownInstructions(model, chosen);
+  function nothingAtTheRoot(project: string, projectName: string) {
+    const folders = ownInstructions(model, project);
     return (
-      <>
+      <Fragment key={`root:${project}`}>
         <p className="summary-empty">
-          {only
-            ? t('No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.', {
-                project: only.name,
-              })
-            : t(
-                'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of the open projects.',
-              )}
+          {t('No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.', {
+            project: projectName,
+          })}
         </p>
         {folders.length > 0 && (
           <Block
             id="own-instructions"
-            title={t('Folders with their own instructions')}
+            title={
+              several && !only
+                ? t('{project} · folders with their own instructions', { project: projectName })
+                : t('Folders with their own instructions')
+            }
             number={formatNumber(folders.length)}
             rows={listed(
-              'own-instructions',
+              `own-instructions:${project}`,
               folders,
               ({ folder, names }) => ({
                 key: `own-${folder}`,
@@ -680,7 +684,7 @@ export function SummaryContent({
             )}
           />
         )}
-      </>
+      </Fragment>
     );
   }
 

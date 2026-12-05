@@ -1155,9 +1155,8 @@ export const ptBR: Pack = {
   'outside the project': 'fora do projeto',
   'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.':
     'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de {project}.',
-  'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of the open projects.':
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz dos projetos abertos.',
   'Folders with their own instructions': 'Pastas com instruções próprias',
+  '{project} · folders with their own instructions': '{project} · pastas com instruções próprias',
   'In the project {project}': 'No projeto {project}',
   'In the open projects': 'Nos projetos abertos',
   'Written references': 'Referências escritas',
