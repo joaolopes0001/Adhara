@@ -294,7 +294,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-content')).toContainText(
-    'continua valendo depois de reiniciar o servidor',
+    'também depois de reiniciar o servidor',
   );
   expect((await workspace()).delta.roots[0]).toMatchObject({
     referenceOrigin: 'first-reading',
