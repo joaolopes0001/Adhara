@@ -121,9 +121,7 @@ test('canvas layout: dense directional context has no overlapping file rectangle
 
 test('canvas layout: preserves every long trace step, inverse direction and duplicate evidence', () => {
   const nodes = Array.from({ length: 90 }, (_, i) => file(`/fixture/${i}.md`));
-  const edges = nodes
-    .slice(1)
-    .map((node, i) => edge(`e${i}`, node.id, nodes[i].id, i === 1 ? 'scope' : 'markdown'));
+  const edges = nodes.slice(1).map((node, i) => edge(`e${i}`, node.id, nodes[i].id));
   edges.push(edge('duplicate', nodes[1].id, nodes[0].id, 'import'));
   const trace: Trace = {
     found: true,
@@ -155,6 +153,39 @@ test('canvas layout: counts omitted neighbors without losing evidence for shown 
   expect(graph.files).toHaveLength(24);
   expect(graph.hidden).toBe(16);
   expect(graph.bundles[0].relations).toHaveLength(2);
+});
+
+test('canvas layout: the map of a trace leaves out the entry points of the projects, and never draws a convention', () => {
+  const nodes = [
+    file('/fixture/a.md'),
+    file('/fixture/b.md'),
+    file('/fixture/c.md'),
+    { ...file('/other/AGENTS.md'), root: '/other', roots: ['/other'] },
+  ];
+  const edges = [
+    edge('e1', nodes[1].id, nodes[2].id),
+    edge('e2', nodes[0].id, nodes[2].id, 'scope'),
+  ];
+  const m = model(nodes, edges);
+  m.roots.push({ path: '/other', name: 'other', parent: null, level: 0, entries: [nodes[3].id] });
+  const trace: Trace = {
+    found: true,
+    nodes: [nodes[1].id, nodes[2].id],
+    steps: [{ edge: 'e1', reverse: false }],
+  };
+  // Nothing selected: the files of the trace only, not a.md (the entry of fixture) nor other's.
+  expect(contextualGraph(m, '', trace, '').files.map((node) => node.id)).toEqual([
+    nodes[1].id,
+    nodes[2].id,
+  ]);
+  // The map of a file keeps the entry point of each project as its context.
+  expect(contextualGraph(m, nodes[1].id, null, '').files.map((node) => node.id)).toContain(
+    nodes[3].id,
+  );
+  // The convention from a.md is never a relation of the map.
+  expect(
+    contextualGraph(m, nodes[0].id, null, '').bundles.flatMap((bundle) => bundle.relations),
+  ).toEqual([]);
 });
 
 test('canvas layout: short and zero-step traces retain space for contextual neighbors', () => {

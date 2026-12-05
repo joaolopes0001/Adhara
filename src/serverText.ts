@@ -159,10 +159,3 @@ export function serverFact(item: { messagePhrase?: ServerPhrase | null }, name: 
     ? value
     : undefined;
 }
-
-/**
- * The evidence of a relation as shown: the line of the document, as written. Only a convention (`scope`)
- * has a sentence of the server for evidence, which is worded in the active language.
- */
-export const relationEvidence = (edge: { kind: string; evidence: string }) =>
-  edge.kind === 'scope' ? serverText(edge.evidence) : edge.evidence;

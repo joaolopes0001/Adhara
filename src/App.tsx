@@ -59,7 +59,7 @@ import { applyTheme, readTheme } from './theme';
 import type { Theme } from './theme';
 import { LANGUAGES, useI18n } from './i18n';
 import type { Translator } from './i18n';
-import { messageText, relationEvidence, serverText } from './serverText';
+import { messageText, serverText } from './serverText';
 import MapWorkspace from './MapWorkspace';
 import AuditPanel, {
   allProjects,
@@ -3378,7 +3378,7 @@ export default function App() {
                                         {nodeMap.get(edge.target)?.name || edge.target}
                                       </button>
                                     </p>
-                                    <code>{relationEvidence(edge)}</code>
+                                    <code>{edge.evidence}</code>
                                     <button
                                       className="evidence-origin"
                                       aria-label={t('Read the evidence in {name}', {

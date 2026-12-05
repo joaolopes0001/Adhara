@@ -51,8 +51,8 @@ export function contextualGraph(
   isolate = false,
 ) {
   const byId = nodeIndex(model);
-  const steps = new Set(trace?.found ? trace.steps.map((step) => step.edge) : []);
-  const allowed = model.edges.filter((edge) => edge.kind !== 'scope' || steps.has(edge.id));
+  // The conventions are never drawn: the Trace of the app does not follow them either.
+  const allowed = model.edges.filter((edge) => edge.kind !== 'scope');
   const visible = new Set<string>(trace?.found ? trace.nodes : []);
   if (selected) visible.add(selected);
   const neighbors = allowed.filter((edge) => edge.source === selected || edge.target === selected);
@@ -61,7 +61,9 @@ export function contextualGraph(
     visible.add(edge.source);
     visible.add(edge.target);
   }
-  for (const root of model.roots) {
+  // The entry points of the open projects are the context of a file's map; a trace keeps to its files, the
+  // selection and its neighbours, so a path inside one project does not bring in the others.
+  for (const root of trace?.found ? [] : model.roots) {
     const candidates = root.entries.length
       ? root.entries
       : model.nodes
