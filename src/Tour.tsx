@@ -5,8 +5,9 @@ import type { Translator } from './i18n';
 
 /**
  * The first-run tour: one card at a time next to a control of the two bars, found by its `data-tour`.
- * The order is the window's: the top bar from left to right, the bottom bar, then More, which holds
- * the tour itself. A step whose control is not on the screen is skipped.
+ * The order: the explorer and Structure | Map of the top bar, the tools of the bottom bar, the Summary of
+ * the top bar, then More, which holds the tour itself. A step whose control is not on the screen is
+ * skipped.
  */
 const STEPS = ['explorer', 'view-mode', 'tools', 'status', 'more'] as const;
 export type TourStep = (typeof STEPS)[number];

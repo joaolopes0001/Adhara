@@ -267,11 +267,11 @@ export function writeTree(root: string, files: Record<string, string>) {
   }
 }
 
-/** The Summary's button: in the bottom bar's tools (the default variant) or in the top bar (`?variante=a`). */
+/** The Summary's button, in the top bar. */
 export const summaryTool = (page: Page) => page.locator('[data-tour="status"]');
 /** "Partial scan", at the end of the bottom bar, when a limit or a failure cut the scan. */
 export const partialStatus = (page: Page) => page.locator('.status-bar .status-partial');
-/** The Summary's tabs and lists, in the bottom panel or in the box of the top bar. */
+/** The Summary's tabs and lists, in the box under its button. */
 export const summaryContent = (page: Page) => page.locator('.summary-content');
 /** Opens the Summary (if it is not open yet) on a tab and returns its content. */
 export async function openSummary(page: Page, tab: 'scan' | 'loaded' | 'references' = 'scan') {

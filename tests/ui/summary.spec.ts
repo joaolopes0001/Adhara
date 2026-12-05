@@ -28,7 +28,7 @@ import {
   writeTree,
 } from './helpers';
 
-// The Summary (the default variant: the bottom panel, beside Trace, Audit and Changes) gathers the numbers
+// The Summary (a box under its button of the top bar) gathers the numbers
 // of the scan in three tabs of lists: Scan (the files listed, in parts that add up to them), Loaded (what each
 // harness loads from the project's files) and References (of the project, then of the folder of the active
 // view). The bottom bar keeps only "Leitura parcial", in the warning colour, when a limit or a failure cut the
