@@ -117,6 +117,32 @@ export function inventoryCut(model: Model, project = everyProject) {
   return omitted > 0 ? { omitted, atLeast: !inventory.lookupComplete } : null;
 }
 
+/**
+ * The open projects whose Summary shows a cause of a partial scan (a text not read, a read failure, a JSON
+ * read in part, a listing failure, items not listed), in the order of the roots; every open project when a
+ * cause has no project (the relation cap, or a limit or failure the reader left outside every file).
+ */
+export function partialProjects(model: Model): string[] {
+  const all = model.roots.map((root) => root.path);
+  if (model.stats.relations?.complete === false) return all;
+  const found = all.filter((project) => {
+    const facts = scanFacts(model, project);
+    return (
+      facts.limited ||
+      facts.failed ||
+      facts.partlyRead ||
+      facts.unlisted ||
+      inventoryCut(model, project) !== null
+    );
+  });
+  const placed = model.issues.every(
+    (issue) =>
+      (issue.code !== 'limit' && issue.code !== 'unreadable') ||
+      !!projectOf(model.roots, issue.node),
+  );
+  return placed && found.length ? found : all;
+}
+
 export type ReferenceFacts = {
   /** References written in the files of the project; each line counts, repeats included; no scope arrow. */
   written: number;

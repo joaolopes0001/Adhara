@@ -161,6 +161,7 @@ import {
 import type { PartialCause } from './partialReading';
 import { ScanStatus } from './StatusSummary';
 import { SummaryContent, SummaryPopover, summaryTitle } from './SummaryPanel';
+import { partialProjects } from './summary';
 import type { SummaryTab } from './SummaryPanel';
 import type { ClassFilter } from './fileClasses';
 import { markOf, rememberReason, rememberedReason, splitExpected } from './expected';
@@ -1696,6 +1697,12 @@ export default function App() {
     setSummaryChoice(null);
     setSummaryFocus(true);
     setSummaryBox(true);
+  }
+  /** "Partial scan": the Summary's Scan on the project where the scan was cut, or on every project when it was cut in several. */
+  function openPartial() {
+    const projects = model ? partialProjects(model) : [];
+    openSummary('scan');
+    setSummaryChoice(projects.length === 1 ? projects[0] : allProjects);
   }
   function chooseAuditView(value: AuditView) {
     auditViewModel.current = model;
@@ -3589,7 +3596,7 @@ export default function App() {
           <div className="status-bar" ref={statusRef}>
             {footerEditing()}
             {model?.roots.length ? (
-              <ScanStatus busy={busy} reading={partial} onOpen={() => openSummary('scan')} />
+              <ScanStatus busy={busy} reading={partial} onOpen={openPartial} />
             ) : (
               busy && <span className="status-scanning">{t('Scanning…')}</span>
             )}

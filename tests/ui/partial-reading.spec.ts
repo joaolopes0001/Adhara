@@ -173,3 +173,57 @@ test('partial reading: a complete reading shows neither the strip, nor "Leitura 
   await expect(summary.locator('.tone-warning')).toHaveCount(0);
   await expect(page.locator('.error-banner')).toHaveCount(0);
 });
+
+test('partial reading: "Leitura parcial" opens the Summary on the project where the scan was cut, also from another project, or on every project when it was cut in two', async ({
+  page,
+}) => {
+  const base = mkdtempSync(join(tmpdir(), 'aae-partial-where-'));
+  const big = `# Grande\n${'linha sem referências\n'.repeat(60000)}`;
+  const project = (name: string, files: Record<string, string>) => {
+    mkdirSync(join(base, name));
+    for (const [file, body] of Object.entries(files)) writeFileSync(join(base, name, file), body);
+    return join(base, name);
+  };
+  const cortado = project('cortado', {
+    'AGENTS.md': '# Cortado\n[G](grande.md)\n',
+    'grande.md': big,
+  });
+  const inteiro = project('inteiro', {
+    'AGENTS.md': '# Inteiro\n[N](nota.md)\n',
+    'nota.md': '# N\n',
+  });
+  const outro = project('outro', { 'AGENTS.md': '# Outro\n[G](grande.md)\n', 'grande.md': big });
+  const headers = await sessionHeaders(page);
+  const open = async (roots: string[]) => {
+    await closeAllProjects(page, headers);
+    for (const path of roots)
+      expect((await page.request.post('/api/open', { headers, data: { path } })).status()).toBe(
+        200,
+      );
+    await page.goto('/');
+  };
+  // In the view of "inteiro", read whole: the Summary of "cortado", which says what was not read.
+  await open([cortado, inteiro]);
+  await enterProject(page, 'inteiro');
+  await partialStatus(page).click();
+  const cut = page.getByRole('dialog', { name: 'Resumo · cortado' });
+  await expect(cut).toBeVisible();
+  await expect(cut.getByRole('tab', { name: 'Leitura', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(cut.getByLabel('Projeto do resumo')).toHaveValue(cortado);
+  await expect(summaryRow(page, 'limit').locator('.summary-number')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  // Opened by its button, the Summary follows the view again.
+  await page.locator('[data-tour="status"]').click();
+  await expect(page.getByRole('dialog', { name: 'Resumo · inteiro' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Cut in two projects: every project, with both files not read.
+  await open([cortado, inteiro, outro]);
+  await enterProject(page, 'inteiro');
+  await partialStatus(page).click();
+  const every = page.getByRole('dialog', { name: 'Resumo · todos os projetos' });
+  await expect(every).toBeVisible();
+  await expect(summaryRow(page, 'limit').locator('.summary-number')).toHaveText('2');
+});

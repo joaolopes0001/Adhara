@@ -139,13 +139,24 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(page.locator('.app-header [data-tour="status"]')).toHaveCount(1);
   await expect(bar.getByRole('button', { name: 'Resumo', exact: true })).toHaveCount(0);
 
-  // "Leitura parcial" opens the Summary on Scan, of every project (Home, three projects), with the focus.
+  // "Leitura parcial" opens the Summary on Scan, with the focus, on the project where the scan was cut:
+  // aurora, the only one of the three with a cause, also from Home.
   await partial.click();
+  const cut = page.getByRole('dialog', { name: 'Resumo · aurora' });
+  await expect(cut).toBeVisible();
+  await expect(cut.getByRole('tab', { name: 'Leitura', exact: true })).toBeFocused();
+  await expect(cut.getByLabel('Projeto do resumo')).toHaveValue(
+    model.roots.find((root: { name: string }) => root.name === 'aurora').path,
+  );
+  await expect(summaryRow(page, 'limit').locator('.summary-number')).toHaveText('1');
+  await expect(summaryRow(page, 'unreadable').locator('.summary-number')).toHaveText('1');
+  // Every project, from its selector: the numbers of the three.
+  await cut.getByLabel('Projeto do resumo').selectOption('');
   const panel = page.getByRole('dialog', { name: 'Resumo · todos os projetos' });
   await expect(panel).toBeVisible();
   const scanTab = panel.getByRole('tab', { name: 'Leitura', exact: true });
   await expect(scanTab).toHaveAttribute('aria-selected', 'true');
-  await expect(scanTab).toBeFocused();
+  await scanTab.focus();
   await expect(tool).toHaveAttribute('aria-expanded', 'true');
   await expect(panel.getByRole('tab')).toHaveText(['Leitura', 'Carregado', 'Referências']);
   await expect(panel.getByLabel('Projeto do resumo')).toHaveValue('');
