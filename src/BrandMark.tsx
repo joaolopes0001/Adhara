@@ -1,4 +1,4 @@
-/** The Adhara hound in the top bar, in the color of `--brand-mark`, which follows the theme. */
+/** The Adhara hound; its color is `--brand-mark`, which follows the theme. */
 export function BrandMark() {
   return (
     <svg

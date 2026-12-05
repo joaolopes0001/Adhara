@@ -149,8 +149,7 @@ try {
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `structure-${theme}.png`) });
 
-    // Map shows the folder of the selected file, with its card marked; a click on that card shows the
-    // map of the file, the scene of the README image.
+    // The README image is the map of the file, opened from its card in the folder's map.
     await select('docs/launch', 'launch.md', 'docs/launch.md');
     await mode(/^Map of /);
     await page.locator('.folder-map .file-tile.item-tile.focused').first().click();
