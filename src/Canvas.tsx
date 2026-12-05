@@ -59,13 +59,11 @@ import {
   LaneTitle,
   OutsideBox,
   outsideWord,
-  PartialNote,
   SummedEdge,
 } from './FolderMap';
 import type { FolderEvidence } from './FolderMap';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
-import { relationEvidence } from './serverText';
 import { writtenPath } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import { CORNER_ROOM, MapCorners, zoomStore } from './MapCorners';
@@ -581,20 +579,9 @@ export default function Canvas({
   const sumsModel = fullModel ?? model;
   const folder = useMemo(() => {
     if (!overviewPath || selected || trace || filter) return null;
-    const inside = overviewPath + '/';
     return {
       sums: folderSums(sumsModel, overviewPath),
       layout: folderLayout(sumsModel, overviewPath, narrow ? NARROW : WIDE),
-      // What the inventory limit or the relation cap left out may hold references of this folder.
-      partial:
-        sumsModel.stats?.relations?.complete === false ||
-        sumsModel.nodes.some(
-          (node) =>
-            node.kind === 'directory' &&
-            (node.path === overviewPath || node.path.startsWith(inside)) &&
-            !!node.listing &&
-            node.listing !== 'complete',
-        ),
     };
   }, [sumsModel, overviewPath, selected, trace, filter, narrow]);
   const [evidence, setEvidence] = useState<FolderEvidence | null>(null);
@@ -1262,38 +1249,24 @@ export default function Canvas({
   if (folder) {
     const { sums, layout: placed } = folder;
     // The counts of the folder are in the Summary; the corner only says what the map leaves out by its limit
-    // of cards, and a partial scan. The arrows and the numbers that wait for the focus on one of their cards
+    // of cards, whole in its text (the tooltip repeats it, for a note cut by a narrow map). A partial scan is
+    // said once, by the bottom bar. The arrows and the numbers that wait for the focus on one of their cards
     // are said by the legend.
     const omitted = pluralOf(
       placed.omitted.length,
-      '{count} item over the card limit',
-      '{count} items over the card limit',
+      '{count} item over the limit of {limit} cards',
+      '{count} items over the limit of {limit} cards',
+      { limit: placed.shown.length },
     );
-    const notes: MapNote[] = [
-      ...(placed.omitted.length
-        ? [
-            {
-              key: 'omitted',
-              text: omitted,
-              title: [
-                omitted,
-                pluralOf(
-                  placed.hidden,
-                  'Items left out of the map by its limit of {limit} cards, with {count} reference',
-                  'Items left out of the map by its limit of {limit} cards, with {count} references',
-                  { limit: placed.shown.length },
-                ),
-              ].join('\n'),
-            },
-          ]
-        : []),
-      ...(folder.partial ? [{ key: 'partial', text: <PartialNote /> }] : []),
-    ];
+    const notes: MapNote[] = placed.omitted.length
+      ? [{ key: 'omitted', text: omitted, title: omitted }]
+      : [];
     return (
       <div
         ref={containerRef}
         className={`canvas-wrap contextual-canvas folder-map ${compact ? 'compact-context' : ''}`}
         data-crossings={placed.crossings}
+        data-hidden={placed.hidden}
         {...tileEvents}
       >
         <div className="map-area folder-map-area" ref={areaRef}>
@@ -1395,7 +1368,7 @@ export default function Canvas({
                     })}
                   </strong>
                   <small>{edge.origin}</small>
-                  <span>{relationEvidence(edge)}</span>
+                  <span>{edge.evidence}</span>
                 </button>
               ))}
             </div>

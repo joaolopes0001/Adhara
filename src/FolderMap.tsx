@@ -17,7 +17,7 @@ import type {
 } from './folderMap';
 import { ARROW_HEAD, OUTSIDE_TARGETS_SHOWN } from './folderMap';
 import { useI18n } from './i18n';
-import { relationEvidence } from './serverText';
+import { joinList } from './observations';
 import type { Translator } from './i18n';
 import './folder-map.css';
 
@@ -155,8 +155,8 @@ export function ItemCard({
   } else {
     const word = classWord(t, node.kind);
     if (word) facts.push(word);
-    const reading = readingWord(t, node);
-    if (reading) facts.push(reading);
+    const state = readingWord(t, node);
+    if (state) facts.push(state);
   }
   if (item.internal)
     facts.push(
@@ -165,14 +165,21 @@ export function ItemCard({
         : plural(item.internal, '{count} to itself', '{count} to itself'),
     );
   if (item.ownEntries.length) facts.push(t('own instructions'));
+  // A file whose text was not read points to what is not known: "–", as in the Structure.
+  const reading = item.folder ? '' : readingWord(t, node);
+  const reads = !reading || node.analysis === 'partial';
   // The words of the Structure's columns, for the same numbers.
   const sums = item.folder
     ? `${plural(item.referencedBy, 'referenced by {count} file outside the folder', 'referenced by {count} files outside the folder')} · ${plural(item.pointsTo, 'references {count} file outside the folder', 'references {count} files outside the folder')}`
-    : `${plural(item.referencedBy, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(item.pointsTo, 'points to {count} file', 'points to {count} files')}`;
+    : `${plural(item.referencedBy, 'referenced by {count} file', 'referenced by {count} files')} · ${reads ? plural(item.pointsTo, 'points to {count} file', 'points to {count} files') : t('points to: {state}', { state: reading })}`;
+  // The names of its own instructions, as the tree and the Structure say them in their tooltip.
+  const own = item.ownEntries.length
+    ? `\n${t('Folder with its own instructions: {names}', { names: joinList(item.ownEntries) })}`
+    : '';
   return (
     <div
       className={`file-tile item-tile ${node.kind} ${node.status}${marked ? ' focused' : ''}`}
-      title={`${node.path}\n${facts.join(' · ')}${between ? `\n${sums}` : ''}`}
+      title={`${node.path}\n${facts.join(' · ')}${own}${between ? `\n${sums}` : ''}`}
     >
       <Handle type="source" id="out" position={Position.Right} />
       <Handle type="target" id="in" position={Position.Left} />
@@ -191,7 +198,8 @@ export function ItemCard({
         <span className="item-facts">{facts.join(' · ')}</span>
         {between && (
           <span title={sums} aria-label={sums}>
-            ↙ {formatNumber(item.referencedBy)} <i /> ↗ {formatNumber(item.pointsTo)}
+            ↙ {formatNumber(item.referencedBy)} <i /> ↗{' '}
+            {reads ? formatNumber(item.pointsTo) : '–'}
           </span>
         )}
       </div>
@@ -498,7 +506,7 @@ export function FolderEvidenceList({
       <p title={evidence.toPath ?? evidence.to}>→ {evidence.to}</p>
       <div>
         {evidence.relations.slice(0, shown).map((edge) => {
-          const excerpt = relationEvidence(edge);
+          const excerpt = edge.evidence;
           return (
             <button key={edge.id} onClick={() => onEdge(edge.id)}>
               <strong>
@@ -522,15 +530,5 @@ export function FolderEvidenceList({
         )}
       </div>
     </section>
-  );
-}
-
-/** The note of a partial scan: text in the warning tone, no box. */
-export function PartialNote() {
-  const { t } = useI18n();
-  return (
-    <span className="structure-listing folder-partial">
-      {t('Partial scan: the sums may be incomplete')}
-    </span>
   );
 }

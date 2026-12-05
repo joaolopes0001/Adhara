@@ -8,7 +8,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enterProject, openOnly, writeTree } from './helpers';
+import { enterProject, openOnly, partialStatus, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
 const SIZES = [
@@ -557,7 +557,7 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
   }
 });
 
-test('negative: a folder map with a partial reading says so in its corner, whole, apart from the controls', async ({
+test('negative: a folder map with a partial reading leaves it to the bottom bar, with nothing in its corner', async ({
   page,
 }) => {
   // A reading cut by the inventory limit, served by a mocked API (as folder-map.spec does).
@@ -640,19 +640,17 @@ test('negative: a folder map with a partial reading says so in its corner, whole
     await page
       .getByRole('button', { name: 'Mapa de aae-map-composition-partial', exact: true })
       .click();
-    const note = corners(page).locator('.map-notes .folder-partial');
-    await expect(note).toHaveText('Leitura parcial: as somas podem estar incompletas');
-    await expect(note).toBeInViewport({ ratio: 1 });
-    // The warning is whole, in the top left corner, apart from the controls.
-    expect(await note.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
-      true,
-    );
+    // The partial scan is said once, in the bottom bar; the corner keeps only the controls.
+    await expect(partialStatus(page)).toHaveText('Leitura parcial');
+    await expect(partialStatus(page)).toBeInViewport({ ratio: 1 });
+    await expect(corners(page).locator('.map-notes')).toHaveCount(0);
+    await expect(corners(page).locator('.map-controls')).toBeVisible();
     await expect.poll(() => cornerProblems(page)).toEqual([]);
     await expect.poll(() => overMaps(page)).toEqual([]);
   }
 });
 
-test('a folder map over the card limit says how many items it leaves out in its corner, whole beside the inspector in a 749 px window, the limit in its tooltip; the arrows that wait are in the legend', async ({
+test('a folder map over the card limit says how many items it leaves out and the limit in its corner, as text, whole beside the inspector in a 749 px window; the arrows that wait are in the legend', async ({
   page,
 }) => {
   // Eight items that all reference each other in one column (arrows that wait for the focus) and 30
@@ -684,11 +682,12 @@ test('a folder map over the card limit says how many items it leaves out in its 
   await open(page, [root], { width: 749, height: 396 });
   await folderMap(page, root);
   const note = corners(page).locator('.map-notes > span');
-  await expect(note).toHaveText('15 itens além do limite de cartões');
-  expect((await note.getAttribute('title'))!.split('\n')).toEqual([
-    '15 itens além do limite de cartões',
-    'Itens que ficaram fora do mapa pelo limite de 24 cartões, com 15 referências',
-  ]);
+  // The whole fact is the text, for the eye and for a screen reader; the tooltip only repeats it, for a
+  // note cut by a narrower map. It is text, not a control: no outline, no focus.
+  await expect(note).toHaveText('15 itens além do limite de 24 cartões');
+  await expect(note).toHaveAttribute('title', '15 itens além do limite de 24 cartões');
+  await expect(corners(page).locator('.map-notes')).toHaveCSS('border-top-width', '0px');
+  expect(await note.evaluate((element) => element.tabIndex)).toBe(-1);
   const cut = () => note.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
   // Whole in the map of the view alone.
   expect(await cut()).toBe(false);

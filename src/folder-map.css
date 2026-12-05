@@ -1,7 +1,6 @@
 /* The map of a folder (src/FolderMap.tsx). It reuses the card of the map (.file-tile, .tile-name,
-   .tile-foot), the label of an arrow (.relation-bundle), the evidence picker and the note of a partial
-   reading (.structure-listing); only sizes are set here. The area of the map and its corners are in
-   canvas.css. */
+   .tile-foot), the label of an arrow (.relation-bundle) and the evidence picker; only sizes are set here.
+   The area of the map and its corners are in canvas.css. */
 
 .contextual-canvas .file-tile.item-tile {
   height: 100%;

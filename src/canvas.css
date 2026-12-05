@@ -27,6 +27,7 @@ html .contextual-canvas .map-corners {
 html .map-corners > * {
   pointer-events: auto;
 }
+/* A note is text, not a control: no outline, on the background of the map. */
 html .map-corners .map-notes {
   display: flex;
   align-items: center;
@@ -34,10 +35,10 @@ html .map-corners .map-notes {
   min-width: 0;
   height: 24px;
   margin: 0;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: var(--scope-bg, #f6fafd);
   color: var(--muted);
   font-size: var(--fs-meta);
   white-space: nowrap;

@@ -363,15 +363,15 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     await page.unroute('**/api/reorder');
     await page.getByRole('button', { name: 'Dispensar erro da ordem dos projetos' }).click();
 
-    // The folder map of a project read in part, alone in the window: its note in the warning tone.
+    // The folder map of a project read in part, alone in the window: the bottom bar says it, in the
+    // warning tone; the corner of the map does not repeat it.
     await page.request.post('/api/close', { headers, data: { path: other } });
     await page.goto('/');
     await enterProject(page, 'tons');
     await showMap(page);
-    const note = page.locator('.folder-partial');
-    await expect(note).toBeVisible();
-    expect(await colorOf(note)).toBe(await toneColor(page, 'warning'));
-    await noAlertIcon([page.locator('.map-notes')]);
+    await expect(page.locator('.folder-map')).toBeVisible();
+    await expect(page.locator('.map-notes')).toHaveCount(0);
+    expect(await colorOf(partialStatus(page))).toBe(await toneColor(page, 'warning'));
     await page
       .locator('#top-view-mode')
       .getByRole('button', { name: /^Estrutura de / })

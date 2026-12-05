@@ -1016,7 +1016,6 @@ export const ptBR: Pack = {
   // Map of a folder (src/Canvas.tsx, src/FolderMap.tsx, src/ScopeWorkspace.tsx)
   'Map: the references between the items of this folder, summed':
     'Mapa: as referências entre os itens desta pasta, somadas',
-  'Partial scan: the sums may be incomplete': 'Leitura parcial: as somas podem estar incompletas',
   '{count} inside | {count} inside': '{count} dentro | {count} dentro',
   '{count} to itself | {count} to itself': '{count} para si mesmo | {count} para si mesmo',
   '{count} written reference from files of {source} to files of {target} | {count} written references from files of {source} to files of {target}':
@@ -1047,12 +1046,10 @@ export const ptBR: Pack = {
   'Close the references of the arrow': 'Fechar as referências da seta',
   '{file} · line {line}': '{file} · linha {line}',
   'Show {count} more · {left} left': 'Mostrar mais {count} · faltam {left}',
-  'Items left out of the map by its limit of {limit} cards, with {count} reference | Items left out of the map by its limit of {limit} cards, with {count} references':
-    'Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referência | Itens que ficaram fora do mapa pelo limite de {limit} cartões, com {count} referências',
   '+{count} more | +{count} more': 'mais {count} | mais {count}',
   'Arrow without a number: 1 reference': 'Seta sem número: 1 referência',
-  '{count} item over the card limit | {count} items over the card limit':
-    '{count} item além do limite de cartões | {count} itens além do limite de cartões',
+  '{count} item over the limit of {limit} cards | {count} items over the limit of {limit} cards':
+    '{count} item além do limite de {limit} cartões | {count} itens além do limite de {limit} cartões',
   'This folder has no items in this scan.': 'Esta pasta não tem itens nesta leitura.',
   'No references between the items of this folder.':
     'Nenhuma referência entre os itens desta pasta.',

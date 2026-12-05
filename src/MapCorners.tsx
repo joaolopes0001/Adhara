@@ -33,12 +33,12 @@ export function zoomStore(): ZoomStore {
  */
 export const CORNER_ROOM = 32;
 
-/** A fact of the map in its top left corner: what it leaves out, a partial scan. */
+/** A fact of the map in its top left corner: what it leaves out. */
 export type MapNote = { key: string; text: ReactNode; title?: string };
 
 /**
  * The corners of a map, over its top band: on the left, only what makes this map less than the files
- * (what it leaves out, a partial scan); on the right, the legend, − and + (the zoom in their tooltips),
+ * (what it leaves out); on the right, the legend, − and + (the zoom in their tooltips),
  * "Fit" and, with a file selected, "Focus selection". The counts of a folder are in the Summary.
  */
 export function MapCorners({

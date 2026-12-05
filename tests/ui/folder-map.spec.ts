@@ -13,6 +13,7 @@ import {
   folderSummary,
   newProfile,
   openOnly,
+  partialStatus,
   readable,
   sessionHeaders,
   writeTree,
@@ -280,6 +281,10 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   const facts = (relative: string) => card(view, at(relative)).locator('.item-facts');
   await expect(facts('fluxos')).toHaveText('2 arquivos · 2 dentro');
   await expect(facts('convencao')).toHaveText('2 arquivos · instruções próprias');
+  // Its tooltip names them, as the tree and the Structure do.
+  expect(
+    (await card(view, at('convencao')).locator('.item-tile').getAttribute('title'))!.split('\n'),
+  ).toContain('Pasta com instruções próprias: CLAUDE.md');
   await expect(facts('equipes')).toHaveText('2 arquivos · 1 dentro');
   await expect(facts('hub')).toHaveText('12 arquivos');
   await expect(facts('AGENTS.md')).toHaveText('Instruções');
@@ -513,7 +518,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
   // 24 cards; the corner says how many linked items the drawing leaves out, exact, and its tooltip the
   // limit and the references that touch those items. The arrows that wait are said by the legend.
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
-  await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de cartões');
+  await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de 24 cartões');
   await view.locator('.canvas-legend summary').click();
   await expect(view.locator('.canvas-legend > div > small')).toContainText([
     'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
@@ -522,12 +527,14 @@ test('sixty folders that all reference each other, the limit of cards and a long
   // 62 items, 38 without a card: the corner counts only the 37 beyond the limit, not lista, which has no
   // reference with the other items.
   expect((await folderSummary(page)).items).toBe('62');
-  const undrawnTitle = (await view.locator('.map-notes > span').getAttribute('title'))!;
-  // The tooltip says the note whole, then the limit and the references that touch those items.
-  expect(undrawnTitle).toMatch(
-    /^37 itens além do limite de cartões\nItens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências$/,
+  // The note is text, whole on the screen: its tooltip only repeats it.
+  await expect(view.locator('.map-notes > span')).toHaveAttribute(
+    'title',
+    '37 itens além do limite de 24 cartões',
   );
-  const hidden = Number(/com ([\d.]+) referências/.exec(undrawnTitle)![1].replaceAll('.', ''));
+  // The references that touch the items left out, as the map counts them.
+  const hidden = Number(await view.locator('.folder-map').getAttribute('data-hidden'));
+  expect(hidden).toBeGreaterThan(0);
   const drawn = (await view
     .locator('g.folder-arrow')
     .evaluateAll((groups) =>
@@ -878,9 +885,9 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
     .getByRole('button', { name: 'Mapa de aae-folder-partial-fixture', exact: true })
     .click();
   const partial = pane(page, fixture);
-  await expect(partial.locator('.map-notes .folder-partial')).toHaveText(
-    'Leitura parcial: as somas podem estar incompletas',
-  );
+  // The partial scan is said once, by the bottom bar: the corner of the map does not repeat it.
+  await expect(partialStatus(page)).toHaveText('Leitura parcial');
+  await expect(partial.locator('.map-notes')).toHaveCount(0);
   await expect(card(partial, `${fixture}/lida`).locator('.item-facts')).toHaveText(
     'lida em parte · 4 itens fora · 1 arquivo',
   );
@@ -888,6 +895,25 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   // cortada has no reference with another item: no card, and no line under the map.
   await expect(card(partial, `${fixture}/cortada`)).toHaveCount(0);
   await expect(partial.locator('.folder-strip')).toHaveCount(0);
+});
+
+test('a file whose text failed to be read says ↗ – on its card, as the Structure does, not ↗ 0', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-failed-')), 'falhas');
+  writeTree(root, { 'AGENTS.md': '# Falhas\n[B](b.md)\n' });
+  // Not valid UTF-8: the reader fails to decode it.
+  writeFileSync(join(root, 'b.md'), Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]));
+  const view = await mapOf(page, [root]);
+  const failed = card(view, join(root, 'b.md'));
+  await expect(failed.locator('.item-facts')).toContainText('falha de leitura');
+  const counts = failed.locator('.tile-foot > span[title]');
+  await expect(counts).toHaveText(/^↙ 1\s+↗ –$/);
+  await expect(counts).toHaveAttribute('title', /aponta para: falha de leitura$/);
+  // A file read whole keeps its number.
+  await expect(card(view, join(root, 'AGENTS.md')).locator('.tile-foot > span[title]')).toHaveText(
+    /^↙ 0\s+↗ 1$/,
+  );
 });
 
 test('the list of an arrow: Esc closes it and gives the focus back; each excerpt starts at its first character', async ({
