@@ -286,6 +286,42 @@ test('workspace redesign: the trace and the filters take the centre one at a tim
   await page.screenshot({ path: test.info().outputPath('workspace-filter-trace-back.png') });
 });
 
+test('workspace redesign: a filter chosen over the trace closes the panel of the Trace; its × gives back the view, and Caminho the trace', async ({
+  page,
+}) => {
+  const { root } = await openFixture(page);
+  await selectFile(page, join(root, 'alpha/context.md'));
+  const view = page.locator('.map-workspace .scope-pane');
+  await page.getByRole('button', { name: 'Caminho', exact: true }).click();
+  await page.getByLabel('Arquivo de origem A').fill(join(root, 'AGENTS.md'));
+  await page.getByLabel('Arquivo de destino B').fill(join(root, 'gamma/context.md'));
+  await page.getByRole('button', { name: 'Traçar', exact: true }).click();
+  const trace = page.getByRole('region', { name: 'Caminho', exact: true });
+  await expect(trace).toBeVisible();
+  // Filtros opens over the Trace; "Salvar e destacar" closes its panel, and the trace leaves the centre
+  // with it.
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
+  await page.getByLabel('Nome do filtro', { exact: true }).fill('Sobre o caminho');
+  await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
+  const filtered = page.getByRole('region', {
+    name: 'Vista do filtro Sobre o caminho',
+    exact: true,
+  });
+  await expect(filtered).toBeVisible();
+  await expect(trace).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Caminho', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  // The × of the filter gives back the view; Caminho, opened again, the trace, which was not cleared.
+  await filtered.getByRole('button', { name: /^Fechar/ }).click();
+  await expect(filtered).toHaveCount(0);
+  await expect(view).toHaveAttribute('data-scope', root);
+  await page.getByRole('button', { name: 'Caminho', exact: true }).click();
+  await expect(trace).toBeVisible();
+  await expect(page.locator('.trace-summary')).toContainText('1 passo');
+});
+
 test('workspace redesign: long source remains readable beside the view with compact tools and light dialogs', async ({
   page,
 }) => {
