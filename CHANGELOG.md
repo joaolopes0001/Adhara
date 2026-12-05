@@ -5,6 +5,7 @@ Visible changes to Adhara, one entry per version, with the date. What has not be
 ## Unreleased
 
 - **Logo:** the provisional icon gives way to the Adhara logo, a running hound with a star. In the top bar the hound follows the theme (navy on the light theme, paper on the dark one); in the browser tab and in the app launcher it is drawn light on a dark rounded plate, so it reads on light and dark tab bars.
+- **AGENTS.md convention:** the Summary and the inspector say “AGENTS.md convention” and “Loaded under the AGENTS.md convention” where they said “AGENTS.md harnesses”. The table follows the `AGENTS.md` convention as the agents.md site and the Codex docs describe it; another harness that reads `AGENTS.md` may load other files, and only the Claude Code table follows `@` imports.
 - **Session API:** `GET /api/session` no longer returns `version`, which still said 1.0.0 and which nothing read.
 
 ## 2.1.0

@@ -1,4 +1,4 @@
-"""Harness conventions (server/harness.py): the files Claude Code, its plugins and the AGENTS.md harnesses load
+"""Harness conventions (server/harness.py): the files Claude Code and its plugins load, and those the AGENTS.md convention loads,
 by themselves, the `@` imports outside code, the hook commands and the agent class. Disposable trees only."""
 import contextlib
 import io

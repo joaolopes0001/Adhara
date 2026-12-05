@@ -246,7 +246,7 @@ export function SummaryContent({
       harness === 'claude-code'
         ? 'Claude Code'
         : harness === 'agents-md'
-          ? t('AGENTS.md harnesses')
+          ? t('AGENTS.md convention')
           : t('Plugin {name}', { name: base.split('/').at(-1) ?? base });
     const root = several && !only ? projectOf(model.roots, base) : undefined;
     return root ? t('{project} · {harness}', { project: root.name, harness: word }) : word;

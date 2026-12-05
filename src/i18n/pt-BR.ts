@@ -1120,7 +1120,7 @@ export const ptBR: Pack = {
   'Symlinks': 'Links simbólicos',
   'From the files of {project}': 'Dos arquivos de {project}',
   'From the files of the open projects': 'Dos arquivos dos projetos abertos',
-  'AGENTS.md harnesses': 'Harnesses do AGENTS.md',
+  'AGENTS.md convention': 'Convenção do AGENTS.md',
   'Plugin {name}': 'Plugin {name}',
   '{project} · {harness}': '{project} · {harness}',
   '{harness} · always': '{harness} · sempre',
@@ -1180,9 +1180,10 @@ export const ptBR: Pack = {
   'L{line}': 'L{line}',
   'Loaded by Claude Code · always': 'Carregado pelo Claude Code · sempre',
   'Loaded by Claude Code · on demand': 'Carregado pelo Claude Code · sob demanda',
-  'Loaded by AGENTS.md harnesses · always': 'Carregado pelos harnesses do AGENTS.md · sempre',
-  'Loaded by AGENTS.md harnesses · on demand':
-    'Carregado pelos harnesses do AGENTS.md · sob demanda',
+  'Loaded under the AGENTS.md convention · always':
+    'Carregado pela convenção do AGENTS.md · sempre',
+  'Loaded under the AGENTS.md convention · on demand':
+    'Carregado pela convenção do AGENTS.md · sob demanda',
   'Scanned today at {time}': 'Leitura de hoje, {time}',
   'Scanned on {date} at {time}': 'Leitura de {date}, {time}',
   '{count} project open | {count} projects open':

@@ -14,7 +14,7 @@ file system → scanner/parser → architecture model → visualizer / debugger 
 - **Logical objects:** they group the declared meaning of files; they come from `agent-architecture.json`, from the `SKILL.md` convention and from the sub-agents (type `agent`, named by the `name:` of their frontmatter, else by the file name).
 - **Multiple directories:** a physical path has a single node, even with parent and child open. The canvas groups by the most specific open project; parent, child and level difference appear in the tree and in the canvas.
 - **Conventions** (`scope` relation): instruction files in ancestor directories have a scope relation with the descendants. The interface leaves them out of its maps, filters and counts, the Summary's included; they are excluded from the path search by default and do not claim configuration precedence or a runtime's behavior.
-- **Harness conventions:** the files a detected harness loads by itself (Claude Code, its plugins, the AGENTS.md harnesses) are starting points of the reading, with their origin; see [Harness conventions](#harness-conventions).
+- **Harness conventions:** the files a detected harness loads by itself (Claude Code, its plugins, the AGENTS.md convention) are starting points of the reading, with their origin; see [Harness conventions](#harness-conventions).
 
 Fields, node types, statuses and relation types: [SPECS §4](../SPECS.md#4-intermediate-model).
 
@@ -146,7 +146,7 @@ Embedded in the root's manifest: `{"version": 1, "scope": {"version": 1, "runtim
 
 ## Harness conventions
 
-The files a harness loads by itself, with no link to them, come from fixed tables, versioned in the code (`server/harness.py`): `claude-code@1`, `claude-plugin@1` and `agents-md@1`. A table separates what the harness loads **always** (at the start of a session) from what it loads on a **trigger** (when invoked, or when a file the rule covers is read). The facts come from the documentation of each harness; the reader checks existence only and does not observe a harness version.
+The files a harness loads by itself, with no link to them, come from fixed tables, versioned in the code (`server/harness.py`): `claude-code@1`, `claude-plugin@1` and `agents-md@1`. A table separates what the harness loads **always** (at the start of a session) from what it loads on a **trigger** (when invoked, or when a file the rule covers is read). The facts come from the documentation of Claude Code and, for `agents-md`, from the `AGENTS.md` convention as the agents.md site and the Codex docs describe it: another harness that reads `AGENTS.md` may load other files, and only the Claude Code table follows `@` imports. The reader checks existence only and does not observe a harness version.
 
 - **Detection,** by existence: `claude-code` at an open root with `CLAUDE.md`, `CLAUDE.local.md` or a `.claude/` folder; `agents-md` at an open root with `AGENTS.md`; `claude-plugin` at every folder with `.claude-plugin/plugin.json` (the plugin root). More than one may apply.
 - **Tables** (patterns relative to the open root, or to the plugin root):

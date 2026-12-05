@@ -776,7 +776,7 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   ).toBe(await toneColor(page, 'warning'));
   // AGENTS.md: the root file always, the nested ones on demand.
   await expect(block('agents-md-always').locator('.summary-heading')).toHaveText(
-    `Harnesses do AGENTS.md · sempre1 arquivo${bytes(at('AGENTS.md'))} B`,
+    `Convenção do AGENTS.md · sempre1 arquivo${bytes(at('AGENTS.md'))} B`,
   );
   await expect(block('agents-md-demand').locator('.summary-row')).toHaveText([
     'AGENTS.md aninhadostimes/cobranca, times/suporte2',
@@ -974,14 +974,14 @@ test('Summary: Loaded of every project, project by project: each block named wit
     'orion · Claude Code · sempre',
     'orion · Claude Code · sob demanda',
     'orion · Claude Code · hooks com script',
-    'orion · Harnesses do AGENTS.md · sempre',
-    'orion · Harnesses do AGENTS.md · sob demanda',
+    'orion · Convenção do AGENTS.md · sempre',
+    'orion · Convenção do AGENTS.md · sob demanda',
     'vega · Claude Code · sempre',
     'vega · Claude Code · sob demanda',
     'vega · Claude Code · hooks com script',
     'vega · Plugin plug · sob demanda',
-    'vega · Harnesses do AGENTS.md · sempre',
-    'vega · Harnesses do AGENTS.md · sob demanda',
+    'vega · Convenção do AGENTS.md · sempre',
+    'vega · Convenção do AGENTS.md · sob demanda',
   ]);
   // Each hook under its project, with the path from it.
   await expect(
@@ -1653,7 +1653,7 @@ for (const size of [
         // Loaded: the AGENTS.md of the project, with its size.
         await panel.getByRole('tab', { name: 'Loaded', exact: true }).click();
         await expect(panel.locator('.summary-heading')).toHaveText([
-          /^AGENTS\.md harnesses · always1 file\d+ B$/,
+          /^AGENTS\.md convention · always1 file\d+ B$/,
         ]);
         await expect(panel.locator('.summary-row')).toHaveText([/^AGENTS\.mdinstructions\d+ B$/]);
         await check('loaded');

@@ -3071,8 +3071,8 @@ export default function App() {
                             >
                               {start.harness === 'agents-md'
                                 ? start.loads === 'always'
-                                  ? t('Loaded by AGENTS.md harnesses · always')
-                                  : t('Loaded by AGENTS.md harnesses · on demand')
+                                  ? t('Loaded under the AGENTS.md convention · always')
+                                  : t('Loaded under the AGENTS.md convention · on demand')
                                 : start.loads === 'always'
                                   ? t('Loaded by Claude Code · always')
                                   : t('Loaded by Claude Code · on demand')}

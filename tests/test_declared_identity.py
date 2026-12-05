@@ -283,7 +283,7 @@ class AlwaysLoadedTests(Tree):
                           'files': [{'path': 'AGENTS.md', 'bytes': self.size('AGENTS.md'), 'source': 'convention'},
                                     {'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention'}]})
         # Per harness: Claude Code reads its CLAUDE.md and not the AGENTS.md beside it, which nothing imports;
-        # the AGENTS.md harness reads the AGENTS.md. The sum of both stays the number above.
+        # the AGENTS.md convention loads the AGENTS.md. The sum of both stays the number above.
         self.assertEqual(always['byHarness'], {
             'claude-code': {'table': 'claude-code@1', 'bytes': self.size('CLAUDE.md'),
                             'files': [{'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention', 'rule': 'memory'}]},

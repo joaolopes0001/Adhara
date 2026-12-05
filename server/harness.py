@@ -1,4 +1,4 @@
-"""Harness conventions: the files Claude Code (with its plugins) and the AGENTS.md harnesses load by themselves.
+"""Harness conventions: the files Claude Code (with its plugins) loads by itself, and those the AGENTS.md convention loads.
 
 Fixed, versioned tables (rules: docs/reading-model.md, section "Harness conventions"). A table says which
 files of a detected base a harness loads always and which on a trigger; the scanner makes them starting

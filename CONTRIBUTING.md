@@ -182,7 +182,7 @@ The same terms in both languages, in labels, messages and documentation. These s
 | vista; Mapa, Estrutura; Início | view; Map, Structure; Home | Home is the list of projects |
 | explorador, inspetor, painel inferior | explorer, inspector, bottom panel | |
 | Memória, Skill, Agente, Manifesto, Outros | Memory, Skill, Agent, Manifest, Other | file classes; Agent is a sub-agent (`agent` in the contract) |
-| convenção do harness; Carregado pelo Claude Code · sempre | harness convention; Loaded by Claude Code · always | what a harness loads by itself; not the `scope` conventions between ancestor instruction files |
+| convenção do harness; Carregado pelo Claude Code · sempre; Carregado pela convenção do AGENTS.md | harness convention; Loaded by Claude Code · always; Loaded under the AGENTS.md convention | what a harness loads by itself; not the `scope` conventions between ancestor instruction files. The `agents-md` table is the AGENTS.md convention, not every harness that reads `AGENTS.md` |
 | referência (o que está escrito) / relação (o que o app conta e desenha) | reference / relation | no “citation” or “connection” |
 | cita / citado por | references / referenced by | |
 | aponta para (a direção de uma referência: de quem a escreve para o destino) | points to | in a folder's map, the cards “Point to this folder” (what arrives from outside) and “This folder points to” (what leaves); the Structure column “points to” |

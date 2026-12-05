@@ -216,7 +216,7 @@ class AuditReportTests(unittest.TestCase):
         size = lambda relative: os.path.getsize(self.root / relative)
         self.assertEqual(mass['entries'], [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'},
                                            {'path': 'sub/CLAUDE.md', 'bytes': size('sub/CLAUDE.md'), 'source': 'convention'}])
-        # The AGENTS.md harness loads the root AGENTS.md; Claude Code is not detected (no CLAUDE.md, CLAUDE.local.md
+        # The AGENTS.md convention loads the root AGENTS.md; Claude Code is not detected (no CLAUDE.md, CLAUDE.local.md
         # or .claude/ at the root), and the nested CLAUDE.md never sums.
         self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}],
                                                 'byHarness': {'agents-md': {'table': 'agents-md@1', 'bytes': size('AGENTS.md'),
