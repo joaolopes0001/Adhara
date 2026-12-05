@@ -25,7 +25,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.',
+              'The house button shows <b>Home</b>. <b>Close</b>, in the project menu of the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -56,9 +56,8 @@ export function HelpDialog({
             })}
           </p>
           <p>
-            {rich(
-              'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; <b>Open beside</b>, in the inspector of the folder, gives it a view of its own, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.',
-              { b: (chunks) => <strong>{chunks}</strong> },
+            {t(
+              'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; the center shows one project at a time.',
             )}
           </p>
         </details>

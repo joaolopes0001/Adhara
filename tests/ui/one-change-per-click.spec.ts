@@ -385,12 +385,9 @@ test.describe('one change per click', () => {
     // Readable in both themes (the capture shows it hung from the selected tile).
     for (const next of ['claro', 'escuro']) {
       expect(await readable(offer)).toBeGreaterThanOrEqual(4.5);
-      await page
-        .locator('.workspace-pane')
-        .first()
-        .screenshot({
-          path: test.info().outputPath(`tile-inspect-${next === 'claro' ? 'escuro' : 'claro'}.png`),
-        });
+      await page.locator('.map-workspace > .scope-pane').screenshot({
+        path: test.info().outputPath(`tile-inspect-${next === 'claro' ? 'escuro' : 'claro'}.png`),
+      });
       await runMoreAction(page, `Ativar tema ${next}`);
     }
     // Another tile becomes the selection; the inspector stays closed.
@@ -633,7 +630,7 @@ test.describe('one change per click', () => {
     // The map glides from where it was to the framing of the new selection, within 300 ms.
     await mapOf(page, agents);
     await zoomOut(page);
-    const pane = page.locator('.workspace-pane').first();
+    const pane = page.locator('.map-workspace > .scope-pane');
     const frames = recordViewport(pane);
     await tile(page, guia).click();
     // Several intermediate frames, from the first change to the last within 300 ms (one frame of margin).
@@ -680,7 +677,7 @@ test.describe('one change per click', () => {
     await page.keyboard.press('Escape');
     await mapOf(page, agents);
     await zoomOut(page);
-    const frames = recordViewport(page.locator('.workspace-pane').first());
+    const frames = recordViewport(page.locator('.map-workspace > .scope-pane'));
     await tile(page, guia).click();
     // The zoomed out viewport, then the new framing at once: whatever changes, changes within two frames,
     // never in a glide.

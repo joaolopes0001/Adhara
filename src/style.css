@@ -2612,14 +2612,7 @@ html .app-shell .inspector.is-leaving {
   animation: inspector-out var(--motion-panel-out) cubic-bezier(0.4, 0, 1, 1) forwards;
   pointer-events: none;
 }
-html
-  :is(
-    .dock-menu,
-    .modal-shade,
-    .pane-arrange[open] > div,
-    .canvas-legend[open] > div,
-    .canvas-evidence-picker
-  ) {
+html :is(.dock-menu, .modal-shade, .canvas-legend[open] > div, .canvas-evidence-picker) {
   animation: fade-in var(--motion-fade) ease-out;
 }
 /* A new map (a new selection mounts it) comes in from a faint copy, never from an empty canvas. */

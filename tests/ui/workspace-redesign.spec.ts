@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runMoreAction, runProjectsAction } from './more-menu';
-import { openBeside, sessionHeaders, showMap } from './helpers';
+import { sessionHeaders } from './helpers';
 
 async function resetWorkspace(page: Page) {
   const headers = await sessionHeaders(page);
@@ -54,14 +54,6 @@ async function selectFile(page: Page, path: string) {
   await page.getByLabel('Buscar arquivos').fill(path);
   await page.locator(`.search-results button[title="${path}"]`).click();
   await page.getByRole('button', { name: 'Limpar busca' }).click();
-}
-
-/** Folders with their own entry, each chosen in the tree and opened beside by its inspector. */
-async function beside(page: Page, root: string, names: string[]) {
-  for (const name of names) {
-    await page.locator('.explorer').getByTitle(join(root, name), { exact: true }).click();
-    await openBeside(page);
-  }
 }
 
 test('workspace redesign: selection reads on the right, manifest evidence and drafts remain tied to real files', async ({
@@ -212,143 +204,6 @@ test('workspace redesign: a delayed file read never replaces the newer right-han
   );
 });
 
-test('workspace redesign: four quadrants move in every direction and minimized views preserve context', async ({
-  page,
-}) => {
-  const { root } = await openFixture(page);
-  await beside(page, root, ['alpha', 'beta', 'gamma']);
-  for (const child of ['alpha', 'beta', 'gamma'])
-    await selectFile(page, join(root, child, 'context.md'));
-  await runMoreAction(page, 'Recolher painéis');
-  const workspace = page.locator('.map-workspace');
-  const visible = workspace.locator('.workspace-pane:not([aria-hidden="true"])');
-  await expect(visible).toHaveCount(4);
-  await expect(workspace).toHaveAttribute('data-columns', '2');
-  const frame = (name: string) =>
-    workspace.locator(`[data-pane-id="scope:${name ? join(root, name) : root}"]`);
-  const boxes = await Promise.all(
-    ['', 'alpha', 'beta', 'gamma'].map((name) => frame(name).boundingBox()),
-  );
-  expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
-  expect(Math.abs(boxes[2]!.y - boxes[3]!.y)).toBeLessThan(2);
-  expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width - 2);
-  expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 2);
-  expect(Math.abs(boxes[0]!.x - boxes[2]!.x)).toBeLessThan(2);
-  for (const pane of await visible.all()) await expect(pane).toBeInViewport({ ratio: 0.99 });
-  await page.screenshot({ path: test.info().outputPath('workspace-four-quadrants.png') });
-
-  const gamma = frame('gamma');
-  for (const [direction, coordinate, sign] of [
-    ['esquerda', 'x', -1],
-    ['cima', 'y', -1],
-    ['direita', 'x', 1],
-    ['baixo', 'y', 1],
-  ] as const) {
-    const before = (await gamma.boundingBox())!;
-    await gamma.getByLabel('Organizar vista gamma', { exact: true }).click();
-    await gamma.getByRole('button', { name: `Mover gamma para ${direction}`, exact: true }).click();
-    await expect
-      .poll(async () => ((await gamma.boundingBox())![coordinate] - before[coordinate]) * sign)
-      .toBeGreaterThan(20);
-    await expect(gamma.locator('.scope-location')).toContainText('context.md');
-  }
-  // The files were chosen from the Estrutura, so each new view opened on it; gamma shows its map.
-  await gamma.getByRole('button', { name: 'Mapa de gamma', exact: true }).click();
-  const zoom = () =>
-    gamma
-      .locator('.react-flow__viewport')
-      .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
-  const beforeZoom = await zoom();
-  await gamma.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
-  await expect.poll(zoom).toBeGreaterThan(beforeZoom + 0.05);
-  const manualZoom = await zoom();
-  await gamma.getByRole('button', { name: 'Minimizar vista gamma', exact: true }).click();
-  await expect(visible).toHaveCount(3);
-  await expect(gamma).toBeHidden();
-  const restore = page.getByRole('button', { name: 'Restaurar vista gamma', exact: true });
-  await expect(restore).toBeInViewport({ ratio: 1 });
-  await expect(restore).toContainText('Minimizada');
-  await restore.click();
-  await expect(visible).toHaveCount(4);
-  await expect(gamma.locator('.scope-location')).toContainText('context.md');
-  await expect(gamma.locator('.file-tile.focused .tile-name strong')).toHaveAttribute(
-    'title',
-    join(root, 'gamma/context.md'),
-  );
-  await expect.poll(async () => Math.abs((await zoom()) - manualZoom)).toBeLessThan(0.02);
-  // Minimized canvases remain mounted, but do not receive keyboard focus.
-  for (let index = 0; index < 4; index++)
-    await visible
-      .first()
-      .getByRole('button', { name: /^Minimizar vista / })
-      .click();
-  await expect(visible).toHaveCount(0);
-  await expect(page.locator('.workspace-minimized-empty')).toContainText(
-    'Todas as vistas estão minimizadas',
-  );
-  await expect(page.locator('.workspace-pane[inert]')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Restaurar vistas', exact: true }).click();
-  await expect(visible).toHaveCount(4);
-
-  // A filter joins the same layout and can also move, minimize and restore.
-  // A child folder view closes by "Fechar vista".
-  await gamma.getByRole('button', { name: 'Fechar vista gamma', exact: true }).click();
-  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
-  await page.getByLabel('Nome do filtro', { exact: true }).fill('Contexto filtrado');
-  await page.getByRole('button', { name: 'Salvar e abrir vista', exact: true }).click();
-  await expect(visible).toHaveCount(4);
-  const filtered = page.getByRole('region', {
-    name: 'Vista do filtro Contexto filtrado',
-    exact: true,
-  });
-  await filtered
-    .getByRole('button', { name: 'Minimizar vista Contexto filtrado', exact: true })
-    .click();
-  await expect(visible).toHaveCount(3);
-  await page
-    .getByRole('button', { name: 'Restaurar vista Contexto filtrado', exact: true })
-    .click();
-  await expect(filtered).toBeVisible();
-  await expect(visible).toHaveCount(4);
-  await page.setViewportSize({ width: 749, height: 396 });
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document.documentElement.scrollWidth <= innerWidth &&
-          document.documentElement.scrollHeight <= innerHeight,
-      ),
-    )
-    .toBe(true);
-  await expect(page.locator('.app-footer')).toBeInViewport({ ratio: 0.99 });
-  await page.getByRole('button', { name: 'Ativar vista Contexto filtrado', exact: true }).click();
-  await expect(filtered).toBeInViewport({ ratio: 0.6 });
-  await page.screenshot({ path: test.info().outputPath('workspace-quadrants-compact.png') });
-});
-
-test('workspace redesign: two views can switch from side by side to top and bottom', async ({
-  page,
-}) => {
-  const { root } = await openFixture(page);
-  // alpha has its own AGENTS.md: opened beside by its inspector, it is the second view.
-  await beside(page, root, ['alpha']);
-  await selectFile(page, join(root, 'alpha/context.md'));
-  await runMoreAction(page, 'Recolher painéis');
-  const parent = page.locator(`[data-pane-id="scope:${root}"]`);
-  const alpha = page.locator(`[data-pane-id="scope:${root}/alpha"]`);
-  await expect(page.locator('.map-workspace')).toHaveAttribute('data-visible-panes', '2');
-  await expect(page.locator('.map-workspace')).toHaveAttribute('data-columns', '2');
-  await alpha.getByLabel('Organizar vista alpha', { exact: true }).click();
-  await alpha.getByRole('button', { name: 'Mover alpha para cima', exact: true }).click();
-  await expect(page.locator('.map-workspace')).toHaveAttribute('data-columns', '1');
-  expect((await alpha.boundingBox())!.y).toBeLessThan((await parent.boundingBox())!.y);
-  await alpha.getByLabel('Organizar vista alpha', { exact: true }).click();
-  await alpha.getByRole('button', { name: 'Mover alpha para direita', exact: true }).click();
-  await expect(page.locator('.map-workspace')).toHaveAttribute('data-columns', '2');
-  expect((await alpha.boundingBox())!.x).toBeGreaterThan((await parent.boundingBox())!.x);
-  await expect(alpha.locator('.scope-location')).toContainText('context.md');
-});
-
 test('workspace redesign: a complete trace temporarily takes priority over an active highlight', async ({
   page,
 }) => {
@@ -365,7 +220,7 @@ test('workspace redesign: a complete trace temporarily takes priority over an ac
   await page.getByLabel('Arquivo de destino B').fill(join(root, 'gamma/context.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('1 passo');
-  const trace = page.locator('.workspace-pane[data-pane-id="trace"]');
+  const trace = page.getByRole('region', { name: 'Caminho', exact: true });
   await expect(trace).toBeVisible();
   await expect(
     trace.locator('.file-tile .tile-name strong[title="' + join(root, 'gamma/context.md') + '"]'),
@@ -380,19 +235,71 @@ test('workspace redesign: a complete trace temporarily takes priority over an ac
   ).toBeVisible();
 });
 
-test('workspace redesign: long source remains readable beside two scopes with compact tools and light dialogs', async ({
+test('workspace redesign: the trace and the filters take the centre one at a time, and their × gives back what was there', async ({
+  page,
+}) => {
+  const { root } = await openFixture(page);
+  const name = root.split('/').at(-1)!;
+  await selectFile(page, join(root, 'alpha/context.md'));
+  await runMoreAction(page, 'Recolher painéis');
+  const centre = page.locator('.map-workspace');
+  const view = centre.locator('.scope-pane');
+  const location = page.locator('.breadcrumbs [aria-current="location"]');
+  // The file was chosen from the search: the view of the project, on its Structure.
+  await expect(view).toHaveAttribute('data-scope', root);
+  await expect(location).toHaveText('context.md');
+  await expect(
+    page.getByRole('button', { name: `Estrutura de ${name}`, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  // A filter opened as a view takes the centre; the top bar has no Estrutura | Mapa while it is there.
+  await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
+  await page.getByLabel('Nome do filtro', { exact: true }).fill('Contexto filtrado');
+  await page.getByRole('button', { name: 'Salvar e abrir vista', exact: true }).click();
+  const filtered = page.getByRole('region', {
+    name: 'Vista do filtro Contexto filtrado',
+    exact: true,
+  });
+  await expect(filtered).toBeVisible();
+  await expect(centre.locator(':scope > *')).toHaveCount(1);
+  await expect(page.locator('#top-view-mode .view-mode')).toHaveCount(0);
+  // The trace comes in front of it; its × gives the filter back, and the filter's × the view.
+  await page.getByRole('button', { name: 'Caminho', exact: true }).click();
+  await page.getByLabel('Arquivo de origem A').fill(join(root, 'AGENTS.md'));
+  await page.getByLabel('Arquivo de destino B').fill(join(root, 'gamma/context.md'));
+  await page.getByRole('button', { name: 'Traçar', exact: true }).click();
+  const trace = page.getByRole('region', { name: 'Caminho', exact: true });
+  await expect(trace).toBeVisible();
+  await expect(filtered).toHaveCount(0);
+  await expect(centre.locator(':scope > *')).toHaveCount(1);
+  await trace.getByRole('button', { name: 'Limpar caminho', exact: true }).click();
+  await expect(trace).toHaveCount(0);
+  await expect(filtered).toBeVisible();
+  await filtered
+    .getByRole('button', { name: 'Fechar vista Contexto filtrado', exact: true })
+    .click();
+  await expect(filtered).toHaveCount(0);
+  await expect(view).toHaveAttribute('data-scope', root);
+  await expect(location).toHaveText('context.md');
+  await expect(
+    page.getByRole('button', { name: `Estrutura de ${name}`, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: test.info().outputPath('workspace-filter-trace-back.png') });
+});
+
+test('workspace redesign: long source remains readable beside the view with compact tools and light dialogs', async ({
   page,
 }) => {
   const { root } = await openFixture(page);
   await page.setViewportSize({ width: 1512, height: 806 });
-  await beside(page, root, ['alpha']);
   await selectFile(page, join(root, 'alpha/context.md'));
   await expect(page.locator('.inspector .source-code')).toContainText(
     '30. Uma observação documental',
   );
-  // Opened beside from the Estrutura, the view of alpha is on the Estrutura; its map is one switch away.
-  await page.getByRole('button', { name: 'Mapa de alpha', exact: true }).click();
-  await expect(page.locator('.map-workspace')).toHaveAttribute('data-visible-panes', '2');
+  // Chosen from the search, the file is on the Estrutura of the view; its map is one switch away.
+  await page
+    .getByRole('button', { name: `Mapa de ${root.split('/').at(-1)}`, exact: true })
+    .click();
+  await expect(page.locator('.map-workspace .react-flow')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('workspace-reader-desktop.png') });
   await page.setViewportSize({ width: 749, height: 396 });
   await runMoreAction(page, 'Mostrar inspetor');
@@ -410,41 +317,4 @@ test('workspace redesign: long source remains readable beside two scopes with co
   await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-});
-
-test('workspace redesign: minimizing a large canvas never creates invisible overflow after a window resize', async ({
-  page,
-}) => {
-  const { root } = await openFixture(page);
-  // Opening selects no file; the large canvas is the map of AGENTS.md (chosen in the structure, which
-  // stays, and shown by the switch). A second view (alpha) gives the views their headers; both are
-  // minimized, so the whole grid is.
-  await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-  await showMap(page);
-  await beside(page, root, ['alpha']);
-  await selectFile(page, join(root, 'AGENTS.md'));
-  await selectFile(page, join(root, 'alpha/context.md'));
-  const name = root.split('/').at(-1)!;
-  await page.getByRole('button', { name: `Ativar vista ${name}`, exact: true }).click();
-  await runMoreAction(page, 'Recolher painéis');
-  await page.getByRole('button', { name: 'Minimizar vista alpha', exact: true }).click();
-  await page.getByRole('button', { name: `Minimizar vista ${name}`, exact: true }).click();
-  await page.setViewportSize({ width: 749, height: 396 });
-  await expect(page.locator('.workspace-minimized-empty')).toBeVisible();
-  await expect
-    .poll(() =>
-      page.locator('.map-workspace').evaluate((element) => ({
-        horizontal: element.scrollWidth > element.clientWidth + 1,
-        vertical: element.scrollHeight > element.clientHeight + 1,
-      })),
-    )
-    .toEqual({ horizontal: false, vertical: false });
-  await page.getByRole('button', { name: `Restaurar vista ${name}`, exact: true }).click();
-  await expect(page.locator(`[data-pane-id="scope:${root}"] .scope-location`)).toContainText(
-    'AGENTS.md',
-  );
-  // Restoring the view changes what the center shows, not the panels: the inspector, collapsed with
-  // the panels, reads the selection again once shown.
-  await runMoreAction(page, 'Mostrar inspetor');
-  await expect(page.locator('.inspector .source-code')).toContainText('# Entrada');
 });

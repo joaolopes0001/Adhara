@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   enterProject,
-  openBeside,
   openOnly,
   partialStatus,
   selectFile,
@@ -127,7 +126,7 @@ const noHorizontalScroll = (page: Page) =>
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
 
-test('frame: with one view there is no view header nor strip of views; with two, each view has its header and its own Estrutura | Mapa', async ({
+test('frame: the view has no header nor strip of views; a folder with its own AGENTS.md stays in it', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -137,54 +136,25 @@ test('frame: with one view there is no view header nor strip of views; with two,
   await openStructure(page, root);
   await expect(page.locator('.scope-header')).toHaveCount(0);
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
-  await expect(page.locator('.workspace-pane .view-mode')).toHaveCount(0);
+  await expect(page.locator('.map-workspace .view-mode')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Minimizar vista/ })).toHaveCount(0);
   // The top bar names the view (the project in the location) and holds its mode.
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText(name);
   await expect(page.locator('.app-header .view-mode')).toHaveCount(1);
 
-  // A file in the folder with its own AGENTS.md stays in the one view; the folder, opened beside by its
-  // inspector, is a second view beside the first.
+  // A file in the folder with its own AGENTS.md stays in the one view, and so does the folder; its
+  // inspector has no action that opens a view of its own.
   await selectFile(page, join(root, 'filho', 'contexto.md'));
-  const parent = page.locator(`[data-pane-id="scope:${root}"]`);
-  const child = page.locator(`[data-pane-id="scope:${root}/filho"]`);
-  await expect(page.locator('.scope-header')).toHaveCount(0);
-  await expect(child).toHaveCount(0);
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(page.locator(`.scope-pane[data-scope="${root}"]`)).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Localização' })
     .getByRole('button', { name: 'filho', exact: true })
     .click();
-  await openBeside(page);
-  await expect(page.locator('.scope-header')).toHaveCount(2);
-  await expect(page.locator('.workspace-view-strip')).toBeVisible();
-  await expect(page.locator('.workspace-view-tab')).toHaveCount(2);
-  await expect(page.locator('.app-header .view-mode')).toHaveCount(0);
-  await expect(child.getByRole('button', { name: 'Minimizar vista filho' })).toBeVisible();
-  // The new view opens in the mode of the view the folder was chosen from (the Estrutura); its map is
-  // one switch away.
-  await expect(child.getByRole('button', { name: 'Estrutura de filho' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await child.getByRole('button', { name: 'Mapa de filho', exact: true }).click();
-  // Each toggle acts on its own view.
-  await expect(child.locator('.react-flow')).toBeVisible();
-  await expect(parent.locator('.structure-view')).toBeVisible();
-  await child.getByRole('button', { name: 'Estrutura de filho', exact: true }).click();
-  await expect(child.locator('.structure-view')).toBeVisible();
-  await expect(child.locator('.react-flow')).toHaveCount(0);
-  await expect(parent.locator('.structure-view')).toBeVisible();
-  await parent.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();
-  await expect(parent.locator('.react-flow')).toBeVisible();
-  await expect(child.locator('.structure-view')).toBeVisible();
-  await expect(parent.getByRole('button', { name: `Mapa de ${name}` })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(child.getByRole('button', { name: 'Estrutura de filho' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(page.locator('.scope-header, .workspace-view-strip')).toHaveCount(0);
+  await expect(page.locator('.app-header .view-mode')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /ao lado/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -200,12 +170,12 @@ test('frame: the Estrutura | Mapa of the top bar switches the mode of the single
   await expect(structure).toHaveAttribute('aria-pressed', 'true');
   await map.click();
   await expect(map).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.workspace-pane .react-flow')).toBeVisible();
+  await expect(page.locator('.map-workspace .react-flow')).toBeVisible();
   await expect(page.locator('.structure-view')).toHaveCount(0);
   await structure.click();
   await expect(structure).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.structure-view')).toBeVisible();
-  await expect(page.locator('.workspace-pane .react-flow')).toHaveCount(0);
+  await expect(page.locator('.map-workspace .react-flow')).toHaveCount(0);
   // A file selected in the Estrutura keeps the list: the toggle stays; its map is one switch away.
   await page.locator('.structure-open', { hasText: 'nota.md' }).click();
   await expect(structure).toHaveAttribute('aria-pressed', 'true');

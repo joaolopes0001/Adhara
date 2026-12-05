@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import type { ReactNode } from 'react';
-import { ChevronRight, FolderOpen, ListTree, Network } from 'lucide-react';
+import { ListTree, Network } from 'lucide-react';
 import Canvas from './Canvas';
 import StructureView from './StructureView';
 import type { Model } from './types';
@@ -10,10 +9,7 @@ import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import './scope-workspace.css';
 
-/**
- * Structure | Map of one view: in its header when there are two or more views, in the top bar when it
- * is the only one. Switching replaces the current history entry (see `withMode`).
- */
+/** Structure | Map of the view in the centre, in the top bar. Switching replaces the current history entry (see `withMode`). */
 export function ViewModeToggle({
   model,
   view,
@@ -66,20 +62,15 @@ export function ScopePane({
   model,
   view,
   paths,
-  active,
   theme,
   onSelect,
   onEdge,
   onMode,
   onFileContext,
-  parallel,
-  header,
-  controls,
 }: {
   model: Model;
   view: ScopeView;
   paths: string[];
-  active: boolean;
   theme: Theme;
   /** `inherit`: the mode of the place clicked, for a view that opens with this selection. */
   onSelect: (id: string, inherit?: ViewMode) => void;
@@ -88,13 +79,6 @@ export function ScopePane({
   onMode: (mode: ViewMode) => void;
   /** The map of this view on the context of its selected file, instead of its folder. */
   onFileContext: () => void;
-  parallel: boolean;
-  /**
-   * The header of the view (name, location, mode, arrangement): only with two or more views. A single
-   * view is named by the top bar, which also holds its Structure | Map.
-   */
-  header: boolean;
-  controls: ReactNode;
 }) {
   const { t } = useI18n();
   const inspect = (id: string) => {
@@ -149,30 +133,10 @@ export function ScopePane({
   }, [model, paths, scope, view.selected, node?.kind]);
   return (
     <section
-      className={`scope-pane ${parallel ? 'parallel' : ''}`}
+      className="scope-pane"
       data-scope={view.path}
-      data-active={active}
       aria-label={t('Folder panel: {path}', { path: view.path })}
     >
-      {header && (
-        <header className="scope-header">
-          <button className="scope-name" title={view.path} onClick={() => onSelect(view.path)}>
-            <FolderOpen size={14} />
-            <strong>{view.path.split('/').at(-1)}</strong>
-          </button>
-          {/* At the folder of the view, its name alone. */}
-          {view.selected !== view.path && (
-            <div className="scope-location" title={view.selected}>
-              <ChevronRight size={12} />
-              <button onClick={() => onSelect(view.selected)}>
-                {view.selected.slice(view.path.length + 1)}
-              </button>
-            </div>
-          )}
-          <ViewModeToggle model={model} view={view} onMode={onMode} />
-          {controls}
-        </header>
-      )}
       {mode === 'structure' ? (
         <StructureView
           model={model}

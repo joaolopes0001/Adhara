@@ -288,7 +288,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   // The file chosen in the tree keeps the Estrutura; its map is one switch away.
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
   await showFileMap(page);
-  const canvas = page.locator('.workspace-pane:not([aria-hidden="true"]) .canvas-wrap');
+  const canvas = page.locator('.map-workspace .canvas-wrap');
   const initialBox = (await canvas.boundingBox())!;
   expect(initialBox.y).toBeLessThanOrEqual(125);
   // The persistent view/tool dock takes space from the canvas.
@@ -296,9 +296,7 @@ test('map first: directory identity, manual highlight, independent views, themes
   await expect(page.locator('.file-tile.directory')).toContainText('Esta pasta (.)');
   await expect(page.locator('.file-tile.directory')).toContainText('Referência à pasta atual');
   await expect(page.locator('.file-tile.directory .tile-path')).toHaveText(root);
-  await expect(
-    page.locator('.workspace-pane:not([aria-hidden="true"]) .react-flow__node-root'),
-  ).toHaveCount(0);
+  await expect(page.locator('.map-workspace .react-flow__node-root')).toHaveCount(0);
   await page.locator('.file-tile.directory').click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
   // The folder tile of a map opens the map of its direct children (the view keeps its mode); its
@@ -315,25 +313,23 @@ test('map first: directory identity, manual highlight, independent views, themes
   await expect(page.locator('.folder-map')).toBeVisible();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
   const paths = await page
-    .locator('.workspace-pane:not([aria-hidden="true"]) .file-tile .tile-name strong')
+    .locator('.map-workspace .file-tile .tile-name strong')
     .evaluateAll((elements) => elements.map((element) => element.getAttribute('title')));
   expect(paths).not.toContain(root);
   expect(paths).not.toContain(join(root, 'child/deep.md'));
   // `child` references only inside itself: an item without a card, and nothing under the map.
   expect(paths).not.toContain(join(root, 'child'));
-  await expect(page.locator('.workspace-pane:not([aria-hidden="true"]) .folder-strip')).toHaveCount(
-    0,
-  );
+  await expect(page.locator('.map-workspace .folder-strip')).toHaveCount(0);
   // The reference of CLAUDE.md to the folder itself keeps its identity, outside the items.
-  await expect(
-    page.locator('.workspace-pane:not([aria-hidden="true"]) .outside-group[data-kind="self"]'),
-  ).toContainText('Esta pasta (.)');
+  await expect(page.locator('.map-workspace .outside-group[data-kind="self"]')).toContainText(
+    'Esta pasta (.)',
+  );
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('CLAUDE principal');
   await page.getByLabel('Direção do filtro').selectOption('outgoing');
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
-  const highlighted = page.locator('.workspace-pane[data-pane-id^="highlight:"] .filter-pane');
+  const highlighted = page.locator('.map-workspace .filter-pane');
   await expect(highlighted.locator('.react-flow__edge.filter-matched')).toHaveCount(2);
   await expect(highlighted.locator('.react-flow__edge.filter-dimmed')).not.toHaveCount(0);
   const opacity = await highlighted
@@ -344,7 +340,8 @@ test('map first: directory identity, manual highlight, independent views, themes
   await page.screenshot({ path: test.info().outputPath('map-filter-highlight.png') });
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByRole('button', { name: 'Abrir vista', exact: true }).click();
-  const pane = page.locator('.workspace-pane[data-pane-id^="filter:"] .filter-pane');
+  // The filter opened as a view takes the place of its highlight.
+  const pane = page.locator('.map-workspace .filter-pane');
   await expect(pane).toHaveCount(1);
   await expect(pane.locator('.react-flow__edge.filter-dimmed')).toHaveCount(0);
   await expect(pane.locator('.file-tile')).toHaveCount(3);
@@ -392,12 +389,10 @@ test('map first: directory identity, manual highlight, independent views, themes
   await pathsPane.locator('.filter-summary > summary').click();
   await expect(pathsPane.locator('.filter-summary')).toContainText('Sem caminho:');
   await pathsPane.locator('.filter-summary > summary').click();
-  await page.getByRole('button', { name: 'Fechar destaque CLAUDE principal' }).click();
-  await expect(page.locator('.workspace-pane:not([aria-hidden="true"]) .scope-pane')).toHaveCount(
-    1,
-  );
-  await page.getByRole('button', { name: 'Fechar vista CLAUDE principal' }).click();
-  await expect(pathsPane).toHaveCount(1);
+  // One filter view at a time: Caminhos escolhidos took the place of CLAUDE principal, in front of the
+  // highlight.
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Fechar vista CLAUDE principal' })).toHaveCount(0);
   await runMoreAction(page, 'Recolher painéis');
   await page.screenshot({ path: test.info().outputPath('map-filter-views.png') });
   await runMoreAction(page, 'Ativar tema claro');
@@ -422,6 +417,12 @@ test('map first: directory identity, manual highlight, independent views, themes
   );
   await expect(pathsPane.locator('.file-tile').first()).toBeInViewport({ ratio: 0.5 });
   await page.screenshot({ path: test.info().outputPath('map-filter-compact-light.png') });
+  // Its × gives the highlight back, and the highlight's × the view of the project.
+  await pathsPane.getByRole('button', { name: 'Fechar vista Caminhos escolhidos' }).click();
+  const back = page.getByRole('region', { name: 'Vista do filtro CLAUDE principal', exact: true });
+  await expect(back.locator('.react-flow__edge.filter-dimmed')).not.toHaveCount(0);
+  await back.getByRole('button', { name: 'Fechar destaque CLAUDE principal' }).click();
+  await expect(page.locator('.map-workspace > .scope-pane')).toHaveCount(1);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();

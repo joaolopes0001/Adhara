@@ -74,13 +74,13 @@ function onScreen(element: Element) {
     box.top < innerHeight
   );
 }
-/** The first control of the step on the screen, in document order (with two views, the first header). */
+/** The first control of the step on the screen, in document order. */
 function anchorOf(step: TourStep) {
   return [...document.querySelectorAll(`[data-tour="${step}"]`)].find(onScreen) ?? null;
 }
 
 /** The menus and the Summary box: drawn above the backdrop, they would take its clicks. */
-const POPUPS = '.dock-menu, .summary-popover, .root-menu[open], .pane-arrange[open]';
+const POPUPS = '.dock-menu, .summary-popover, .root-menu[open]';
 /** A field where keys type: a space pressed there would press a button of the card. */
 function typesKeys(element: Element | null) {
   if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;
@@ -308,7 +308,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
       return;
     }
     if (!steps.includes(step)) {
-      // The control left (a view minimized, a panel closed): the next step, else the previous, else the end.
+      // The control left (a trace in the centre, a panel closed): the next step, else the previous, else the end.
       const after = STEPS.slice(STEPS.indexOf(step) + 1).find((id) => steps.includes(id));
       const before = STEPS.slice(0, STEPS.indexOf(step))
         .reverse()
@@ -343,7 +343,7 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
   useEffect(() => {
     if (!step) return;
     // What moves a control without a render of the window: the window's size, a bar's item changing
-    // width, a panel sliding, a view minimized inside the grid.
+    // width, a panel sliding.
     const sized = new ResizeObserver(measure);
     const observe = () => {
       sized.disconnect();

@@ -43,20 +43,13 @@ const arrow = (scope: Locator, source: string, target: string) =>
 /** An item without a card on the map: the tree goes to it, and the view keeps its mode. */
 const fromTree = (page: Page, path: string) => page.locator(`.tree-item[title="${path}"]`).click();
 
-/** Opens `roots`, shows the folder `folder` of the first one in the map, the other views minimized. */
+/** Opens `roots`, shows the folder `folder` of the first one in the map. */
 async function mapOf(page: Page, roots: string[], folder = roots[0]) {
   await openOnly(page, roots);
   await page.goto('/');
   const name = roots[0].split('/').at(-1)!;
   // From Home, the list of projects, by the row of the project.
   await enterProject(page, name);
-  for (const other of roots.slice(1)) {
-    const minimize = page.getByRole('button', {
-      name: `Minimizar vista ${other.split('/').at(-1)}`,
-      exact: true,
-    });
-    if (await minimize.count()) await minimize.click();
-  }
   if (folder !== roots[0]) {
     await page
       .locator('.structure-row .structure-open', {
@@ -638,10 +631,9 @@ test('no conventions, filters and trace beside the folder map; the Estrutura sum
   await page.getByLabel('Buscar arquivo para filtro').fill('AGENTS.md');
   await page.locator(`.filter-candidates button[title="${at('AGENTS.md')}"]`).click();
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
-  await expect(
-    page.locator('.workspace-pane[data-pane-id^="highlight:"] .filter-pane'),
-  ).toBeVisible();
-  // While the highlight is in front, the view waits in its tab; closing it gives the folder map back.
+  await expect(page.locator('.map-workspace > .filter-pane')).toBeVisible();
+  await expect(view).toHaveCount(0);
+  // While the highlight takes the centre, the view waits; closing it gives the folder map back.
   await page.getByRole('button', { name: 'Fechar destaque Entrada' }).click();
   await expect(view.locator('.folder-map')).toBeVisible();
 

@@ -179,14 +179,6 @@ html[data-theme] .dock-menu button[aria-disabled='true']:hover {
   background: none;
 }
 
-#workspace-view-tabs {
-  flex: none;
-  min-width: 0;
-}
-#workspace-view-tabs:empty {
-  display: none;
-}
-
 /* Bottom bar: the tools on the left, the state of the reading on the right, in one line. */
 html .app-shell .app-footer {
   flex: none;

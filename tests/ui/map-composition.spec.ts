@@ -1,14 +1,14 @@
 // Composition of the map screen, measured by geometry: a header line in the place of the controls that
 // were drawn over the map, "Abrir inspetor" as a link inside the selected card, and the explorer
 // button of the top bar, in 1536×960 and 749×396 and in both themes; then
-// the negatives (a partial reading, a filter in front, two views, a view minimized and restored, a
-// manual zoom followed by another selection).
+// the negatives (a partial reading, a filter in front, two projects one after the other, a manual zoom
+// followed by another selection).
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openOnly, writeTree } from './helpers';
+import { enterProject, openOnly, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
 const SIZES = [
@@ -97,7 +97,7 @@ async function folderMap(page: Page, root: string) {
 /**
  * In the page: each element with text or a control drawn over the area of a map on the screen, with
  * what it covers of the area and of the cards (px²). Out of the count: the cards, the arrows and their
- * labels, the credit of the library, what is not painted (a closed menu, a view minimized) and what is
+ * labels, the credit of the library, what is not painted (a closed menu) and what is
  * only read by a screen reader (1 px).
  */
 const overMaps = (page: Page) =>
@@ -132,7 +132,7 @@ const overMaps = (page: Page) =>
         style.display !== 'none' &&
         Number(style.opacity) > 0 &&
         !element.closest('details:not([open]) > :not(summary)') &&
-        !element.closest('[data-minimized="true"], [hidden]')
+        !element.closest('[hidden]')
       );
     };
     const meaningful = (element: Element) =>
@@ -188,7 +188,6 @@ const headerProblems = (page: Page, height: number) =>
   page.evaluate((height) => {
     const problems: string[] = [];
     for (const line of document.querySelectorAll<HTMLElement>('.map-head')) {
-      if (line.closest('[data-minimized="true"]')) continue;
       const box = line.getBoundingClientRect();
       if (Math.abs(box.height - height) > 0.5) problems.push(`height ${box.height}`);
       // The order of giving way: what was not drawn and the selection leave before the name of a state
@@ -788,7 +787,7 @@ test('what a folder map did not draw gives way last on its line: cut with an ell
   await page.screenshot({ path: test.info().outputPath('undrawn-cut-749.png') });
 });
 
-test('negative: a filter in front, two views, a view minimized and restored', async ({ page }) => {
+test('negative: a filter in front, then two projects one after the other', async ({ page }) => {
   const alfa = project('alfa');
   const beta = project('beta');
   await open(page, [alfa, beta], SIZES[0]);
@@ -802,7 +801,7 @@ test('negative: a filter in front, two views, a view minimized and restored', as
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Entrada');
   await expect(page.getByLabel('Incluir convenções de escopo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
-  const filter = page.locator('.workspace-pane[data-pane-id^="highlight:"] .filter-pane');
+  const filter = page.locator('.map-workspace > .filter-pane');
   await expect(filter.locator('.map-head')).toBeVisible();
   await expect(filter.locator('.canvas-caption')).toContainText('Filtro em destaque');
   await filter.locator('.canvas-legend summary').click();
@@ -813,42 +812,24 @@ test('negative: a filter in front, two views, a view minimized and restored', as
   await expect.poll(() => headerProblems(page, 31)).toEqual([]);
   await page.getByRole('button', { name: 'Fechar destaque Entrada' }).click();
 
-  // Two views side by side, each with its own line, in both windows.
+  // Each project in the centre in turn, with its own line, in both windows.
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    await explorer(page, true);
-    await page.getByRole('button', { name: 'Voltar ao projeto alfa', exact: true }).click();
-    if (size.width <= 1023) await explorer(page, false);
-    for (const name of ['alfa', 'beta'])
+    for (const name of ['alfa', 'beta']) {
+      await page.getByRole('button', { name: 'Início', exact: true }).click();
+      await enterProject(page, name);
       await page.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();
-    const views = page.locator('.workspace-pane:not([data-minimized="true"]) .scope-pane');
-    await expect(views).toHaveCount(2);
-    for (const view of await views.all()) {
+      const views = page.locator('.map-workspace > .scope-pane');
+      await expect(views).toHaveCount(1);
+      const view = views.first();
       const [line, own] = [(await head(view).boundingBox())!, (await view.boundingBox())!];
       expect(line.x).toBeGreaterThanOrEqual(own.x - 0.5);
       expect(line.x + line.width).toBeLessThanOrEqual(own.x + own.width + 0.5);
+      await expect.poll(() => overMaps(page)).toEqual([]);
+      await expect.poll(() => headerProblems(page, size.height <= 550 ? 25 : 31)).toEqual([]);
+      await leftInTheMenu(page);
     }
-    await expect.poll(() => overMaps(page)).toEqual([]);
-    await expect.poll(() => headerProblems(page, size.height <= 550 ? 25 : 31)).toEqual([]);
-    await leftInTheMenu(page);
   }
-
-  // A view minimized paints no line; restored, its line is back where it was.
-  await page.setViewportSize(SIZES[0]);
-  await explorer(page, true);
-  const betaView = page.locator(`.workspace-pane[data-pane-id="scope:${beta}"]`);
-  await expect
-    .poll(async () => (await head(betaView).boundingBox())?.width ?? 0)
-    .toBeGreaterThan(0);
-  const before = (await head(betaView).boundingBox())!;
-  await page.getByRole('button', { name: 'Minimizar vista beta', exact: true }).click();
-  await expect(betaView).toHaveAttribute('data-minimized', 'true');
-  await expect(head(betaView)).toBeHidden();
-  await expect.poll(() => overMaps(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Restaurar vista beta', exact: true }).click();
-  await expect(head(betaView)).toBeVisible();
-  await expect.poll(async () => (await head(betaView).boundingBox())!).toEqual(before);
-  await expect.poll(() => overMaps(page)).toEqual([]);
 });
 
 test('negative: a manual zoom, then another selection: the map frames the new one and the line says its zoom', async ({

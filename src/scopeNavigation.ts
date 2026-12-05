@@ -70,14 +70,14 @@ export function viewFor(path: string, views: ScopeView[]): ScopeView | undefined
   return found;
 }
 /**
- * Next history entry for a selection. Every opened root has its view, and a folder opened beside (see
- * `beside`) keeps its own while it is read; nothing else opens a view, so entering a folder with its own
- * entry stays in the view the user is in. The selection goes to the view with the deepest folder that
- * holds it. A view whose selection no longer exists shows its folder, and one whose selection is now
- * held by a deeper view shows its nearest folder outside it, never a file chosen for the user. The view
- * that receives the selection keeps the mode it shows (Structure or Map): only its own switch changes it,
- * never a new selection or a re-reading. A view that opens with this selection takes `inherit`, the mode
- * of the view the user was in, when there is one; without it, the default for what it shows.
+ * Next history entry for a selection. Every opened root has its view, and nothing else opens one, so
+ * entering a folder with its own entry stays in the view of its project. The selection goes to the view with
+ * the deepest root that holds it, the one the centre shows. A view whose selection no longer exists shows
+ * its folder, and one whose selection is now held by a deeper view shows its nearest folder outside it,
+ * never a file chosen for the user. The view that receives the selection keeps the mode it shows (Structure
+ * or Map): only its own switch changes it, never a new selection or a re-reading. A view that opens with
+ * this selection takes `inherit`, the mode of the view the user was in, when there is one; without it, the
+ * default for what it shows.
  */
 export function visit(
   model: Model | undefined,
@@ -92,11 +92,7 @@ export function visit(
   const folders = new Set(
     model.nodes.filter((node) => node.kind === 'directory').map((node) => node.id),
   );
-  const kept = previous.views.filter(
-    (view) =>
-      roots.includes(view.path) ||
-      (folders.has(view.path) && roots.some((root) => within(view.path, root))),
-  );
+  const kept = previous.views.filter((view) => roots.includes(view.path));
   const known = new Set(kept.map((view) => view.path));
   // Every opened project keeps a view of its root, also when the previous entry had none (Home).
   for (const path of roots) if (!known.has(path)) kept.push({ path, selected: path });
@@ -119,22 +115,6 @@ export function visit(
       return mode ? { path: view.path, selected, mode } : { path: view.path, selected };
     }),
   };
-}
-/**
- * A new history entry with a view of the folder `path` beside the others, on that folder, in the mode
- * `inherit` (the one of the view the user was in). The view that showed something inside it goes back to
- * the folder that holds it.
- */
-export function beside(
-  model: Model | undefined,
-  previous: Visit,
-  path: string,
-  inherit?: ViewMode,
-): Visit {
-  if (previous.views.some((view) => view.path === path))
-    return visit(model, previous, path, inherit);
-  const opened: ScopeView = { path, selected: path, ...(inherit && { mode: inherit }) };
-  return visit(model, { ...previous, views: [...previous.views, opened] }, path, inherit);
 }
 /** Mode of the view that shows the selection of an entry, or undefined on Home. */
 export function activeMode(model: Model | undefined, entry: Visit): ViewMode | undefined {

@@ -295,7 +295,7 @@ html[data-theme] .home-list .structure-summary .home-cap:hover {
 html[data-theme] .home-list .structure-summary .home-cap:hover {
   text-decoration-thickness: 2px;
 }
-/* The × of a row: the icon buttons of the view headers (map-workspace.css, .pane-actions). */
+/* The × of a row: the icon buttons of the header of a trace or a filter (map-workspace.css). */
 :is(.home-list, .saved-case) .forget-button {
   padding: 5px;
   border: 0;

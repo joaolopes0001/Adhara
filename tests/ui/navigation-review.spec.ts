@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openBeside, sessionHeaders, showFileMap } from './helpers';
+import { sessionHeaders, showFileMap } from './helpers';
 import { runProjectsAction } from './more-menu';
 
 async function fixture(page: Page, dense = false) {
@@ -38,16 +38,6 @@ async function fixture(page: Page, dense = false) {
   return { root, parent };
 }
 
-/**
- * A folder with its own entry chosen in the tree, which shows it in the same view, and opened beside by
- * its inspector.
- */
-async function openFolder(page: Page, path: string) {
-  await page.locator('.explorer').getByTitle(path, { exact: true }).click();
-  await expect(page.locator(`.scope-pane[data-scope="${path}"]`)).toHaveCount(0);
-  await openBeside(page);
-  await expect(page.locator(`.scope-pane[data-scope="${path}"]`)).toBeVisible();
-}
 /** A file chosen in the tree. */
 const choose = (page: Page, path: string) =>
   page.locator('.explorer').getByTitle(path, { exact: true }).click();
@@ -59,37 +49,39 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('navigation review: closing inactive pane preserves active selection', async ({ page }) => {
-  const { root, parent } = await fixture(page);
-  await openFolder(page, `${root}/alpha`);
-  await openFolder(page, `${root}/beta`);
-  await choose(page, join(root, 'AGENTS.md'));
-  await expect(parent).toHaveAttribute('data-active', 'true');
-  // A folder view opened beside closes by "Fechar vista".
-  await page.getByRole('button', { name: 'Fechar vista alpha', exact: true }).click();
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
-  await expect(parent).toHaveAttribute('data-active', 'true');
-  await expect(page.locator('.copy-path code')).toHaveText(join(root, 'AGENTS.md'));
-});
-
-test('navigation review: returning to Mapa restores parallel directory context after trace', async ({
+test('navigation review: folders with their own entry keep the selection in the view of the project', async ({
   page,
 }) => {
   const { root, parent } = await fixture(page);
-  await openFolder(page, `${root}/alpha`);
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
+  for (const name of ['alpha', 'beta']) {
+    await choose(page, join(root, name));
+    await expect(page.locator('.scope-pane')).toHaveCount(1);
+    await expect(parent).toBeVisible();
+  }
+  await choose(page, join(root, 'AGENTS.md'));
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
+  await expect(page.locator('.copy-path code')).toHaveText(join(root, 'AGENTS.md'));
+});
+
+test('navigation review: closing Caminho after a trace gives the view back, and reopening it the trace', async ({
+  page,
+}) => {
+  const { root, parent } = await fixture(page);
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   await page.getByLabel('Arquivo de origem A').fill(join(root, 'AGENTS.md'));
   await page.getByLabel('Arquivo de destino B').fill(join(root, 'alpha/AGENTS.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('1 passo');
+  await expect(page.getByRole('region', { name: 'Caminho', exact: true })).toBeVisible();
+  await expect(parent).toHaveCount(0);
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
+  await expect(parent).toBeVisible();
+  await expect(parent.locator('.file-tile.focused')).toContainText('AGENTS.md');
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('1 passo');
 });
 
-test('navigation review: dense parallel canvas discloses omitted relations', async ({ page }) => {
+test('navigation review: a dense map discloses omitted relations', async ({ page }) => {
   const { root, parent } = await fixture(page, true);
   await expect
     .poll(() =>
@@ -99,12 +91,12 @@ test('navigation review: dense parallel canvas discloses omitted relations', asy
     )
     .toBeGreaterThanOrEqual(180);
   await expect(parent.locator('.file-tile.focused')).toBeInViewport({ ratio: 0.9 });
-  await openFolder(page, `${root}/alpha`);
+  await choose(page, join(root, 'alpha'));
   await choose(page, join(root, 'AGENTS.md'));
   const counter = parent.locator('.canvas-caption > span:last-child');
   await expect(counter).toContainText('no inspetor');
-  // Only what the map did not draw is on the left of its line: two views leave it room, whole, with what
-  // it leaves out in the tooltip, and the "…" menu has nothing to take.
+  // Only what the map did not draw is on the left of its line: whole, with what it leaves out in the
+  // tooltip, and the "…" menu has nothing to take.
   await expect(counter).toHaveText('+9 no inspetor');
   await expect(counter).not.toHaveAttribute('data-hidden', '');
   await expect(counter).toBeVisible();

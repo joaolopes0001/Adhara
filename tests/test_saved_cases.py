@@ -89,6 +89,15 @@ class SavedCasesTests(unittest.TestCase):
         self.assertEqual(self.paths(again.snapshot(), 'savedCases'), [self.first, missing])
         self.assertEqual(again.snapshot()['roots'], [])
 
+    def test_view_arrangement_of_an_earlier_version_loads_and_is_ignored(self):
+        arrangement = {'order': ['scope:' + self.second, 'scope:' + self.first], 'minimized': ['scope:' + self.second],
+                       'orientation': 'rows'}
+        self.ws.state_file.write_text(json.dumps({'roots': [self.first, self.second], 'views': arrangement, **arrangement}))
+        snapshot = Workspace(self.state).snapshot()
+        self.assertEqual(snapshot['restoreErrors'], [])
+        self.assertEqual(self.paths(snapshot, 'roots'), [self.first, self.second])
+        self.assertFalse({'views', 'order', 'minimized', 'orientation'} & set(snapshot))
+
     def test_forget_requires_closed_case_preserves_notes_and_files(self):
         self.ws.open(self.first)
         node = str(Path(self.first) / 'AGENTS.md')

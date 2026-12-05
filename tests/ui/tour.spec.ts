@@ -903,7 +903,7 @@ test('a step that left with its control comes back with it: More off the screen 
   await close();
 });
 
-test('a step whose control is not on the screen is skipped: two views, all minimized, the control leaving during the tour, Home ending it', async ({
+test('a step whose control is not on the screen is skipped: two projects, the control leaving during the tour, Home ending it', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
@@ -912,8 +912,11 @@ test('a step whose control is not on the screen is skipped: two views, all minim
   await runMenuAction(page, 'Projects', 'Add folder');
   await page.getByLabel('Folder path').fill(gama);
   await page.getByRole('button', { name: 'Open this folder' }).click();
-  await expect(page.locator('.scope-pane .view-mode')).toHaveCount(2);
-  // Two views: the pair of the first view's header.
+  // Two projects, one view: its pair in the top bar. A path written in Trace, not traced yet.
+  await expect(page.locator('.view-mode')).toHaveCount(1);
+  await page.locator('.dock-tools').getByRole('button', { name: 'Trace', exact: true }).click();
+  await page.getByLabel('Source file A').fill(join(gama, 'AGENTS.md'));
+  await page.getByLabel('Target file B').fill(join(gama, 'docs/guide.md'));
   const steps = await expected(page);
   await quickTour(page);
   await primary(page).click();
@@ -921,17 +924,20 @@ test('a step whose control is not on the screen is skipped: two views, all minim
   expect(
     await page.evaluate(() => {
       const cutout = document.querySelector('.tour-cutout')!.getBoundingClientRect();
-      const pair = document.querySelector('.scope-pane .view-mode')!.getBoundingClientRect();
+      const pair = document.querySelector('#top-view-mode .view-mode')!.getBoundingClientRect();
       return Math.abs(cutout.left + 3 - pair.left) <= 1 && Math.abs(cutout.top + 3 - pair.top) <= 1;
     }),
   ).toBe(true);
-  await expectPlaced(page, 'two views');
-  // The control leaves while its step is on: the next step, counted among what is left. The backdrop
-  // takes the pointer, so the clicks go to the buttons directly.
-  await page.getByRole('button', { name: 'Minimize view alfa' }).dispatchEvent('click');
-  await onStep(page, steps, 1);
-  await page.getByRole('button', { name: 'Minimize view gama' }).dispatchEvent('click');
-  await expect(page.getByText('All views are minimized')).toBeVisible();
+  await expectPlaced(page, 'two projects');
+  // The control leaves while its step is on (the path traced takes the centre, without the pair): the
+  // next step, counted among what is left. The rest of the window is inert, so the click goes to the
+  // button directly.
+  await page
+    .locator('.tool-panel')
+    .getByRole('button', { name: 'Trace', exact: true })
+    .dispatchEvent('click');
+  await expect(page.getByRole('region', { name: 'Trace', exact: true })).toBeVisible();
+  await expect(page.locator('.view-mode')).toHaveCount(0);
   const left = await expected(page, 'en', ['view-mode']);
   await onStep(page, left, 1);
   await page.keyboard.press('Escape');

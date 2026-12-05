@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { enterProject, openOnly, scanDone, sessionHeaders, writeTree } from './helpers';
 import { runProjectsAction } from './more-menu';
 
-// Every open project has exactly one view the user can reach (in the grid, or minimized with its tab);
-// a view goes only when the user closes it or removes its project, and removing a project never brings
-// another view back. Home (the list of projects, selection empty) reaches every project by its row.
+// Every open project is reachable, by its row on Home and by the tree, and the centre shows the view of one
+// of them, the one of the selection; a project goes only when the user closes or forgets it, and removing a
+// project never brings it back. Choosing another project in the tree switches the view.
 
 // A control that never becomes usable fails the step instead of waiting for the test timeout.
 test.use({ actionTimeout: 10000 });
@@ -47,33 +47,32 @@ async function openedRoots(page: Page) {
   const model = await (await page.request.get('/api/workspace', { headers })).json();
   return (model.roots as { path: string }[]).map((root) => root.path).sort();
 }
-/** Panes the user can reach: in the grid, or out of it with a tab that restores them. */
-async function reachable(page: Page) {
-  return await page.evaluate(() => {
-    const tabs = new Set(
-      [...document.querySelectorAll<HTMLElement>('[data-view-id]')].map(
-        (tab) => tab.dataset.viewId,
-      ),
-    );
-    return [...document.querySelectorAll<HTMLElement>('.workspace-pane')]
-      .filter((pane) => pane.dataset.minimized !== 'true' || tabs.has(pane.dataset.paneId))
-      .map((pane) => pane.dataset.paneId!)
-      .sort();
-  });
+/** The project whose view the centre shows, or '' without one (Home). */
+async function shown(page: Page) {
+  const view = page.locator('.map-workspace > .scope-pane');
+  return (await view.count()) ? ((await view.getAttribute('data-scope')) ?? '') : '';
 }
-/** The views the screen offers for the open projects: one per project, or, on Home, the row of each one. */
+/**
+ * The projects the screen offers: the row of each one on Home, else the projects of the tree, with the view
+ * in the centre, which must be of one of them.
+ */
 async function views(page: Page) {
-  if (await page.locator('.home-list').count())
-    return (
-      await page
-        .locator('.home-row.is-folder')
-        .evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset.project!))
-    ).sort();
-  const panes = await reachable(page);
-  return panes
-    .filter((id) => id.startsWith('scope:'))
-    .map((id) => id.slice('scope:'.length))
-    .sort();
+  const home = !!(await page.locator('.home-list').count());
+  const offered = (
+    await page
+      .locator(home ? '.home-row.is-folder' : '[data-root-header]')
+      .evaluateAll(
+        (rows, home) =>
+          rows.map((row) =>
+            home ? (row as HTMLElement).dataset.project! : (row as HTMLElement).dataset.rootHeader!,
+          ),
+        home,
+      )
+  ).sort();
+  if (home || !offered.length) return offered;
+  const panes = await page.locator('.map-workspace > *').count();
+  const view = await shown(page);
+  return panes === 1 && offered.includes(view) ? offered : [...offered, `${panes} panes, ${view}`];
 }
 async function settled(page: Page) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -141,19 +140,19 @@ test('opening a project after Home keeps a view for the project already open', a
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
   await addDirectory(page, gama);
   expect(await expectOneViewPerProject(page, 'gama after Home')).toEqual([alfa, gama]);
-  // Each view has its tab and its header button to minimize it; none forgets the project.
-  await expect(page.locator('[data-view-id]')).toHaveCount(2);
+  // The centre shows gama, the project just opened; the tree switches to alfa, and back. No view forgets
+  // its project.
+  expect(await shown(page)).toBe(gama);
+  await page
+    .getByRole('button', { name: `Voltar ao projeto ${nameOf(alfa)}`, exact: true })
+    .click();
+  await expect.poll(() => shown(page)).toBe(alfa);
+  await page
+    .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
+    .click();
+  await expect.poll(() => shown(page)).toBe(gama);
   await expect(
-    page.locator(`[data-pane-id="scope:${alfa}"]`).getByRole('button', {
-      name: `Minimizar vista ${nameOf(alfa)}`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.locator(`[data-pane-id="scope:${alfa}"]`).getByRole('button', {
-      name: `Excluir o projeto ${nameOf(alfa)} do aplicativo…`,
-      exact: true,
-    }),
+    page.locator('.map-workspace').getByRole('button', { name: /^Excluir o projeto / }),
   ).toHaveCount(0);
   await close();
 });
@@ -198,7 +197,7 @@ test('removing a project that is a folder of another open project does not bring
   await close();
 });
 
-test('random sequences of open, remove, minimize, reread and reload keep one view per project', async ({
+test('random sequences of open, remove, switch, reread and reload keep every project reachable', async ({
   page,
 }) => {
   test.setTimeout(600000);
@@ -222,11 +221,10 @@ test('random sequences of open, remove, minimize, reread and reload keep one vie
     for (let step = 0; step < 6; step++) {
       const open = await openedRoots(page);
       const closed = all.filter((path) => !open.includes(path));
-      const minimizable = page.locator('.workspace-pane[data-minimized="false"] .pane-actions');
       const actions = [
         ...(closed.length ? ['open', 'open'] : []),
         ...(open.length ? ['remove', 'remove'] : []),
-        ...((await minimizable.count()) > 1 ? ['minimize'] : []),
+        ...(open.length > 1 ? ['switch'] : []),
         // "Reler" is disabled with no project open.
         ...(open.length ? ['reread'] : []),
         'reload',
@@ -241,15 +239,23 @@ test('random sequences of open, remove, minimize, reread and reload keep one vie
         const path = pick(open);
         // Abrir projeto forgets the project, with the views behind; the tree removes it from the screen.
         // (The same draws as when the view of a project had its own ×, visible only outside Home.)
-        const usePane =
-          random() < 0.5 && (await page.locator(`[data-pane-id="scope:${path}"]`).isVisible());
+        const usePane = random() < 0.5 && (await shown(page)) === path;
         log.push(`remove ${nameOf(path)}${usePane ? ' (Abrir projeto)' : ''}`);
         if (usePane) await forgetFromOpenProject(page, path);
         else await removeFromTree(page, path);
-      } else if (action === 'minimize') {
-        const button = pick(await page.getByRole('button', { name: /^Minimizar vista / }).all());
-        log.push(`${await button.getAttribute('aria-label')}`);
-        if (await button.isVisible()) await button.click();
+      } else if (action === 'switch') {
+        const path = pick(open);
+        log.push(`switch to ${nameOf(path)}`);
+        await settled(page);
+        // From Home, by its row; else by the tree.
+        if (await page.locator('.home-list').count())
+          await page.locator(`.home-row[data-project="${path}"] .structure-open`).click();
+        else
+          await page
+            .locator(`[data-root-header="${path}"]`)
+            .getByRole('button', { name: `Voltar ao projeto ${nameOf(path)}`, exact: true })
+            .click();
+        await expect.poll(() => shown(page), { message: context() }).toBe(path);
       } else if (action === 'reread') {
         log.push('reread');
         await page.getByRole('button', { name: 'Reler projetos' }).click();
@@ -262,5 +268,49 @@ test('random sequences of open, remove, minimize, reread and reload keep one vie
       expect(roots, context()).toEqual(before);
     }
   }
+  await close();
+});
+
+test('an arrangement of views saved by an earlier version loads without an error and is ignored', async ({
+  page,
+}) => {
+  const { alfa, gama } = fixture();
+  // What an earlier version could have left in the preferences of the window: the order of the views,
+  // the minimized ones and the orientation of the grid, beside the layout of the panels.
+  await page.addInitScript(
+    ([alfa, gama]) => {
+      if (sessionStorage.getItem('arrangement-seeded')) return;
+      sessionStorage.setItem('arrangement-seeded', '1');
+      const arrangement = {
+        order: [`scope:${gama}`, `scope:${alfa}`],
+        minimized: [`scope:${alfa}`],
+        orientation: 'rows',
+      };
+      localStorage.setItem(
+        'aae-layout',
+        JSON.stringify({ inspector: false, bottom: false, ...arrangement, views: arrangement }),
+      );
+    },
+    [alfa, gama],
+  );
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const close = await openOnly(page, [alfa, gama]);
+  await page.goto('/');
+  await enterProject(page, 'alfa');
+  // One view, of the project chosen, with nothing minimized or arranged.
+  await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', alfa);
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
+  await page
+    .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
+    .click();
+  await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', gama);
+  // The next change of the layout writes only the keys of this version.
+  await page.getByRole('button', { name: 'Explorador', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('aae-layout')!))))
+    .not.toContain('minimized');
+  expect(errors).toEqual([]);
   await close();
 });

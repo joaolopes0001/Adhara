@@ -602,11 +602,12 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.locator('.view-mode button').nth(1).click();
   await noPortuguese(page, 'Map of a folder');
   await pickFile(page, `${root}/sub/AGENTS.md`);
-  await expect(page.locator('.workspace-view-strip')).toBeVisible();
-  await noPortuguese(page, 'Two views');
-  await page.getByRole('button', { name: 'Minimize view demo' }).click();
-  await expect(page.getByRole('button', { name: 'Restore view demo' })).toBeVisible();
-  await noPortuguese(page, 'A minimized view');
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  await noPortuguese(page, 'A file in a folder with its own instructions');
+  // The other project in the centre, chosen in the tree.
+  await page.getByRole('button', { name: 'Back to project other', exact: true }).click();
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('other');
+  await noPortuguese(page, 'Another project in the centre');
 
   // Closing a project from the tree: the notice that offers to reopen it.
   await page.getByLabel('Actions for project other', { exact: true }).click();

@@ -730,7 +730,6 @@ export const ptBR: Pack = {
   'Each file below is created on disk; each relation becomes a Markdown link.':
     'Cada nó vira um arquivo; cada relação, um link Markdown.',
   'Parent folder': 'Pasta pai',
-  'Open beside': 'Abrir ao lado',
   'New folder name': 'Nome da nova pasta',
   '[form] Files': 'Nós',
   'file-{number}': 'no-{number}',
@@ -903,8 +902,6 @@ export const ptBR: Pack = {
   '{count} instruction file | {count} instruction files':
     '{count} arquivo de instruções | {count} arquivos de instruções',
   'No AGENTS.md or CLAUDE.md': 'Nenhum AGENTS.md ou CLAUDE.md',
-  'Minimize: the view goes to the Views strip; the project stays open and scanned':
-    'Minimizar: a vista vai para a barra de vistas; o projeto continua aberto e lido',
   '↳ {parent} · +{count} level | ↳ {parent} · +{count} levels':
     '↳ {parent} · +{count} nível | ↳ {parent} · +{count} níveis',
   'No files from this filter in this project.': 'Nenhum arquivo deste filtro neste projeto.',
@@ -1101,10 +1098,10 @@ export const ptBR: Pack = {
     'O <b>Mapa</b> de uma pasta soma as referências entre os itens dela; o número na seta abre a lista. Num cartão, ↙ e ↗ são os números da Estrutura, e “dentro” conta as referências entre os arquivos dele. Com um arquivo selecionado, o Mapa mostra a pasta dele com o arquivo marcado: um clique no arquivo mostra as relações dele, e outro abre o inspetor.',
   '<b>Legend</b> names the colors and the arrows of the map.':
     '<b>Legenda</b> nomeia as cores e as setas do mapa.',
-  'The house button shows <b>Home</b>. On a view, <b>–</b> hides the project; <b>Close</b>, in the project menu of the tree, closes it; <b>×</b>, on Home or in Open project, forgets it.':
-    'O botão da casinha mostra o <b>Início</b>. Numa vista, <b>–</b> oculta o projeto; <b>Fechar</b>, no menu do projeto na árvore, o fecha; <b>×</b>, no Início ou em Abrir projeto, o exclui do aplicativo.',
-  'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; <b>Open beside</b>, in the inspector of the folder, gives it a view of its own, with Structure | Map, <b>Minimize</b> and <b>Close view</b>.':
-    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre na mesma vista; <b>Abrir ao lado</b>, no inspetor da pasta, dá a ela uma vista própria, com Estrutura | Mapa, <b>Minimizar</b> e <b>Fechar vista</b>.',
+  'The house button shows <b>Home</b>. <b>Close</b>, in the project menu of the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.':
+    'O botão da casinha mostra o <b>Início</b>. <b>Fechar</b>, no menu do projeto na árvore, fecha um projeto; <b>×</b>, no Início ou em Abrir projeto, o exclui do aplicativo.',
+  'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; the center shows one project at a time.':
+    'Uma pasta com AGENTS.md ou CLAUDE.md próprio abre na mesma vista; o centro mostra um projeto por vez.',
   // Top bar › Reler (src/App.tsx)
   'Reads the files on disk again; the app does not rescan by itself, except after saving a document in the editor.':
     'Lê de novo os arquivos do disco; o app não relê sozinho, salvo depois de gravar um documento pelo editor.',
@@ -1424,34 +1421,9 @@ export const ptBR: Pack = {
   'Folder panel: {path}': 'Painel da pasta {path}',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',
 
-  // Grid of views: tabs, arrangement, minimizing (src/MapWorkspace.tsx)
+  // The centre: the trace that takes the place of the view (src/MapWorkspace.tsx)
   'Trace': 'Caminho',
-  'Temporary view: the others stay in the Views strip and come back as they were when the trace is cleared':
-    'Vista temporária: as demais continuam nas abas abaixo e voltam como estavam ao limpar o caminho',
-  'temporary': 'temporária',
-  'Arrange view {name}': 'Organizar vista {name}',
-  'Move view': 'Mover vista',
-  'Move {name} left': 'Mover {name} para esquerda',
-  'Move {name} right': 'Mover {name} para direita',
-  'Move left': 'Mover para esquerda',
-  'Move right': 'Mover para direita',
-  'Minimize view {name}': 'Minimizar vista {name}',
-  'Minimize: the view goes to the Views strip': 'Minimizar: guarda a vista na barra de vistas',
   'Clear trace': 'Limpar caminho',
-  'Close view': 'Fechar vista',
-  'Views': 'Vistas',
-  'Restore view {name}': 'Restaurar vista {name}',
-  'Activate view {name}': 'Ativar vista {name}',
-  'temporary view': 'vista temporária',
-  'Minimized': 'Minimizada',
-  'Arrange views in rows': 'Organizar vistas em linhas',
-  'Arrange views in columns': 'Organizar vistas em colunas',
-  'One view above the other': 'Uma vista acima da outra',
-  'Views side by side': 'Vistas lado a lado',
-  'Parallel maps': 'Mapas em paralelo',
-  'All views are minimized': 'Todas as vistas estão minimizadas',
-  'Restore views': 'Restaurar vistas',
-  'View {name}': 'Vista {name}',
 
   // Map of a file: cards, arrows, columns and the evidence of an arrow (src/Canvas.tsx)
   'Reference to the current folder': 'Referência à pasta atual',

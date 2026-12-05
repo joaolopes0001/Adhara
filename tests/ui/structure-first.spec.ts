@@ -8,7 +8,6 @@ import {
   closeAllProjects,
   enterProject,
   folderSummary,
-  openBeside,
   readable,
   scanDone,
   sessionHeaders,
@@ -17,8 +16,9 @@ import {
 import { runMoreAction, runProjectsAction } from './more-menu';
 
 // Structure first: a folder shows the file system (a list, never a canvas of every node), a file shows
-// its map; Estrutura | Mapa per view, kept in history without new entries; a view opened by the scope
-// rule says why and closes; a traced path is a temporary extra view; switching frames the map by width.
+// its map; Estrutura | Mapa per view, kept in history without new entries; a folder with its own entry
+// stays in the view of its project; a traced path takes the centre until it is cleared; switching frames the
+// map by width.
 function fixture() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-structure-')), 'loja');
   const tree: Record<string, string> = {
@@ -347,7 +347,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   await expect(marked.locator('.structure-open')).toHaveText('estilo.md');
 });
 
-test('structure first: a file in a folder with its own entry stays in the one view; Abrir ao lado opens the second view, which closes; no other action opens views', async ({
+test('structure first: a file in a folder with its own entry stays in the one view; no action opens another view', async ({
   page,
 }) => {
   const root = fixture();
@@ -387,30 +387,17 @@ test('structure first: a file in a folder with its own entry stays in the one vi
   );
   await expect(page.getByText(/Aberta automaticamente/)).toHaveCount(0);
 
-  // The folder, in the inspector, opens beside: a second view on it, in the mode of this one; the first
-  // view goes back to the folder that holds it.
+  // The folder, in the inspector, has no action that opens a view of its own.
   await page
     .getByRole('navigation', { name: 'Localização' })
     .getByRole('button', { name: 'pagamentos', exact: true })
     .click();
   await expect(page.locator('.inspector h2')).toHaveText('pagamentos');
-  await page
-    .locator('.inspector')
-    .getByRole('button', { name: 'Abrir ao lado', exact: true })
-    .click();
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
-  await expect(child.getByRole('region', { name: 'Estrutura de pagamentos' })).toBeVisible();
-  // At its own folder a view shows the name alone, without "› .".
-  await expect(child.locator('.scope-location')).toHaveCount(0);
-  await expect(child.locator('.scope-name')).toHaveText('pagamentos');
-  await expect(parent.locator('.scope-location button')).toHaveText('servicos');
-  await expect(child.locator('.scope-reason, .scope-parent, .scope-details')).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('open-beside.png') });
-  await child.getByRole('button', { name: 'Fechar vista pagamentos', exact: true }).click();
+  await expect(
+    page.locator('.inspector').getByRole('button', { name: /ao lado|vista/i }),
+  ).toHaveCount(0);
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator('.tree-root')).toHaveCount(1);
-  // As when closing any view, the selection moves to the view that remains.
-  await expect(page.locator('.inspector h2')).toHaveText('servicos');
 
   // From Home, a file inside it opens the view of the project only, on that file.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
@@ -424,71 +411,60 @@ test('structure first: a file in a folder with its own entry stays in the one vi
   await expect(parent.locator('.scope-reason')).toHaveCount(0);
 });
 
-test('vistas estáveis: a traced path is a temporary extra view; the other tabs stay and come back as they were', async ({
+test('vistas estáveis: a traced path takes the centre until it is cleared, and the view comes back', async ({
   page,
 }) => {
   const root = fixture();
   await closeAll(page);
   await page.goto('/');
   await addProject(page, root);
+  const view = page.locator(`.map-workspace > .scope-pane[data-scope="${root}"]`);
   const structure = page.getByRole('region', { name: 'Estrutura de loja' });
   await row(structure, 'servicos').locator('.structure-open').click();
   await row(page.getByRole('region', { name: 'Estrutura de servicos' }), 'pagamentos')
     .locator('.structure-open')
     .click();
+  await expect(location(page)).toHaveText('pagamentos');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
-  await openBeside(page);
-  await expect(page.locator('.scope-pane')).toHaveCount(2);
-  const tabs = page.locator('[data-view-id]');
-  await expect(tabs).toHaveCount(2);
-  // A view minimized by the person stays minimized after the path is cleared.
-  await page.getByRole('button', { name: 'Minimizar vista pagamentos', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Restaurar vista pagamentos' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   await page.getByLabel('Arquivo de origem A').fill('loja/CLAUDE.md');
   await page.getByLabel('Arquivo de destino B').fill('memory/decisoes.md');
   await page.getByLabel('Arquivo de destino B').press('Enter');
   await expect(page.locator('.trace-summary')).toContainText('2 passos');
-  // The tabs of the views stay; the path is one more, temporary view with the grid to itself.
-  await expect(tabs).toHaveCount(3);
-  await expect(
-    page.getByRole('button', { name: 'Restaurar vista loja', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Restaurar vista pagamentos' })).toBeVisible();
-  const traceTab = page.getByRole('button', { name: 'Ativar vista Caminho', exact: true });
-  await expect(traceTab).toHaveAttribute('title', /vista temporária/);
-  const tracePane = page.locator('.workspace-pane[data-pane-id="trace"]');
-  await expect(tracePane).toHaveAttribute('data-minimized', 'false');
+  // The path takes the centre in place of the view; no strip of views, no Estrutura | Mapa.
+  const tracePane = page.getByRole('region', { name: 'Caminho', exact: true });
+  await expect(tracePane).toBeVisible();
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  await expect(view).toHaveCount(0);
+  await expect(page.locator('[data-view-id]')).toHaveCount(0);
+  await expect(page.locator('#top-view-mode .view-mode')).toHaveCount(0);
   await expect(tracePane.locator('.file-tile.traced')).toHaveCount(3);
-  await expect(page.locator('.workspace-pane[data-minimized="false"]')).toHaveCount(1);
   // Selecting a step keeps the path in front.
   await tracePane.locator('.react-flow__node-file').filter({ hasText: 'MEMORY.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('MEMORY.md');
-  await expect(page.locator('.workspace-pane[data-minimized="false"]')).toHaveCount(1);
-  // Restoring a tab shows that view beside the path, without clearing it.
-  await page.getByRole('button', { name: 'Restaurar vista loja', exact: true }).click();
-  await expect(page.locator('.workspace-pane[data-minimized="false"]')).toHaveCount(2);
-  await expect(tracePane).toHaveAttribute('data-minimized', 'false');
-  await expect(page.locator('.trace-summary')).toContainText('2 passos');
-  await page.screenshot({ path: test.info().outputPath('trace-temporary-view.png') });
+  await expect(tracePane).toBeVisible();
+  await expect(view).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('trace-in-the-centre.png') });
 
-  // Clearing the path restores the previous arrangement.
+  // Clearing the path gives the view back, on the selection, in the mode it was in.
   await page.getByRole('button', { name: 'Limpar caminho', exact: true }).first().click();
-  await expect(tabs).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Ativar vista loja', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Restaurar vista pagamentos' })).toBeVisible();
+  await expect(tracePane).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await expect(location(page)).toHaveText('MEMORY.md');
+  await expect(
+    page.getByRole('button', { name: 'Estrutura de loja', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.trace-summary')).toHaveCount(0);
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('loja/CLAUDE.md');
-  // Tracing again and closing the path view by its × does the same.
+  // Tracing again and closing the path by its × does the same.
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-  await expect(tabs).toHaveCount(3);
-  await page
-    .locator('.workspace-pane[data-pane-id="trace"]')
-    .getByRole('button', { name: 'Limpar caminho' })
-    .click();
-  await expect(tabs).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Restaurar vista pagamentos' })).toBeVisible();
+  await expect(tracePane).toBeVisible();
+  await expect(view).toHaveCount(0);
+  await tracePane.getByRole('button', { name: 'Limpar caminho' }).click();
+  await expect(tracePane).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await expect(location(page)).toHaveText('MEMORY.md');
 });
 
 /** File tiles that start inside the pane but end beyond its right edge (cut on the right). */

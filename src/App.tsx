@@ -32,7 +32,6 @@ import {
   Route,
   ScanSearch,
   ShieldCheck,
-  SquareSplitHorizontal,
   X,
   Moon,
   Sun,
@@ -49,13 +48,11 @@ import {
   inspectorMax,
   paneMinHeight,
   ResizeHandle,
-  toolPanelMinHeight,
   useHeight,
   useLayout,
   usePresence,
   useWindowHeight,
   useWindowWidth,
-  twoColumnsMinWidth,
 } from './layout';
 import { api, connect, loadModel, onReconnect, setExpected } from './api';
 import { applyTheme, readTheme } from './theme';
@@ -64,7 +61,6 @@ import { LANGUAGES, useI18n } from './i18n';
 import type { Translator } from './i18n';
 import { messageText, relationEvidence, serverText } from './serverText';
 import MapWorkspace from './MapWorkspace';
-import type { Arrangement } from './MapWorkspace';
 import AuditPanel, {
   allProjects,
   defaultAuditView,
@@ -83,9 +79,7 @@ import { readFilters, writeFilters } from './mapFilters';
 import type { MapFilter } from './mapFilters';
 import {
   activeMode,
-  beside,
   dirname,
-  scopePaths,
   viewFolder,
   viewFor,
   viewMode,
@@ -468,6 +462,9 @@ export default function App() {
   });
   const { entries: history, index: historyIndex } = navigation;
   const { selected, views } = history[historyIndex];
+  // The history entry on the screen now, for a reading that ends after the user went elsewhere.
+  const onScreen = useRef(navigation.entries[navigation.index]);
+  onScreen.current = navigation.entries[navigation.index];
   const { layout, setLayout, compact, isOpen, show, reset: resetLayout } = useLayout();
   const inspectorOpen = isOpen('inspector');
   const inspectorAccess = useMemo(
@@ -481,7 +478,8 @@ export default function App() {
   const closeDialog = useCallback(() => setDialog(null), []);
   const [filters, setFilters] = useState<MapFilter[]>(readFilters);
   const [highlight, setHighlight] = useState('');
-  const [filterViews, setFilterViews] = useState<string[]>([]);
+  // The filter opened as a view: one at a time, in the centre.
+  const [filterView, setFilterView] = useState('');
   useEffect(() => {
     try {
       writeFilters(filters);
@@ -490,11 +488,11 @@ export default function App() {
     }
   }, [filters]);
   const activeFilter = filters.find((filter) => filter.id === highlight);
-  const openFilters = filters.filter((filter) => filterViews.includes(filter.id));
+  const openFilter = filters.find((filter) => filter.id === filterView);
   const saveFilter = (filter: MapFilter) =>
     setFilters((previous) => [...previous.filter((item) => item.id !== filter.id), filter]);
-  const openFilter = (id: string) => {
-    setFilterViews((previous) => (previous.includes(id) ? previous : [...previous, id]));
+  const openFilterView = (id: string) => {
+    setFilterView(id);
     setBottomOpen(false);
   };
   const highlightFilter = (id: string) => {
@@ -567,31 +565,16 @@ export default function App() {
   const [direction, setDirection] = useState('directed');
   const [trace, setTrace] = useState<Trace | null>(null);
   /**
-   * Home: the list of projects, shown when nothing is selected and no traced path or filter box asks for the
-   * grid (or when no project is open). The explorer and the inspector stay out so the list takes the width.
+   * Home: the list of projects, shown when nothing is selected and no traced path or filter takes the centre
+   * (or when no project is open). The explorer and the inspector stay out so the list takes the width.
    */
   const atHome =
     !!model &&
     (!model.roots.length ||
-      (!selected &&
-        !(bottomOpen && bottom === 'trace' && trace) &&
-        !activeFilter &&
-        !openFilters.length));
+      (!selected && !(bottomOpen && bottom === 'trace' && trace) && !activeFilter && !openFilter));
   // On Home the panels come in only when asked for (their button, the More menu, Ctrl+B, Ctrl+K), without
   // changing the saved layout, which comes back on leaving Home (Ctrl+K opens the explorer for good).
   const [homePanels, setHomePanels] = useState<ReadonlySet<'explorer' | 'inspector'>>(new Set());
-  // The project chosen on a row of Home: its view takes the grid alone and the others wait minimized in the
-  // strip of views (MapWorkspace). Cleared on returning to Home and by any selection outside that project,
-  // so the user's later choice wins over the pending one while a closed project is still being read.
-  const [soloProject, setSoloProject] = useState('');
-  useEffect(() => {
-    setSoloProject((chosen) => (chosen && (atHome || !within(selected, chosen)) ? '' : chosen));
-  }, [atHome, selected]);
-  // The arrangement of the grid of views (minimized views, order, orientation) while Home is on the
-  // screen: coming back by Back, Forward or a file shows it as it was left. Only the last one.
-  const arrangement = useRef<Arrangement | undefined>(undefined);
-  // Columns of views on the screen: the inspector leaves the centre room for each of them.
-  const [gridColumns, setGridColumns] = useState(1);
   // While the reading is still on its way the app opens on Home: a panel asked for then stays asked for.
   const onHome = atHome || !model;
   useEffect(() => {
@@ -612,8 +595,8 @@ export default function App() {
   const inspectorPanel = usePresence(!!model?.roots.length && shown('inspector'));
   // The explorer stays mounted (search, scroll and open folders kept) and slides out before it hides.
   const explorerPanel = usePresence(!!model?.roots.length && explorerShown);
-  // Capped when drawing so the centre keeps 320 px per column of views; the saved width is not written
-  // down to it, so it comes back in a wider window or with one column again.
+  // Capped when drawing so the centre keeps 320 px for the view; the saved width is not written down to it,
+  // so it comes back in a wider window.
   const windowWidth = useWindowWidth();
   const inspectorLimit = inspectorMax(
     windowWidth,
@@ -621,33 +604,15 @@ export default function App() {
       ? explorerRoom(windowWidth, layout.explorerWidth, compact)
       : 0,
     compact,
-    gridColumns,
   );
   const inspectorWidth = Math.min(layout.inspectorWidth, inspectorLimit);
-  // Two columns need both views at their least width beside the explorer and the inspector (in a compact
-  // window the inspector keeps the width it has); otherwise the views stack.
-  const twoColumnsFit =
-    windowWidth -
-      (model?.roots.length && explorerShown
-        ? explorerRoom(windowWidth, layout.explorerWidth, compact)
-        : 0) -
-      (model?.roots.length && shown('inspector')
-        ? (compact ? inspectorWidth : bounds.inspectorWidth[0]) + 1
-        : 0) >=
-    twoColumnsMinWidth(compact);
-  // Each view on the screen keeps its least height (paneMinHeight); the bottom panel gets what the rows
-  // of views leave it, never more than it asked for (--bottom-room).
+  // The view in the centre keeps its least height (paneMinHeight); the bottom panel gets what it leaves,
+  // never more than it asked for (--bottom-room).
   const mainRef = useRef<HTMLElement>(null);
   const mainHeight = useHeight(mainRef);
   const windowHeight = useWindowHeight();
   const leastPane = paneMinHeight(windowHeight <= 550);
-  const panelShown = !!model && bottomOpen && model.roots.length > 0;
-  const gridRoom = mainHeight
-    ? mainHeight - (panelShown ? toolPanelMinHeight(windowHeight <= 600) : 0)
-    : 0;
-  const [gridRows, setGridRows] = useState(1);
-  const bottomRoom =
-    mainHeight && !atHome ? mainHeight - (gridRows * leastPane + gridRows - 1) : null;
+  const bottomRoom = mainHeight && !atHome ? mainHeight - leastPane : null;
   const [forgetting, setForgetting] = useState('');
   const closeForget = useCallback(() => setForgetting(''), []);
   // A project's view in the centre, the place of the first-run tour; it waits for dialogs and scans.
@@ -813,39 +778,6 @@ export default function App() {
     select(id, model, inherit, fileContext);
     if (item && !fileContext && (again || structure)) show('inspector', true);
   }
-  /**
-   * A view of the folder `path` beside the others, on that folder and in the mode of the view the user is
-   * in: a new history entry, as a selection.
-   */
-  function openBeside(path: string) {
-    setEdgeId('');
-    setSourceLine(0);
-    setInspectorTab('source');
-    setNavigation((previous) => {
-      const entries = [
-        ...previous.entries.slice(0, previous.index + 1),
-        beside(model, previous.entries[previous.index], path, currentMode),
-      ];
-      return { entries, index: entries.length - 1 };
-    });
-  }
-  function closeView(path: string) {
-    setNavigation((previous) => {
-      const current = previous.entries[previous.index];
-      const remaining = current.views.filter((view) => view.path !== path);
-      const selected = remaining.some((view) => view.selected === current.selected)
-        ? current.selected
-        : remaining.at(-1)?.selected || '';
-      const entries = [
-        ...previous.entries.slice(0, previous.index + 1),
-        { selected, views: remaining },
-      ];
-      return { entries, index: entries.length - 1 };
-    });
-    setEdgeId('');
-    setSourceLine(0);
-    setSearch('');
-  }
   // Structure × map is how a view shows its selection, not navigation: it replaces the current history
   // entry, so going back and forward returns each entry with the mode it had when it was left.
   function setViewMode(path: string, mode: ViewMode) {
@@ -873,7 +805,7 @@ export default function App() {
   }
   function goHome() {
     overview();
-    setFilterViews([]);
+    setFilterView('');
     setHomePanels(new Set());
   }
   function travel(delta: number) {
@@ -913,16 +845,6 @@ export default function App() {
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
-  // A folder with its own entry, inside an open project, without a view of its own: it can open beside.
-  const besideFolder = useMemo(
-    () =>
-      !!model &&
-      isDirectory &&
-      !model.roots.some((root) => root.path === selected) &&
-      !views.some((view) => view.path === selected) &&
-      scopePaths(model).includes(selected),
-    [model, isDirectory, selected, views],
-  );
   const directoryChildren = useMemo(
     () =>
       model?.nodes
@@ -1483,19 +1405,21 @@ export default function App() {
       ? (model?.roots ?? []).map((root) => root.path).filter((root) => root !== path)
       : [];
     if (leaving.length && !(await editing.confirmLeaving(leaving, 'switch'))) return;
+    const from = onScreen.current;
     const next = await updateModel('open', { path, replace });
     setRemovedNotice(undefined);
     setSearch('');
     setEdgeId('');
     setSourceLine(0);
     if (replace) {
-      setFilterViews([]);
+      setFilterView('');
       setHighlight('');
       setBottomOpen(false);
     }
     setDialog(null);
+    // The project opens on its root, unless the user went elsewhere while it was being read.
     const root = next.roots.find((item) => item.path === path) || next.roots.at(-1);
-    if (root) select(root.path, next);
+    if (root && (replace || onScreen.current.selected === from.selected)) select(root.path, next);
   }
   // The app never watches the disk: the top button and "Rescan now" in Changes read it again.
   function reread() {
@@ -2750,26 +2674,14 @@ export default function App() {
                   theme={theme}
                   trace={bottomOpen && bottom === 'trace' ? trace : null}
                   onSelect={(id, inherit) => pick(id, inherit)}
-                  onActivate={(id) => select(id)}
                   onEdge={inspectEdge}
-                  onClose={closeView}
-                  solo={soloProject}
-                  arrangement={arrangement.current}
-                  onLeave={(left) => (arrangement.current = left)}
-                  onColumns={setGridColumns}
-                  maxColumns={twoColumnsFit ? 2 : 1}
-                  room={gridRoom}
-                  paneMinHeight={leastPane}
-                  onRows={setGridRows}
                   onMode={setViewMode}
                   onFileContext={setFileContext}
                   onClearTrace={() => setTrace(null)}
                   activeFilter={activeFilter}
-                  openFilters={openFilters}
+                  openFilter={openFilter}
                   onCloseHighlight={() => setHighlight('')}
-                  onCloseFilter={(id) =>
-                    setFilterViews((previous) => previous.filter((item) => item !== id))
-                  }
+                  onCloseFilter={() => setFilterView('')}
                 />
               ) : model?.roots.length || model?.savedCases.length ? (
                 <HomeList
@@ -2778,14 +2690,8 @@ export default function App() {
                   home={home}
                   busy={busy}
                   dialogOpen={!!dialog}
-                  onShow={(path) => {
-                    setSoloProject(path);
-                    select(path, model, 'structure');
-                  }}
-                  onOpen={(path) => {
-                    setSoloProject(path);
-                    void openCase(path).catch(() => setSoloProject(''));
-                  }}
+                  onShow={(path) => select(path, model, 'structure')}
+                  onOpen={(path) => void openCase(path).catch(() => {})}
                   onForget={setForgetting}
                   onAudit={(path, level) => {
                     chooseAuditView({ level, type: '' });
@@ -3063,11 +2969,6 @@ export default function App() {
                           onClick={() => overview(node.path.slice(0, node.path.lastIndexOf('/')))}
                         >
                           <ArrowLeft size={14} /> {t('Parent folder')}
-                        </button>
-                      )}
-                      {besideFolder && (
-                        <button onClick={() => openBeside(node.path)}>
-                          <SquareSplitHorizontal size={14} /> {t('Open beside')}
                         </button>
                       )}
                       {directoryChildren.slice(0, directoryLimit).map((child) => (
@@ -3614,7 +3515,6 @@ export default function App() {
             )}
           </div>
         </ItemDecorationsContext.Provider>
-        <div id="workspace-view-tabs" hidden={!model?.roots.length} />
         <footer className="app-footer">
           {!!model?.roots.length && (
             <nav className="dock-tools" data-tour="tools" aria-label={t('Tools')}>
@@ -3704,11 +3604,11 @@ export default function App() {
             onSave={saveFilter}
             onDelete={(id) => {
               setFilters((previous) => previous.filter((filter) => filter.id !== id));
-              setFilterViews((previous) => previous.filter((item) => item !== id));
+              setFilterView((previous) => (previous === id ? '' : previous));
               if (highlight === id) setHighlight('');
             }}
             onHighlight={highlightFilter}
-            onOpen={openFilter}
+            onOpen={openFilterView}
             onClose={closeDialog}
           />
         )}

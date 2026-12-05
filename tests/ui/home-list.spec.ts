@@ -5,14 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  closeSummary,
-  expectSummaryMode,
-  openBeside,
-  openSummary,
-  sessionHeaders,
-  writeTree,
-} from './helpers';
+import { closeSummary, expectSummaryMode, openSummary, sessionHeaders, writeTree } from './helpers';
 import { runMenuAction, runMoreAction, runProjectsAction } from './more-menu';
 
 // Home is the list of projects (open ones, then the saved and closed ones), without the explorer;
@@ -474,7 +467,7 @@ test('forget, the same dialog everywhere: Abrir projeto and its confirmation, no
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('views as windows: only – at the end of the header of a root view; – hides and the project stays read; a folder view keeps Fechar vista; Fechar stays in the tree', async ({
+test('the view of a project has no window controls: another project chosen in the tree keeps both read; a folder with its own instructions stays in the view; Fechar stays in the tree', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -483,48 +476,17 @@ test('views as windows: only – at the end of the header of a root view; – hi
   const call = await only(page, [paths.loja, paths.outro]);
   await page.goto('/');
   await row(page, paths.loja).click();
-  const pane = (name: string) => page.locator(`.workspace-pane[data-pane-id$="/${name}"]`);
-  await expect(pane('loja')).toBeVisible();
-  // The project chosen on Home is alone in the grid; the other waits in the strip of views.
-  await expect(pane('outro')).toHaveAttribute('data-minimized', 'true');
-  await page.getByRole('button', { name: 'Restaurar vista outro', exact: true }).click();
-  await expect(pane('outro')).toBeVisible();
-  // One window control ends the header, –, in the shape of its icon buttons; no × on a project.
-  const header = pane('loja').locator('.scope-header');
-  const controls = header.locator('button, summary');
-  const names = await controls.evaluateAll((items) =>
-    items.map((item) => item.getAttribute('aria-label') ?? item.textContent?.trim()),
-  );
-  expect(names.at(-1)).toBe('Minimizar vista loja');
-  expect(names.filter((name) => /^Excluir|^Fechar/.test(name ?? ''))).toEqual([]);
-  await expect(forgetButton(header, 'loja')).toHaveCount(0);
-  await expect(header.locator('.lucide-x')).toHaveCount(0);
-  const minimize = header.getByRole('button', { name: 'Minimizar vista loja', exact: true });
-  // The explorer slides in as the project opens: measured once it stopped, all in the same frame.
-  await expect
-    .poll(() => page.locator('.explorer').evaluate((element) => element.getAnimations().length))
-    .toBe(0);
-  const geometry = await header.evaluate((element) => {
-    const rect = (item: Element) => item.getBoundingClientRect().toJSON() as DOMRect;
-    const controls = [...element.querySelectorAll('button, summary')].filter(
-      (item) => item.getBoundingClientRect().width > 0,
-    );
-    return {
-      header: rect(element),
-      arrange: rect(element.querySelector('.pane-arrange summary')!),
-      minimize: rect(controls.at(-1)!),
-      rights: controls.map((item) => item.getBoundingClientRect().right),
-    };
-  });
-  const { minimize: m, header: h, arrange } = geometry;
-  // Nothing of the header comes after the –, which ends it.
-  expect(Math.max(...geometry.rights)).toBe(m.x + m.width);
-  expect(h.x + h.width - (m.x + m.width), '– at the end of the header').toBeLessThanOrEqual(16);
-  expect(Math.abs(m.width - arrange.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(m.height - arrange.height)).toBeLessThanOrEqual(1);
-  await expect(header.locator('.pane-remove')).toHaveCount(0);
-  await expect(minimize).toHaveAttribute('title', /o projeto continua aberto e lido/);
-  // The – takes the view out of the grid into the strip; the project stays open and read.
+  const pane = (path: string) => page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
+  await expect(pane(paths.loja)).toBeVisible();
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  // No window control on the view: neither –, nor ×, nor a menu to arrange it.
+  const view = pane(paths.loja);
+  await expect(
+    view.getByRole('button', { name: /^(Minimizar|Restaurar|Fechar|Organizar)/ }),
+  ).toHaveCount(0);
+  await expect(forgetButton(view, 'loja')).toHaveCount(0);
+  await expect(page.locator('.pane-arrange, .pane-remove, .workspace-view-strip')).toHaveCount(0);
+  // Another project chosen in the tree takes the centre; both stay open and read.
   const footer = async () => {
     const summary = await openSummary(page, 'scan');
     await summary.getByLabel('Projeto do resumo').selectOption('');
@@ -534,9 +496,9 @@ test('views as windows: only – at the end of the header of a root view; – hi
   };
   const read = await footer();
   const model = await call('workspace');
-  await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
-  await expect(pane('outro')).toHaveAttribute('data-minimized', 'true');
-  await expect(page.locator('.workspace-view-tab.is-minimized')).toHaveText(/outro\s*Minimizada/);
+  await page.getByRole('button', { name: 'Voltar ao projeto outro', exact: true }).click();
+  await expect(pane(paths.outro)).toBeVisible();
+  await expect(pane(paths.loja)).toHaveCount(0);
   expect(await footer()).toEqual(read);
   const after = await call('workspace');
   expect(after.roots).toEqual(model.roots);
@@ -544,32 +506,27 @@ test('views as windows: only – at the end of the header of a root view; – hi
   expect(after.issues.map((issue: { id: string }) => issue.id)).toEqual(
     model.issues.map((issue: { id: string }) => issue.id),
   );
-  await page.getByRole('button', { name: 'Restaurar vista outro', exact: true }).click();
-  await expect(pane('outro')).toHaveAttribute('data-minimized', 'false');
+  await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
+  await expect(pane(paths.loja)).toBeVisible();
   // No click on a view asks to forget its project; the projects are as they were.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
-  // The view of a folder that is not a root (own CLAUDE.md), opened beside by its inspector, keeps
-  // Fechar vista, without forgetting.
+  // A folder with its own CLAUDE.md stays in the view of its project; its inspector opens no view.
   await page
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'pagamentos' })
     .click();
-  await openBeside(page);
-  const child = pane('pagamentos');
-  await expect(child).toBeVisible();
-  await expect(
-    child.getByRole('button', { name: 'Fechar vista pagamentos', exact: true }),
-  ).toBeVisible();
-  await expect(child.getByRole('button', { name: /^Excluir o projeto/ })).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('window-controls-dark.png') });
+  await expect(pane(paths.loja)).toBeVisible();
+  await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+  await expect(page.locator('.inspector').getByRole('button', { name: /ao lado/ })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('view-without-window-controls.png') });
   // Fechar, in the project menu of the tree, closes the project and keeps it saved.
   await page.getByLabel('Ações do projeto outro', { exact: true }).click();
   await page
     .locator('.root-menu[open]')
     .getByRole('button', { name: 'Fechar', exact: true })
     .click();
-  await expect(pane('outro')).toHaveCount(0);
+  await expect(page.locator(`[data-root-header="${paths.outro}"]`)).toHaveCount(0);
   const closed = await state(call);
   expect(closed.roots).toEqual([paths.loja]);
   expect(closed.saved).toContain(paths.outro);
@@ -622,16 +579,15 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
     .getByRole('dialog', { name: 'Filtros do mapa' })
     .getByRole('button', { name: 'Abrir vista', exact: true })
     .click();
-  const filterPane = page.locator('[data-pane-id="filter:home-list-filter"]');
+  const filterPane = page.getByRole('region', { name: 'Vista do filtro Cita a loja', exact: true });
   await expect(filterPane).toBeVisible();
   await page.locator('.dock-tools').getByRole('button', { name: 'Caminho', exact: true }).click();
   await page.getByLabel('Arquivo de origem A').fill(join(paths.loja, 'AGENTS.md'));
   await page.getByLabel('Arquivo de destino B').fill(join(paths.loja, 'docs/guia.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-  await expect(page.locator('[data-pane-id="trace"]')).toBeVisible();
-  // The path takes the grid; the view of loja comes back beside it from its tab. The project is
-  // forgotten from Abrir projeto, which keeps the path and the filter box on the screen.
-  await page.getByRole('button', { name: 'Restaurar vista loja', exact: true }).click();
+  const tracePane = page.getByRole('region', { name: 'Caminho', exact: true });
+  await expect(tracePane).toBeVisible();
+  // The path takes the centre, in front of the filter. The project is forgotten from Abrir projeto.
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
   await runProjectsAction(page, 'Abrir projeto');
   await forgetButton(cases, 'loja').click();
@@ -641,12 +597,12 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(cases).toHaveCount(0);
   // Nothing breaks: the path through loja is gone with its fields, and the filter box says its file of
   // loja is outside the open folders.
-  await expect(page.locator('[data-pane-id="trace"]')).toHaveCount(0);
+  await expect(tracePane).toHaveCount(0);
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('');
   await expect(page.getByLabel('Arquivo de destino B')).toHaveValue('');
   await expect(filterPane).toContainText('Arquivo fora dos projetos abertos:');
   await expect(filterPane).toContainText(join(paths.loja, 'AGENTS.md'));
-  await expect(page.locator('[data-pane-id$="/loja"]')).toHaveCount(0);
+  await expect(page.locator(`.scope-pane[data-scope="${paths.loja}"]`)).toHaveCount(0);
   // With Alterações open, another project goes: the tool stays, with the projects that are left.
   await page.getByRole('button', { name: 'Fechar vista Cita a loja', exact: true }).click();
   await page
@@ -663,7 +619,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(confirmation(page, 'sem-instrucoes')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(cases).toHaveCount(0);
-  await expect(page.locator('[data-pane-id$="/sem-instrucoes"]')).toHaveCount(0);
+  await expect(page.locator(`.scope-pane[data-scope="${paths.sem}"]`)).toHaveCount(0);
   await expect(changes).toBeVisible();
   await expect(changes).not.toContainText('sem-instrucoes');
   await expect(changes).not.toContainText(paths.loja);
@@ -677,7 +633,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   expect(errors).toEqual([]);
 });
 
-test('hide every view and bring them back, hide and read again, hide and forget from Home', async ({
+test('switch to another project and back, read again, forget it from Home: the view goes with its project', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -686,33 +642,26 @@ test('hide every view and bring them back, hide and read again, hide and forget 
   const call = await only(page, [paths.loja, paths.outro]);
   await page.goto('/');
   await row(page, paths.loja).click();
-  const pane = (name: string) => page.locator(`.workspace-pane[data-pane-id$="/${name}"]`);
-  // loja chosen on Home is alone; outro comes back beside it from its tab.
-  await page.getByRole('button', { name: 'Restaurar vista outro', exact: true }).click();
-  // Every view hidden, then back.
-  await pane('loja').getByRole('button', { name: 'Minimizar vista loja', exact: true }).click();
-  await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
-  await expect(page.locator('.workspace-minimized-empty')).toBeVisible();
-  await expectSummaryMode(page, '2 projetos abertos');
-  await page.getByRole('button', { name: 'Restaurar vistas', exact: true }).click();
-  await expect(pane('loja')).toHaveAttribute('data-minimized', 'false');
-  await expect(pane('outro')).toHaveAttribute('data-minimized', 'false');
-  // Hidden and read again: it stays hidden, and its project is still read.
-  await pane('outro').getByRole('button', { name: 'Minimizar vista outro', exact: true }).click();
+  const pane = (path: string) => page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
+  await page.getByRole('button', { name: 'Voltar ao projeto outro', exact: true }).click();
+  await expect(pane(paths.outro)).toBeVisible();
+  // Read again: the same view, both projects read.
   await page.getByRole('button', { name: 'Reler projetos' }).click();
   await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
-  await expect(pane('outro')).toHaveAttribute('data-minimized', 'true');
+  await expect(pane(paths.outro)).toBeVisible();
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
   await expectSummaryMode(page, '2 projetos abertos');
-  // Hidden, then forgotten from Home: its tab goes with it.
+  await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
+  await expect(pane(paths.loja)).toBeVisible();
+  // Forgotten from Home: back from Home shows loja, and outro is nowhere.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
   await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
   await expect(row(page, paths.outro)).toHaveCount(0);
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
-  await expect(pane('loja')).toBeVisible();
-  await expect(page.locator('.workspace-view-tab', { hasText: 'outro' })).toHaveCount(0);
-  await expect(pane('outro')).toHaveCount(0);
+  await expect(pane(paths.loja)).toBeVisible();
+  await expect(page.locator(`[data-root-header="${paths.outro}"]`)).toHaveCount(0);
+  await expect(pane(paths.outro)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

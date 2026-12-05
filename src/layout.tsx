@@ -30,41 +30,25 @@ export const bounds = {
   inspectorWidth: [260, 4000],
   bottomHeight: [100, 800],
 } as const;
-/** The least width of a view in the centre grid; mirrors the `minmax` columns of `.map-workspace` (map-workspace.css). */
-export const paneMinWidth = (compact: boolean) => (compact ? 240 : 270);
 /**
- * The least height of a view: its header, the header line of its Structure, three list rows and the line
- * under it. The grid never draws a view lower than that (`.map-workspace` rows); `low` is the window up
- * to 550 px high.
+ * The least height of the view in the centre: the header line of its Structure, three list rows and the line
+ * under it, and the header of a trace or a filter that takes its place. The bottom panel never makes it lower
+ * than that (App, `--bottom-room`); `low` is the window up to 550 px high.
  */
 export const paneMinHeight = (low: boolean) =>
   low ? 30 + 25 + 3 * 24 + 24 : 36 + 31 + 3 * 30 + 31;
-/** The least height of the bottom panel (mirrors `.tool-panel`); `short` is the window up to 600 px high. */
-export const toolPanelMinHeight = (short: boolean) => (short ? 130 : 125);
 /**
- * The least width the centre keeps beside the inspector: 320 px per column of views, so each view still
- * shows names, not their first letter. Views may be narrower in a narrow window, never because the
- * inspector was dragged.
+ * The least width the centre keeps beside the inspector, so the view still shows names, not their first
+ * letter. The view may be narrower in a narrow window, never because the inspector was dragged.
  */
-export function centerMinWidth(columns: number) {
-  return columns * 320 + columns - 1;
-}
-/** Two columns of views at their least width, 1 px apart. */
-export const twoColumnsMinWidth = (compact: boolean) => 2 * paneMinWidth(compact) + 1;
+const CENTER_MIN_WIDTH = 320;
 /**
  * The widest the inspector is drawn: the window less the explorer, the two 1 px dividers and the centre's
- * minimum for its columns of views; never below the inspector's own minimum. A compact window caps it at
- * 44% of the window and does not narrow it for a second column (the views stack instead, App
- * `twoColumnsFit`), so its buttons never crowd. A saved width above the limit is drawn at the limit and
- * stays saved.
+ * minimum; never below the inspector's own minimum. A compact window caps it at 44% of the window, so its
+ * buttons never crowd. A saved width above the limit is drawn at the limit and stays saved.
  */
-export function inspectorMax(
-  windowWidth: number,
-  explorerRoom: number,
-  compact: boolean,
-  columns = 1,
-) {
-  const room = windowWidth - explorerRoom - centerMinWidth(compact ? 1 : columns) - 2;
+export function inspectorMax(windowWidth: number, explorerRoom: number, compact: boolean) {
+  const room = windowWidth - explorerRoom - CENTER_MIN_WIDTH - 2;
   return Math.max(
     bounds.inspectorWidth[0],
     compact ? Math.min(windowWidth * 0.44, room) : Math.floor(room),

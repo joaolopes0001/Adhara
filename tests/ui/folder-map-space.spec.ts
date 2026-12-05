@@ -8,6 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { enterProject, openOnly, writeTree } from './helpers';
+import { runMoreAction } from './more-menu';
 
 /** A folder whose items reference each other: `[source, target, references]`; a folder item writes in its `index.md`. */
 function summed(root: string, arrows: [string, string, number][], more: Record<string, string>) {
@@ -346,10 +347,11 @@ test('the card with the keyboard focus has a ring, and stays the focus of the ma
 });
 
 /**
- * The map of a folder of two columns with a corridor of loops at the left (wider than half of the
- * window), in a view beside the view of a second project, once the framing stops.
+ * The map of a folder of two columns with a corridor of loops at the left (about 650 px wide), in a view
+ * 620 px wide (the inspector takes the rest of the window; in a compact window, its 44%), with a second
+ * project open, once the framing stops.
  */
-async function besideMap(page: Page, viewport: { width: number; height: number }) {
+async function narrowMap(page: Page, viewport: { width: number; height: number }) {
   const base = mkdtempSync(join(tmpdir(), 'aae-folder-room-'));
   const root = join(base, 'wide');
   const files = Array.from({ length: 6 }, (_, i) => `step-${i}.md`);
@@ -365,12 +367,18 @@ async function besideMap(page: Page, viewport: { width: number; height: number }
   const side = join(base, 'side');
   writeTree(side, { 'AGENTS.md': '# Side\n[Note](note.md)\n', 'note.md': '# Note\n' });
   await page.setViewportSize(viewport);
+  await page.addInitScript((width) => {
+    localStorage.setItem(
+      'aae-layout',
+      JSON.stringify({ explorer: false, inspector: true, bottom: false, inspectorWidth: width }),
+    );
+  }, viewport.width - 620);
   await openOnly(page, [root, side]);
   await page.goto('/');
   await enterProject(page, 'wide');
-  // Entering a project leaves the view of the other one in the strip: back beside it.
-  await page.locator('.workspace-view-strip .workspace-view-tab.is-minimized').click();
-  await expect(page.locator('.scope-pane:visible')).toHaveCount(2);
+  if (viewport.width < 1024) await runMoreAction(page, 'Mostrar inspetor');
+  await expect(page.locator('.inspector')).toBeVisible();
+  await expect(page.locator('.scope-pane')).toHaveCount(1);
   await page.getByRole('button', { name: 'Mapa de wide', exact: true }).click();
   const map = page.locator('.folder-map');
   await expect(map.locator('.react-flow__node-file').first()).toBeVisible();
@@ -400,10 +408,10 @@ const smallestOnScreen = async (map: Locator) =>
       (element) => parseFloat(getComputedStyle(element).fontSize) * window.devicePixelRatio,
     )) * (await zoomOf(map));
 
-test('two views on a screen without scaling: the map of a folder opens at 100%, where the text of its cards keeps 11 px of the screen, and says what is out of view', async ({
+test('a view narrower than the map on a screen without scaling: the map of a folder opens at 100%, where the text of its cards keeps 11 px of the screen, and says what is out of view', async ({
   page,
 }) => {
-  const map = await besideMap(page, { width: 1512, height: 671 });
+  const map = await narrowMap(page, { width: 1512, height: 671 });
   expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
   expect(await zoomOf(map)).toBe(1);
   expect(await smallestOnScreen(map)).toBe(11);
@@ -417,10 +425,10 @@ test('two views on a screen without scaling: the map of a folder opens at 100%, 
 test.describe('a screen scaled to 125%', () => {
   test.use({ deviceScaleFactor: 1.25 });
 
-  test('two views: the map of a folder opens below 100%, never below the zoom where the text of its cards keeps 11 px of the screen, and its second column is in view', async ({
+  test('a view narrower than the map: the map of a folder opens below 100%, never below the zoom where the text of its cards keeps 11 px of the screen, and its second column is in view', async ({
     page,
   }) => {
-    const map = await besideMap(page, { width: 1512, height: 671 });
+    const map = await narrowMap(page, { width: 1512, height: 671 });
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1.25);
     // The floor is 11 / (11 × 1.25) = 0.8; the columns fit above it, so the framing fits them.
     const zoom = await zoomOf(map);
@@ -440,10 +448,10 @@ for (const scale of [1, 1.25])
   test.describe(`a screen at scale ${scale}`, () => {
     test.use({ deviceScaleFactor: scale });
 
-    test(`two views in a compact window: the map of a folder much wider than its view opens at the floor, 11 px of the screen (scale ${scale})`, async ({
+    test(`a view beside the inspector in a compact window: the map of a folder much wider than its view opens at the floor, 11 px of the screen (scale ${scale})`, async ({
       page,
     }) => {
-      const map = await besideMap(page, { width: 749, height: 396 });
+      const map = await narrowMap(page, { width: 749, height: 396 });
       // 100% without scaling, never more; 80% at 125% (a hair above: the library rounds the margin of
       // the framing down to whole px).
       const floor = Math.min(1, 1 / scale);

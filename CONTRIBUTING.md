@@ -180,8 +180,6 @@ The same terms in both languages, in labels, messages and documentation. These s
 | Instruções (classe) / ponto de entrada (papel) | Instructions / entry point | both are `entry` in the contract |
 | instruções próprias | own instructions | a folder with its own AGENTS.md or CLAUDE.md, the same words in the tree, the Structure and the map |
 | vista; Mapa, Estrutura; Início | view; Map, Structure; Home | Home is the list of projects |
-| barra de vistas | Views strip | where the minimized view stays |
-| Abrir ao lado | Open beside | a view of a folder with its own entry beside the others, only when asked; entering the folder stays in the same view |
 | explorador, inspetor, painel inferior | explorer, inspector, bottom panel | |
 | Memória, Skill, Agente, Manifesto, Outros | Memory, Skill, Agent, Manifest, Other | file classes; Agent is a sub-agent (`agent` in the contract) |
 | convenção do harness; Carregado pelo Claude Code · sempre | harness convention; Loaded by Claude Code · always | what a harness loads by itself; not the `scope` conventions between ancestor instruction files |

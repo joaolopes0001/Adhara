@@ -114,8 +114,8 @@ html .map-head .canvas-legend > summary {
 html .map-head .canvas-legend > summary::-webkit-details-marker {
   display: none;
 }
-/* Several views or a narrow map: the legend is its icon until it is opened. */
-:is(.scope-pane.parallel, .contextual-canvas.compact-context) .canvas-legend-label {
+/* A narrow map: the legend is its icon until it is opened. */
+.contextual-canvas.compact-context .canvas-legend-label {
   display: none;
 }
 html .map-head .canvas-legend {

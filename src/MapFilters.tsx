@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import { FileQuestion, Filter, Pencil, Plus, X } from 'lucide-react';
 import Canvas from './Canvas';
 import { Modal } from './Dialogs';
@@ -395,7 +394,6 @@ export function FilterMap({
   onSelect,
   onEdge,
   onClose,
-  controls,
 }: {
   model: Model;
   filter: MapFilter;
@@ -404,10 +402,12 @@ export function FilterMap({
   onSelect: (id: string) => void;
   onEdge: (id: string) => void;
   onClose: () => void;
-  controls?: ReactNode;
 }) {
   const { t } = useI18n();
   const result = useMemo(() => evaluateFilter(model, filter), [model, filter]);
+  const close = isolate
+    ? t('Close view {name}', { name: filter.name })
+    : t('Close highlight {name}', { name: filter.name });
   const [selected, setSelected] = useState('');
   const anchor = filter.files.find((id) => model.nodes.some((node) => node.id === id)) || '';
   return (
@@ -420,19 +420,9 @@ export function FilterMap({
         <Filter size={14} />
         <strong>{filter.name}</strong>
         <span>{isolate ? t('Filtered view') : t('Highlight', { context: 'view' })}</span>
-        {controls || (
-          <button
-            className="icon-button"
-            aria-label={
-              isolate
-                ? t('Close view {name}', { name: filter.name })
-                : t('Close highlight {name}', { name: filter.name })
-            }
-            onClick={onClose}
-          >
-            <X size={14} />
-          </button>
-        )}
+        <button className="icon-button" aria-label={close} title={close} onClick={onClose}>
+          <X size={14} />
+        </button>
       </header>
       <Canvas
         model={model}

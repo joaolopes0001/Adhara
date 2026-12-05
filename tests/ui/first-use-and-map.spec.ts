@@ -3,14 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  closeAllProjects,
-  openBeside,
-  readable,
-  sessionHeaders,
-  setAs,
-  writeTree,
-} from './helpers';
+import { closeAllProjects, readable, sessionHeaders, setAs, writeTree } from './helpers';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
 
 // First use (no saved project) starts by choosing a folder; the map legend stays available with several
@@ -114,7 +107,7 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
   expect(errors).toEqual([]);
 });
 
-test('map: the legend opens in every view, also with several views and in a narrow map; no "Ver mapa completo"; A/B visible in the inspector', async ({
+test('map: the legend opens in the view and in a narrow map; no "Ver mapa completo"; A/B visible in the inspector', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -131,38 +124,22 @@ test('map: the legend opens in every view, also with several views and in a narr
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // A file inside a folder with its own CLAUDE.md stays in the one view; its folder, opened beside by
-  // its inspector, makes two views side by side, and the file chosen again goes to the second one.
-  const runbook = async () => {
-    await page.keyboard.press('Control+k');
-    await page.getByLabel('Buscar arquivos').fill('runbook');
-    await page.locator('.search-results button').first().click();
-    await page.getByRole('button', { name: 'Limpar busca' }).click();
-  };
-  await runbook();
-  await expect(page.locator('.scope-pane')).toHaveCount(1);
-  await page
-    .getByRole('navigation', { name: 'Localização' })
-    .getByRole('button', { name: 'pagamentos', exact: true })
-    .click();
-  await openBeside(page);
-  await runbook();
-  const panes = page.locator('.scope-pane.parallel');
-  await expect(panes).toHaveCount(2);
-  await expect(panes.nth(1).locator('.scope-location')).toContainText('runbook.md');
-  // The first view went back to the folder that holds pagamentos; its Mapa has the legend too.
-  await expect(panes.first().locator('.scope-location button')).toHaveText('servicos');
-  await panes.first().getByRole('button', { name: 'Mapa de pacote', exact: true }).click();
-  for (const pane of await panes.all()) {
-    const summary = pane.locator('.canvas-legend summary');
-    await expect(summary).toBeVisible();
-    await expect(summary).toHaveAccessibleName('Legenda do mapa');
-    // Only the icon until opened: the closed legend does not cover the map.
-    await expect(pane.locator('.canvas-legend-label')).toBeHidden();
-    await expect(pane.getByRole('button', { name: 'Enquadrar mapa' })).toBeVisible();
-  }
+  // A file inside a folder with its own CLAUDE.md stays in the one view, on its map.
+  await page.keyboard.press('Control+k');
+  await page.getByLabel('Buscar arquivos').fill('runbook');
+  await page.locator('.search-results button').first().click();
+  await page.getByRole('button', { name: 'Limpar busca' }).click();
+  const pane = page.locator('.scope-pane');
+  await expect(pane).toHaveCount(1);
+  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('runbook.md');
+  const map = page.getByRole('button', { name: 'Mapa de pacote', exact: true });
+  if ((await map.getAttribute('aria-pressed')) !== 'true') await map.click();
+  const summary = pane.locator('.canvas-legend summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toHaveAccessibleName('Legenda do mapa');
+  await expect(pane.getByRole('button', { name: 'Enquadrar mapa' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ver mapa completo' })).toHaveCount(0);
-  const legend = panes.nth(1).locator('.canvas-legend');
+  const legend = pane.locator('.canvas-legend');
   await legend.locator('summary').click();
   await expect(legend.locator(':scope > div')).toBeVisible();
   // Memory and skill have their own entries and colors.
@@ -185,7 +162,7 @@ test('map: the legend opens in every view, also with several views and in a narr
       await readable(legend.locator(':scope > div > span').first()),
       `legend (${theme})`,
     ).toBeGreaterThanOrEqual(4.5);
-    await page.screenshot({ path: test.info().outputPath(`legend-two-views-${theme}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`legend-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
   // The click on Mais closed it; Esc closes it too, with the focus back on it.
@@ -205,11 +182,8 @@ test('map: the legend opens in every view, also with several views and in a narr
     'pacote/servicos/pagamentos/runbook.md',
   );
 
-  // One wide view: the legend shows its word; a narrow window keeps the icon.
+  // A wide view: the legend shows its word; a narrow window keeps the icon.
   await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
-  // A folder view opened beside closes by "Fechar vista".
-  await page.getByRole('button', { name: 'Fechar vista pagamentos', exact: true }).click();
-  await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator('.canvas-legend-label')).toBeVisible();
   await page.setViewportSize({ width: 749, height: 396 });
   await expect(page.locator('.canvas-legend summary')).toBeVisible();

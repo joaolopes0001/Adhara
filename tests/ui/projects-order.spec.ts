@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import {
   enterProject,
   expectSummaryMode,
-  openBeside,
   readable,
   sessionHeaders,
   showFileMap,
@@ -57,14 +56,6 @@ async function openOnly(page: Page, paths: string[]) {
   return call;
 }
 const treeOrder = (page: Page) => page.locator('.root-overview strong');
-const tabOrder = (page: Page) => page.locator('.workspace-view-tab > span');
-/** Visible grid panes in their visual order (CSS order). */
-const gridOrder = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.workspace-pane[data-minimized="false"]')]
-      .sort((a, b) => Number(a.style.order) - Number(b.style.order))
-      .map((element) => element.dataset.paneId!.split('/').at(-1)),
-  );
 async function dragTo(page: Page, handle: Locator, target: Locator, dy: number, drop = true) {
   const from = (await handle.boundingBox())!;
   const to = (await target.boundingBox())!;
@@ -100,12 +91,14 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(treeOrder(page)).toHaveText(['alfa', 'beta', 'gama']);
   await expectSummaryMode(page, '3 projetos abertos');
 
-  // With two views, the view of an opened root ends in Minimizar, with no ×: never "Fechar vista" nor
-  // Excluir (on Home and in Abrir projeto), and "Fechar" lives in the tree. Going to beta from
-  // the tree brings its view beside alfa's, which Home showed alone.
+  // Going to beta from the tree puts its view in place of alfa's. The view of an opened root has no
+  // window control: never "Fechar vista" nor Excluir (on Home and in Abrir projeto), and "Fechar" lives
+  // in the tree.
   await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
-  const betaPane = page.locator(`[data-pane-id="scope:${beta}"]`);
-  await expect(betaPane.getByRole('button', { name: 'Minimizar vista beta' })).toBeVisible();
+  const betaPane = page.locator(`.scope-pane[data-scope="${beta}"]`);
+  await expect(betaPane).toBeVisible();
+  await expect(page.locator(`.scope-pane[data-scope="${alfa}"]`)).toHaveCount(0);
+  await expect(betaPane.getByRole('button', { name: /^Minimizar/ })).toHaveCount(0);
   await expect(betaPane.getByRole('button', { name: /^Fechar/ })).toHaveCount(0);
   await expect(betaPane.getByRole('button', { name: /da tela$/ })).toHaveCount(0);
   await expect(
@@ -122,7 +115,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   // Out of the tree, the views, the Auditoria and the counter; a notice says it stays saved.
   await expect(treeOrder(page)).toHaveText(['alfa', 'gama']);
   await expectSummaryMode(page, '2 projetos abertos');
-  await expect(page.locator(`[data-pane-id="scope:${beta}"]`)).toHaveCount(0);
+  await expect(page.locator(`.scope-pane[data-scope="${beta}"]`)).toHaveCount(0);
   await expect(page.locator('.removed-notice')).toContainText('beta saiu da tela');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.audit-project strong')).toHaveText(['alfa', 'gama']);
@@ -175,7 +168,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   expect(errors).toEqual([]);
 });
 
-test('projects: removing one project from the screen keeps the views of the other open, as they were', async ({
+test('projects: removing the project in the centre gives the centre to the other, as it was left', async ({
   page,
 }) => {
   const { alfa, beta } = fixture();
@@ -183,42 +176,30 @@ test('projects: removing one project from the screen keeps the views of the othe
   page.on('pageerror', (error) => errors.push(error.message));
   await openOnly(page, [alfa, beta]);
   await page.goto('/');
-  // From Home into beta, where the tree is: a view of each project, both in the Structure.
+  // From Home into beta, where the tree is.
   await enterProject(page, 'beta');
   const tree = page.locator('.explorer');
-  // A view of each project: beta with its AGENTS.md on the map, zoomed in by hand; then alfa, current.
+  // beta with its AGENTS.md on the map; then alfa, which takes the centre.
   await tree.getByTitle(join(beta, 'AGENTS.md'), { exact: true }).click();
-  const betaPane = page.locator(`[data-pane-id="scope:${beta}"]`);
-  await betaPane.getByRole('button', { name: 'Mapa de beta', exact: true }).click();
-  const transform = () =>
-    betaPane.locator('.react-flow__viewport').evaluate((element) => element.style.transform);
-  await betaPane.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
-  let zoomed = '';
-  await expect
-    .poll(
-      async () => {
-        const now = await transform();
-        const settled = now === zoomed;
-        zoomed = now;
-        return settled;
-      },
-      { intervals: [300] },
-    )
-    .toBe(true);
+  const betaPane = page.locator(`.scope-pane[data-scope="${beta}"]`);
+  await page.getByRole('button', { name: 'Mapa de beta', exact: true }).click();
+  await expect(betaPane.locator('.react-flow__node-file', { hasText: 'AGENTS.md' })).toBeVisible();
   await tree.getByTitle(join(alfa, 'AGENTS.md'), { exact: true }).click();
-  const alfaPane = page.locator(`[data-pane-id="scope:${alfa}"]`);
+  const alfaPane = page.locator(`.scope-pane[data-scope="${alfa}"]`);
   await expect(alfaPane).toBeVisible();
-  await expect(betaPane).toBeVisible();
+  await expect(betaPane).toHaveCount(0);
 
   // "Fechar" lives in the tree; forgetting is on Home and in Abrir projeto (no × on the view).
   await page.getByRole('button', { name: 'Fechar alfa', exact: true }).click();
   await expect(treeOrder(page)).toHaveText(['beta']);
   await expect(alfaPane).toHaveCount(0);
-  // The view of beta stays in the grid, not replaced by the overview, with the zoom chosen by hand.
+  // The view of beta takes the centre as it was left: its AGENTS.md on the map.
   await expect(betaPane).toBeVisible();
-  await expect(page.locator('[data-pane-id="overview"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mapa de beta', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(betaPane.locator('.react-flow__node-file', { hasText: 'AGENTS.md' })).toBeVisible();
-  expect(await transform()).toBe(zoomed);
   // No repeated history entry: the first "Voltar seleção" goes back to what came before beta's file,
   // the root of beta, as it came from Home.
   await page.getByRole('button', { name: 'Voltar seleção', exact: true }).click();
@@ -303,18 +284,18 @@ test('projects: a selected file deleted on disk gives way to its folder after "R
   await explorer.getByTitle(join(beta, 'y.md'), { exact: true }).click();
   await explorer.getByRole('button', { name: 'Expandir pasta docs' }).click();
   await explorer.getByTitle(join(alfa, 'docs/x.md'), { exact: true }).click();
-  const alfaPane = page.locator(`[data-pane-id="scope:${alfa}"]`),
-    betaPane = page.locator(`[data-pane-id="scope:${beta}"]`);
+  const alfaPane = page.locator(`.scope-pane[data-scope="${alfa}"]`),
+    betaPane = page.locator(`.scope-pane[data-scope="${beta}"]`);
   await expect(alfaPane).toBeVisible();
-  await expect(betaPane).toBeVisible();
+  await expect(betaPane).toHaveCount(0);
 
   // Deleted, and no longer cited (a cited file would stay as a missing destination).
   rmSync(join(alfa, 'docs/x.md'));
   writeFileSync(join(alfa, 'AGENTS.md'), '# Alfa\n');
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  // The view of alfa shows the folder of the deleted file; beta keeps its view and is not selected.
+  // The view of alfa shows the folder of the deleted file; beta is not selected.
   await expect(alfaPane.getByRole('region', { name: 'Estrutura de docs' })).toBeVisible();
-  await expect(betaPane).toBeVisible();
+  await expect(betaPane).toHaveCount(0);
   await expect(page.locator('.inspector h2')).not.toHaveText('y.md');
   await expect(explorer.locator('[aria-current="true"]')).toHaveAttribute(
     'title',
@@ -323,7 +304,7 @@ test('projects: a selected file deleted on disk gives way to its folder after "R
   expect(errors).toEqual([]);
 });
 
-test('projects: dragging the handle or the keyboard reorders the projects; tree, root views and Auditoria follow and the order persists', async ({
+test('projects: dragging the handle or the keyboard reorders the projects; tree and Auditoria follow and the order persists', async ({
   page,
 }) => {
   const { base, alfa, beta, gama } = fixture();
@@ -335,13 +316,6 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
   await enterProject(page);
   for (const name of ['alfa', 'beta', 'gama'])
     await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
-  // A folder view opened beside (beta/servico, with its own CLAUDE.md) stays next to its project.
-  await page.getByRole('button', { name: 'Expandir pasta servico', exact: true }).click();
-  await page.locator('.tree-item', { hasText: /^servicoinstruções próprias$/ }).click();
-  await openBeside(page);
-  await page.locator('.tree-item', { hasText: /^runbook\.md$/ }).click();
-  await expect(tabOrder(page)).toHaveText(['alfa', 'beta', 'servico', 'gama']);
-  await expect.poll(() => gridOrder(page)).toEqual(['alfa', 'beta', 'servico', 'gama']);
 
   // Drag gama by its handle above alfa; while dragging, a line and a hint show where it lands.
   const handle = (name: string) =>
@@ -358,9 +332,6 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
   await page.mouse.up();
   await expect(treeOrder(page)).toHaveText(['gama', 'alfa', 'beta']);
   await expect(page.locator('.project-drop-line')).toHaveCount(0);
-  // The root views follow the order of the projects; the child view stays with beta.
-  await expect(tabOrder(page)).toHaveText(['gama', 'alfa', 'beta', 'servico']);
-  await expect.poll(() => gridOrder(page)).toEqual(['gama', 'alfa', 'beta', 'servico']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.audit-project strong')).toHaveText(['gama', 'alfa', 'beta']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
@@ -398,7 +369,6 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree,
   ).toBeDisabled();
   await page.getByRole('button', { name: 'Mover gama para baixo', exact: true }).click();
   await expect(treeOrder(page)).toHaveText(['beta', 'gama', 'alfa']);
-  await expect(tabOrder(page)).toHaveText(['beta', 'servico', 'gama', 'alfa']);
 
   // The order persists: a new page (on Home, the list in that order; then the tree) and the server state
   // keep it.

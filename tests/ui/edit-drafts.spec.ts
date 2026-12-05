@@ -271,18 +271,16 @@ for (const where of ['Home', 'Abrir projeto'] as const)
         return;
       }
       await page.locator(`.home-row[data-project="${a}"]`).click();
-      await expect(page.locator(`[data-pane-id="scope:${a}"]`)).toBeVisible();
+      await expect(page.locator(`.scope-pane[data-scope="${a}"]`)).toBeVisible();
     };
     try {
       await page.goto('/');
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       await page.locator(`.home-row[data-project="${a}"]`).click();
-      await expect(page.locator(`[data-pane-id="scope:${a}"]`)).toBeVisible();
-      // Chosen on Home, loja is alone in the grid; outro stays open, minimized in the strip.
-      await expect(page.locator(`[data-pane-id="scope:${b}"]`)).toHaveAttribute(
-        'data-minimized',
-        'true',
-      );
+      await expect(page.locator(`.scope-pane[data-scope="${a}"]`)).toBeVisible();
+      // Chosen on Home, loja is the view; outro stays open, in the tree.
+      await expect(page.locator('.map-workspace > *')).toHaveCount(1);
+      await expect(page.locator(`[data-root-header="${b}"]`)).toHaveCount(1);
       await selectFile(page, join(a, 'a.md'));
       await startEditing(page, 'a.md');
 
@@ -336,7 +334,7 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       expect(after.roots).toEqual([b]);
       expect(after.saved).not.toContain(a);
       expect(after.editing).not.toContain(a);
-      await expect(page.locator(`[data-pane-id="scope:${a}"]`)).toHaveCount(0);
+      await expect(page.locator(`.scope-pane[data-scope="${a}"]`)).toHaveCount(0);
       await expect(summaryTool(page)).toBeVisible();
       await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
       await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não gravado');
