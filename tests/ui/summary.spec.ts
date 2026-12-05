@@ -319,17 +319,34 @@ test('Summary: it opens on the project of the active view, another one can be ch
     );
     await closeSummary(page);
   }
-  // The header of the Structure says only "not read", where a limit or a failure kept files out; the
-  // Summary counts the folder shown.
+  // The header of the Structure says only what a limit kept out ("não lido") and what the reader failed to
+  // read ("falha de leitura"), apart, as the Summary and the class column say them; the Summary counts the
+  // folder shown.
   const header = page.locator('.structure-summary').first();
-  await expect(header).toHaveText('2 não lidos');
-  expect((await folderSummary(page)).kinds).toBe('0 pastas · 2 arquivos');
   const unread = header.locator('.structure-unread');
-  expect(await colorOf(unread)).toBe(await toneColor(page, 'warning'));
-  await expect(unread).toHaveAttribute(
+  await expect(unread).toHaveText(['1 não lido', '1 falha de leitura']);
+  expect((await folderSummary(page)).kinds).toBe('0 pastas · 2 arquivos');
+  for (const part of await unread.all())
+    expect(await colorOf(part)).toBe(await toneColor(page, 'warning'));
+  await expect(unread.first()).toHaveAttribute('title', 'grande.md: acima do limite de tamanho');
+  await expect(unread.last()).toHaveAttribute(
     'title',
-    'grande.md: acima do limite de tamanho\ninvalido-utf8.md: falha ao abrir, listar ou decodificar',
+    'invalido-utf8.md: falha ao abrir, listar ou decodificar',
   );
+  // The same words in the class column of each file.
+  await expect(
+    page.locator('.structure-row', { hasText: 'grande.md' }).locator('.structure-state'),
+  ).toHaveText('não lido');
+  await expect(
+    page.locator('.structure-row', { hasText: 'invalido-utf8.md' }).locator('.structure-state'),
+  ).toHaveText('falha de leitura');
+  // The Summary's rows of the same two parts, for the whole project.
+  const scan = await openSummary(page, 'scan');
+  await expect(scan.locator('[data-row="limit"] .summary-name')).toHaveText('Não lidos');
+  await expect(scan.locator('[data-row="unreadable"] .summary-name')).toHaveText(
+    'Falhas de leitura',
+  );
+  await closeSummary(page);
   await page.locator('.structure-up').click();
   await expect(header).not.toContainText('lido');
   // Every project from the selector, as the Audit's: the numbers of the three.
@@ -370,7 +387,7 @@ test('Summary: it opens on the project of the active view, another one can be ch
  * The quantities on the screen, as "number word" keys (the number and the stem of the last word of what it
  * counts): the counts of the bottom bar's tools, the bar's right side, the Structure's header and every row
  * and heading of the Summary's tabs. "2 não lidos" is 2:lido; the row "Lidos em busca de referências" with 8
- * is 8:refe.
+ * is 8:refe. The Structure's header counts its folder, a base of its own: its keys start with "folder:".
  */
 async function quantities(page: Page) {
   const parts: string[] = await page.evaluate(() => {
@@ -380,7 +397,8 @@ async function quantities(page: Page) {
       if (count) found.push(`${count.textContent!.replace('·', '').trim()} ${tool.ariaLabel}`);
     }
     found.push(...document.querySelector('.status-bar')!.textContent!.split(' · '));
-    found.push(...(document.querySelector('.structure-summary')?.textContent ?? '').split(' · '));
+    for (const part of document.querySelectorAll('.structure-summary .structure-unread'))
+      found.push(`folder:${part.textContent}`);
     return found.map((part) => part.trim()).filter((part) => /\d/.test(part));
   });
   for (const tab of ['scan', 'loaded', 'references'] as const) {
@@ -405,7 +423,8 @@ async function quantities(page: Page) {
       .split(/\s+/)
       .at(-1)!
       .toLowerCase();
-    return { part, key: `${number}:${word.slice(0, 4)}` };
+    const base = part.startsWith('folder:') ? 'folder:' : '';
+    return { part, key: `${base}${number}:${word.slice(0, 4)}` };
   });
 }
 
@@ -422,6 +441,8 @@ test('Summary: no quantity is said twice among the tools, the bottom bar, the St
     const keys = found.map((item) => item.key);
     expect(found.length).toBeGreaterThan(8);
     expect(new Set(keys).size, found.map((item) => item.part).join(' | ')).toBe(keys.length);
+    // In limites, the header counts its folder in the categories of the Summary, which counts the project.
+    if (folder) expect(keys).toEqual(expect.arrayContaining(['folder:1:lido', 'folder:1:leit']));
   }
   await close();
 });
