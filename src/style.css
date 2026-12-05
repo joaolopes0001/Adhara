@@ -1504,7 +1504,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   color: var(--muted);
 }
 .tile-foot,
-.canvas-caption,
 .canvas-legend {
   color: var(--muted);
 }

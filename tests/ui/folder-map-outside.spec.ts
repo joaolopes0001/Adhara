@@ -62,8 +62,8 @@ test('a folder whose single child holds every reference shows that child as a ca
   );
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.react-flow__node-inbound')).toHaveCount(0);
-  // The counts are in the Summary; the line of the map adds none.
-  await expect(view.locator('.canvas-caption')).toHaveText('');
+  // The counts are in the Summary; the corner of the map adds none.
+  await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
     items: '1',
     written: '2',
@@ -152,9 +152,8 @@ test('in a short map area the cards are framed first; the box from outside joins
   expect(short.area).toBeLessThan(300);
   expect(short.cardInside).toBe(true);
   expect(short.boxAbove).toBe(true);
-  // The box did not fit with the cards: Fit says part of the map is out of view.
+  // The box did not fit with the cards: it is reached by dragging, or by Enquadrar.
   expect(short.boxInside).toBe(false);
-  await expect(view.locator('.map-fit.canvas-offscreen')).toHaveCount(1);
   // A pane of normal height: the box and the cards, the box above them.
   await page.setViewportSize({ width: 1280, height: 900 });
   view = await mapOfFolder(page, root, 'tools');

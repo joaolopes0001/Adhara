@@ -147,7 +147,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   ).length;
   expect(written).toBe(42);
   // The line of the map says none of it: the counts are in the Summary, for the folder of the view.
-  await expect(view.locator('.canvas-caption')).toHaveText('');
+  await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
     title: inFolder('aurora'),
     items: '18',
@@ -457,7 +457,7 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   );
   await expect(view.locator('.folder-map-empty')).toHaveCount(0);
   // The sentence says it once: the line of the map adds no count, and the Summary says 2 items, 0 written.
-  await expect(view.locator('.canvas-caption')).toHaveText('');
+  await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '0' });
   await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
@@ -509,20 +509,22 @@ test('sixty folders that all reference each other, the limit of cards and a long
   ).length;
   expect(written).toBe(3 + 60 + 60 * 59);
 
-  // 24 cards; the header line says how many linked items and arrows the drawing leaves out, exact, once
-  // each, and its tooltip the limit and the references that touch those items.
+  // 24 cards; the corner says how many linked items the drawing leaves out, exact, and its tooltip the
+  // limit and the references that touch those items. The arrows that wait are said by the legend.
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
-  await expect(view.locator('.map-head-undrawn')).toHaveText(
-    '37 itens além do limite de cartões · 490 setas não desenhadas',
-  );
-  await expect(view.locator('.canvas-caption')).toHaveText('');
-  // 62 items, 38 without a card: the line counts only the 37 beyond the limit, not lista, which has no
+  await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de cartões');
+  await view.locator('.canvas-legend summary').click();
+  await expect(view.locator('.canvas-legend > div > small')).toContainText([
+    'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
+  ]);
+  await page.keyboard.press('Escape');
+  // 62 items, 38 without a card: the corner counts only the 37 beyond the limit, not lista, which has no
   // reference with the other items.
   expect((await folderSummary(page)).items).toBe('62');
-  const undrawnTitle = (await view.locator('.map-head-undrawn').getAttribute('title'))!;
-  // The tooltip says the line whole, then the limit and the references that touch those items.
+  const undrawnTitle = (await view.locator('.map-notes > span').getAttribute('title'))!;
+  // The tooltip says the note whole, then the limit and the references that touch those items.
   expect(undrawnTitle).toMatch(
-    /^37 itens além do limite de cartões · 490 setas não desenhadas\nItens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências\n/,
+    /^37 itens além do limite de cartões\nItens que ficaram fora do mapa pelo limite de 24 cartões, com [\d.]+ referências$/,
   );
   const hidden = Number(/com ([\d.]+) referências/.exec(undrawnTitle)![1].replaceAll('.', ''));
   const drawn = (await view
@@ -568,7 +570,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
   await expect(list.locator('.load-more')).toHaveCount(0);
 });
 
-test('no conventions, filters and trace beside the folder map; the Estrutura sums folders; nested projects count once', async ({
+test('no conventions; a filter and a trace take the place of the folder map; the Estrutura sums folders; nested projects count once', async ({
   page,
 }) => {
   const lab = laboratory();
@@ -607,7 +609,7 @@ test('no conventions, filters and trace beside the folder map; the Estrutura sum
   await expect(view.locator('.canvas-legend')).not.toContainText('Convenção');
   expect((await routeProblems(view)).problems).toEqual([]);
 
-  // The trace opens beside and gives the folder map back when cleared.
+  // The trace takes the centre and gives the folder map back when cleared.
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   await page.getByLabel('Arquivo de origem A').fill(at('AGENTS.md'));
   await page.getByLabel('Arquivo de destino B').fill(at('memory/decisoes.md'));
@@ -673,7 +675,7 @@ test('no conventions, filters and trace beside the folder map; the Estrutura sum
   ).toHaveText(['aponta para 1 arquivo fora da pasta', 'citado por 2 arquivos fora da pasta']);
 });
 
-test('both windows and themes, inspector open and closed: the columns fit or the map says part is out of view', async ({
+test('both windows and themes, inspector open and closed: the cards fit under the corners, or Enquadrar shows them all', async ({
   page,
 }) => {
   const lab = laboratory();
@@ -703,27 +705,25 @@ test('both windows and themes, inspector open and closed: the columns fit or the
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );
-        // Either every card (the box of what leaves the folder included) is in the map's view, or the
-        // corner offers to frame it all.
+        // No card (the box of what leaves the folder included) lies under the corners: the framing keeps
+        // their band free. Nothing on the map says what is out of view.
         const area = (await view.locator('.folder-map-area').boundingBox())!;
-        await expect
-          .poll(async () => {
-            const rects = await view
-              .locator('.react-flow__node-file, .react-flow__node-outside')
-              .evaluateAll((elements) =>
-                elements.map((element) => element.getBoundingClientRect().toJSON()),
-              );
-            const outside = rects.some(
-              (rect) =>
-                rect.left < area.x - 2 ||
-                rect.top < area.y - 2 ||
-                rect.right > area.x + area.width + 2 ||
-                rect.bottom > area.y + area.height + 2,
+        const rects = () =>
+          view
+            .locator('.react-flow__node-file, .react-flow__node-outside')
+            .evaluateAll((elements) =>
+              elements.map((element) => element.getBoundingClientRect().toJSON()),
             );
-            const notice = await view.locator('.canvas-offscreen').count();
-            return outside === notice > 0;
-          })
+        await expect
+          .poll(async () => (await rects()).every((rect) => rect.top >= area.y + 32 - 1))
           .toBe(true);
+        await expect(page.getByText('Parte do mapa fora da vista')).toHaveCount(0);
+        const outside = (await rects()).some(
+          (rect) =>
+            rect.left < area.x - 2 ||
+            rect.right > area.x + area.width + 2 ||
+            rect.bottom > area.y + area.height + 2,
+        );
         await page.screenshot({
           path: test
             .info()
@@ -731,9 +731,8 @@ test('both windows and themes, inspector open and closed: the columns fit or the
               `aurora-${size.width}x${size.height}-${theme}-${inspector ? 'inspector' : 'closed'}.png`,
             ),
         });
-        const notice = view.locator('.canvas-offscreen');
-        if (await notice.count()) {
-          await notice.click();
+        if (outside) {
+          await view.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
           await expect
             .poll(async () =>
               (
@@ -789,7 +788,7 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   await expect(view.locator('.inbound-group[data-kind="project"]')).toHaveText(
     'Em outro lugar deste projeto · 1../AGENTS.mdpara a.png',
   );
-  await expect(view.locator('.canvas-caption')).toHaveText('');
+  await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '1' });
 
   // A reading cut by the inventory limit (served by a mocked API, as reader-limits.spec does).
@@ -870,7 +869,7 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
     .getByRole('button', { name: 'Mapa de aae-folder-partial-fixture', exact: true })
     .click();
   const partial = pane(page, fixture);
-  await expect(partial.locator('.canvas-caption .folder-partial')).toHaveText(
+  await expect(partial.locator('.map-notes .folder-partial')).toHaveText(
     'Leitura parcial: as somas podem estar incompletas',
   );
   await expect(card(partial, `${fixture}/lida`).locator('.item-facts')).toHaveText(

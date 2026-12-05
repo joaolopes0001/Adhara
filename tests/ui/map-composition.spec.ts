@@ -1,8 +1,8 @@
-// Composition of the map screen, measured by geometry: a header line in the place of the controls that
-// were drawn over the map, "Abrir inspetor" as a link inside the selected card, and the explorer
-// button of the top bar, in 1536×960 and 749×396 and in both themes; then
-// the negatives (a partial reading, a filter in front, two projects one after the other, a manual zoom
-// followed by another selection).
+// Composition of the map screen, measured by geometry: the corners of a map over its top band (the
+// controls on the right, what the map leaves out on the left), which the framing keeps free of cards,
+// "Abrir inspetor" as a link inside the selected card, and the explorer button of the top bar, in
+// 1536×960 and 749×396 and in both themes; then the negatives (a partial reading, a filter in front, two
+// projects one after the other, a manual zoom followed by another selection).
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -32,7 +32,9 @@ function project(name = 'exemplo') {
 
 const tile = (scope: Page | Locator, path: string) =>
   scope.locator('.react-flow__node-file', { has: scope.locator(`strong[title="${path}"]`) });
-const head = (scope: Page | Locator) => scope.locator('.map-head');
+const corners = (scope: Page | Locator) => scope.locator('.map-corners');
+/** The height of the band of the corners at the top of a map (CORNER_ROOM in src/MapCorners.tsx). */
+const BAND = 32;
 const location = (page: Page) => page.locator('.breadcrumbs [aria-current="location"]');
 
 /** Opens `roots` with the theme and the panels given, at the size given. */
@@ -95,10 +97,10 @@ async function folderMap(page: Page, root: string) {
 }
 
 /**
- * In the page: each element with text or a control drawn over the area of a map on the screen, with
- * what it covers of the area and of the cards (px²). Out of the count: the cards, the arrows and their
- * labels, the credit of the library, what is not painted (a closed menu) and what is
- * only read by a screen reader (1 px).
+ * In the page: each element with text or a control drawn over a card whole in the area of a map on the
+ * screen, or over the area of a map outside its corners, with what it covers of the area and of the cards
+ * (px²). Out of the count: the cards, the arrows and their labels, the credit of the library, what is not
+ * painted (a closed menu) and what is only read by a screen reader (1 px).
  */
 const overMaps = (page: Page) =>
   page.evaluate(() => {
@@ -148,16 +150,17 @@ const overMaps = (page: Page) =>
     for (const map of document.querySelectorAll('.react-flow')) {
       if (!painted(map)) continue;
       const area = map.getBoundingClientRect();
-      // A card is seen only inside the area of its map (the map clips the rest).
-      const cards = [...map.querySelectorAll('.react-flow__node')].map((card) => {
-        const rect = card.getBoundingClientRect();
-        return DOMRect.fromRect({
-          x: Math.max(rect.left, area.left),
-          y: Math.max(rect.top, area.top),
-          width: Math.max(0, Math.min(rect.right, area.right) - Math.max(rect.left, area.left)),
-          height: Math.max(0, Math.min(rect.bottom, area.bottom) - Math.max(rect.top, area.top)),
-        });
-      });
+      // The cards whole in the area of the map: one cut by its edge passes under the corners as under
+      // the edge (the framing keeps the band of the corners free of the cards it frames).
+      const cards = [...map.querySelectorAll('.react-flow__node')]
+        .map((card) => card.getBoundingClientRect())
+        .filter(
+          (rect) =>
+            rect.left >= area.left - 1 &&
+            rect.right <= area.right + 1 &&
+            rect.top >= area.top - 1 &&
+            rect.bottom <= area.bottom + 1,
+        );
       for (const element of elements) {
         if (
           element.closest(
@@ -170,7 +173,7 @@ const overMaps = (page: Page) =>
         const rect = seen(element);
         const onMap = overlap(rect, area),
           onCards = cards.reduce((sum, card) => sum + overlap(rect, card), 0);
-        if (onMap > 0 || onCards > 0)
+        if (onCards > 0 || (onMap > 0 && !element.closest('.map-corners')))
           found.push(
             `${(element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 50)}: ${Math.round(onMap)} px² over the map, ${Math.round(onCards)} over cards`,
           );
@@ -180,101 +183,68 @@ const overMaps = (page: Page) =>
   });
 
 /**
- * In the page: each header line on the screen is one line of its height, every control and text
- * it shows lies inside it, no text but the name of the map and what the map did not draw is cut, and
- * each, when cut, ends in an ellipsis and is whole in its tooltip. Returns the problems found.
+ * In the page: the corners of each map on the screen lie in its top band: the controls at its top right,
+ * what the map leaves out at its top left, apart from each other; every control has a name; a note cut
+ * ends in an ellipsis and is whole in its tooltip. Returns the problems found.
  */
-const headerProblems = (page: Page, height: number) =>
-  page.evaluate((height) => {
+const cornerProblems = (page: Page) =>
+  page.evaluate((band) => {
     const problems: string[] = [];
-    for (const line of document.querySelectorAll<HTMLElement>('.map-head')) {
-      const box = line.getBoundingClientRect();
-      if (Math.abs(box.height - height) > 0.5) problems.push(`height ${box.height}`);
-      // The order of giving way: what was not drawn and the selection leave before the name of a state
-      // (a trace, a filter) is cut; the name shrinks to 14em before "Enquadrar" leaves. The usual map
-      // has no name on its line.
-      const text = line.querySelector<HTMLElement>('.map-head-text');
-      const on = (key: string) => !!line.querySelector(`[data-key="${key}"]:not([data-hidden])`);
-      if (text && text.scrollWidth > text.clientWidth + 1)
-        for (const key of ['count', 'focus'])
-          if (on(key)) problems.push(`name cut with ${key} on the line`);
-      // What was not drawn gives way last: cut only when the selection and "Enquadrar" have left and the
-      // name keeps none of its text.
-      const undrawn = line.querySelector<HTMLElement>('.map-head-undrawn');
-      if (undrawn && undrawn.scrollWidth > undrawn.clientWidth + 1) {
-        for (const key of ['count', 'focus', 'fit'])
-          if (on(key)) problems.push(`what was not drawn cut with ${key} on the line`);
-        if (text && text.clientWidth > 1) problems.push('what was not drawn cut before the name');
+    for (const corner of document.querySelectorAll<HTMLElement>('.map-corners')) {
+      const area = corner.closest('.map-area')!.getBoundingClientRect();
+      const controls = corner.querySelector<HTMLElement>('.map-controls');
+      const notes = corner.querySelector<HTMLElement>('.map-notes');
+      for (const part of [controls, notes]) {
+        if (!part) continue;
+        const box = part.getBoundingClientRect();
+        if (box.top < area.top || box.bottom > area.top + band)
+          problems.push(`${part.className} out of the band`);
+        if (box.left < area.left || box.right > area.right)
+          problems.push(`${part.className} out of the map`);
       }
-      // "Enquadrar" leaves only when the name at 14em would still leave no room for it; a line without
-      // a name lets it leave only for what was not drawn.
-      const em = parseFloat(getComputedStyle(line).fontSize);
-      const fit = line.querySelector('[data-key="fit"][data-hidden]');
-      const gap = parseFloat(getComputedStyle(line).columnGap);
-      if (
-        fit &&
-        (text
-          ? text.clientWidth - 14 * em >= fit.getBoundingClientRect().width + gap + 1
-          : !undrawn)
-      )
-        problems.push('Enquadrar left before the name gave way');
-      for (const element of line.querySelectorAll<HTMLElement>('*')) {
-        if (element.closest('[data-hidden], .visually-hidden, details:not([open]) > :not(summary)'))
-          continue;
-        if (element.closest('details[open] > div')) continue;
-        const rect = element.getBoundingClientRect();
-        if (!rect.width || !rect.height) continue;
-        const name = (element.getAttribute('aria-label') || element.textContent || '').trim();
-        if (
-          rect.top < box.top - 0.5 ||
-          rect.bottom > box.bottom + 0.5 ||
-          rect.left < box.left - 0.5 ||
-          rect.right > box.right + 0.5
-        )
-          problems.push(`outside the line: ${name}`);
-        if (
-          element.scrollWidth > element.clientWidth + 1 &&
-          getComputedStyle(element).overflow !== 'visible'
-        ) {
-          const label = element.closest<HTMLElement>('.map-head-label');
-          const whole =
-            getComputedStyle(element).textOverflow === 'ellipsis' &&
-            (element.classList.contains('map-head-text')
-              ? label?.title === element.textContent
-              : element.classList.contains('map-head-undrawn') &&
-                !!element.title.startsWith(element.textContent + '\n'));
-          if (!whole) problems.push(`cut: ${name}`);
-        }
+      if (controls) {
+        const box = controls.getBoundingClientRect();
+        if (Math.abs(area.right - box.right - 8) > 1) problems.push('controls not at the right');
+        for (const control of controls.querySelectorAll('button, summary'))
+          if (!control.getAttribute('aria-label')) problems.push('a control without a name');
+      }
+      if (notes) {
+        const box = notes.getBoundingClientRect();
+        if (Math.abs(box.left - area.left - 8) > 1) problems.push('notes not at the left');
+        if (controls && box.right > controls.getBoundingClientRect().left)
+          problems.push('notes under the controls');
+        for (const note of notes.querySelectorAll<HTMLElement>(':scope > span'))
+          if (
+            note.scrollWidth > note.clientWidth + 1 &&
+            (getComputedStyle(note).textOverflow !== 'ellipsis' ||
+              !(note.title || '').startsWith(note.textContent!))
+          )
+            problems.push(`cut: ${note.textContent}`);
       }
     }
     return problems;
-  }, height);
+  }, BAND);
 
-/** The "…" of each header line lists exactly what left the line. */
-async function leftInTheMenu(page: Page) {
-  for (const line of await head(page).all()) {
-    if (!(await line.isVisible())) continue;
-    const gone = () => line.locator('[data-hidden]:not(.map-more)').count();
-    const more = line.getByRole('button', { name: 'Mais controles do mapa', exact: true });
-    if (!(await gone())) {
-      await expect(more).toBeHidden();
-      continue;
-    }
-    await more.click();
-    const menu = page.getByRole('menu', { name: 'Mais controles do mapa' });
-    await expect
-      .poll(async () => (await menu.getByRole('menuitem').count()) - (await gone()))
-      .toBe(0);
-    await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
-  }
-}
+/** Every card of the map on the screen lies whole in its area, under the band of the corners. */
+const framedUnderTheBand = (page: Page) =>
+  page.evaluate((band) => {
+    const area = document.querySelector('.map-area')!.getBoundingClientRect();
+    return [...document.querySelectorAll('.map-area .react-flow__node-file')]
+      .map((card) => card.getBoundingClientRect())
+      .every(
+        (rect) =>
+          rect.top >= area.top + band - 1 &&
+          rect.bottom <= area.bottom + 1 &&
+          rect.left >= area.left - 1 &&
+          rect.right <= area.right + 1,
+      );
+  }, BAND);
 
-/** Waits for a side panel to end sliding in (the line of the map measures the room it leaves). */
+/** Waits for a side panel to end sliding in (the map frames itself in the room it leaves). */
 const settled = (panel: Locator) =>
   expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBe(0);
 
-test('nothing with text or a button lies over a map, and the header line holds in one line', async ({
+test('nothing with text or a button lies over a card or over the map out of its corners, and the corners hold in its top band', async ({
   page,
 }) => {
   const root = project();
@@ -282,32 +252,30 @@ test('nothing with text or a button lies over a map, and the header line holds i
     for (const theme of THEMES) {
       await test.step(`${size.width}×${size.height} ${theme}`, async () => {
         await open(page, [root], size, theme);
-        const line = size.height <= 550 ? 25 : 31;
         // The map of a file, inspector closed, then open.
         await fileMap(page, join(root, 'AGENTS.md'));
         await expect.poll(() => overMaps(page)).toEqual([]);
-        await expect.poll(() => headerProblems(page, line)).toEqual([]);
+        await expect.poll(() => cornerProblems(page)).toEqual([]);
         await tile(page, join(root, 'AGENTS.md')).click();
         await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
         await settled(page.locator('.inspector'));
         await expect.poll(() => overMaps(page)).toEqual([]);
-        await expect.poll(() => headerProblems(page, line)).toEqual([]);
-        await leftInTheMenu(page);
+        await expect.poll(() => cornerProblems(page)).toEqual([]);
         await page.getByRole('button', { name: 'Fechar inspetor' }).click();
         await expect(page.locator('.inspector')).toHaveCount(0);
         // The map of a folder.
         await folderMap(page, root);
         await expect.poll(() => overMaps(page)).toEqual([]);
-        await expect.poll(() => headerProblems(page, line)).toEqual([]);
+        await expect.poll(() => cornerProblems(page)).toEqual([]);
         // The view of the path.
         await page.getByRole('button', { name: 'Caminho', exact: true }).click();
         await page.getByLabel('Arquivo de origem A').fill(join(root, 'guia.md'));
         await page.getByLabel('Arquivo de destino B').fill(join(root, 'docs/nota-2.md'));
         await page.getByRole('button', { name: 'Traçar', exact: true }).click();
         await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
-        await expect(page.locator('.trace-pane .map-head')).toBeVisible();
+        await expect(page.locator('.trace-pane .map-controls')).toBeVisible();
         await expect.poll(() => overMaps(page)).toEqual([]);
-        await expect.poll(() => headerProblems(page, line)).toEqual([]);
+        await expect.poll(() => cornerProblems(page)).toEqual([]);
         await page.locator('.trace-clear').click();
         await page.getByRole('button', { name: 'Caminho', exact: true }).click();
         await page.screenshot({
@@ -317,62 +285,49 @@ test('nothing with text or a button lies over a map, and the header line holds i
     }
 });
 
-test('the header line of the map has the place and the height of the header of the Estrutura', async ({
+test('the map has no line of its own: it takes the region of the Estrutura whole, its corners over its top band', async ({
   page,
 }) => {
   const root = project();
   const name = root.split('/').at(-1)!;
-  const toggle = (page: Page, mode: 'Estrutura' | 'Mapa') =>
-    page.getByRole('button', { name: `${mode} de ${name}`, exact: true }).click();
-  /** The header line and the region it heads (the line included), as each mode draws them. */
-  const boxes = async (page: Page, mode: 'Estrutura' | 'Mapa') => {
-    await toggle(page, mode);
-    const [line, region] =
-      mode === 'Estrutura'
-        ? ['.structure-columns', '.structure-view']
-        : ['.map-head', '.canvas-wrap'];
-    await expect(page.locator(line)).toBeVisible();
-    return {
-      line: (await page.locator(line).boundingBox())!,
-      region: (await page.locator(region).boundingBox())!,
-    };
-  };
-  const same = (
-    a: { x: number; y: number; width: number; height: number },
-    b: typeof a,
-    what: string,
-  ) => {
-    for (const key of ['x', 'y', 'width', 'height'] as const)
-      expect(Math.abs(a[key] - b[key]), `${what} ${key}`).toBeLessThanOrEqual(0.5);
+  const region = async (mode: 'Estrutura' | 'Mapa') => {
+    await page.getByRole('button', { name: `${mode} de ${name}`, exact: true }).click();
+    const selector = mode === 'Estrutura' ? '.structure-view' : '.canvas-wrap';
+    await expect(page.locator(selector)).toBeVisible();
+    return (await page.locator(selector).boundingBox())!;
   };
   for (const size of SIZES)
     for (const theme of THEMES) {
       await test.step(`${size.width}×${size.height} ${theme}`, async () => {
         await open(page, [root], size, theme);
-        // A folder, then a file: Estrutura and Mapa put their line at the same place and height, and
-        // what is under the line starts and ends at the same place.
+        // A folder, then a file: Estrutura and Mapa take the same region, and the area of the map is all
+        // of it, with no line above.
         await folderMap(page, root);
         for (const file of [null, join(root, 'guia.md')]) {
           if (file) await fileMap(page, file);
-          const structure = await boxes(page, 'Estrutura');
-          const map = await boxes(page, 'Mapa');
-          same(map.line, structure.line, 'line');
-          same(map.region, structure.region, 'region');
-          expect(map.line.height).toBe(size.height <= 550 ? 25 : 31);
+          const structure = await region('Estrutura');
+          const map = await region('Mapa');
+          for (const key of ['x', 'y', 'width', 'height'] as const)
+            expect(Math.abs(map[key] - structure[key]), `region ${key}`).toBeLessThanOrEqual(0.5);
           const area = (await page.locator('.map-area').boundingBox())!;
-          expect(Math.abs(area.y - (map.line.y + map.line.height))).toBeLessThanOrEqual(0.5);
+          for (const key of ['x', 'y', 'width', 'height'] as const)
+            expect(Math.abs(area[key] - map[key]), `area ${key}`).toBeLessThanOrEqual(0.5);
+          await expect(page.locator('.map-head')).toHaveCount(0);
+          await expect.poll(() => cornerProblems(page)).toEqual([]);
+          await expect.poll(() => framedUnderTheBand(page)).toBe(true);
         }
       });
     }
 });
 
-test('legend, zoom, Enquadrar, Focar seleção and the out-of-view warning are in the line, work, and are reached by Tab in their order', async ({
+test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work, and are reached by Tab in their order', async ({
   page,
 }) => {
   const root = project();
   await open(page, [root], SIZES[0]);
   await fileMap(page, join(root, 'AGENTS.md'));
-  const line = head(page);
+  const line = corners(page);
+  await expect(line.getByRole('group', { name: 'Controles do mapa', exact: true })).toBeVisible();
   // The level is in the tooltip of − and +.
   const percent = async () =>
     parseInt(
@@ -413,7 +368,13 @@ test('legend, zoom, Enquadrar, Focar seleção and the out-of-view warning are i
     .locator('summary, button:visible')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x));
   expect(order).toEqual([...order].sort((a, b) => a - b));
-  // The legend opens under its button and closes again.
+  // The legend opens under its button, by the keyboard too, and closes again.
+  await line.locator('.canvas-legend summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(line.locator('.canvas-legend > div')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(line.locator('.canvas-legend > div')).toBeHidden();
+  await expect(line.locator('.canvas-legend summary')).toBeFocused();
   await line.locator('.canvas-legend summary').click();
   await expect(line.locator('.canvas-legend > div > span')).toContainText([
     'Instruções',
@@ -432,35 +393,15 @@ test('legend, zoom, Enquadrar, Focar seleção and the out-of-view warning are i
   const closer = await percent();
   await line.getByRole('button', { name: 'Afastar mapa', exact: true }).click();
   await expect.poll(percent).toBeLessThan(closer);
-  // Closer, part of the map leaves the view: "Enquadrar" says it, in the colour of a link.
+  // Closer, part of the map leaves the view; nothing says so, and "Enquadrar" shows the whole map again,
+  // under the band of the corners.
   for (let index = 0; index < 3; index++)
     await line.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
-  const fit = line.getByRole('button', { name: 'Enquadrar mapa', exact: true });
-  await expect(fit).toHaveClass(/canvas-offscreen/);
-  await expect(fit).toHaveAccessibleDescription('Parte do mapa fora da vista');
-  expect(
-    await fit.locator('span').evaluate((element) => getComputedStyle(element).textDecorationLine),
-  ).toContain('underline');
-  await fit.click();
-  await expect(fit).not.toHaveClass(/canvas-offscreen/);
-  const area = (await page.locator('.map-area').boundingBox())!;
-  await expect
-    .poll(async () =>
-      (
-        await page
-          .locator('.react-flow__node-file')
-          .evaluateAll((elements) =>
-            elements.map((element) => element.getBoundingClientRect().toJSON()),
-          )
-      ).every(
-        (rect) =>
-          rect.top >= area.y - 1 &&
-          rect.bottom <= area.y + area.height + 1 &&
-          rect.left >= area.x - 1 &&
-          rect.right <= area.x + area.width + 1,
-      ),
-    )
-    .toBe(true);
+  await expect.poll(() => framedUnderTheBand(page)).toBe(false);
+  await expect(page.getByText('Parte do mapa fora da vista')).toHaveCount(0);
+  await line.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
+  await expect.poll(() => framedUnderTheBand(page)).toBe(true);
+  await expect.poll(() => overMaps(page)).toEqual([]);
   // Focar seleção frames the selection again, larger.
   const fitted = await percent();
   await line.getByRole('button', { name: 'Focar seleção', exact: true }).click();
@@ -616,7 +557,7 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
   }
 });
 
-test('negative: a folder map with a partial reading keeps the warning whole in its line', async ({
+test('negative: a folder map with a partial reading says so in its corner, whole, apart from the controls', async ({
   page,
 }) => {
   // A reading cut by the inventory limit, served by a mocked API (as folder-map.spec does).
@@ -699,21 +640,19 @@ test('negative: a folder map with a partial reading keeps the warning whole in i
     await page
       .getByRole('button', { name: 'Mapa de aae-map-composition-partial', exact: true })
       .click();
-    const note = head(page).locator('.folder-partial');
+    const note = corners(page).locator('.map-notes .folder-partial');
     await expect(note).toHaveText('Leitura parcial: as somas podem estar incompletas');
     await expect(note).toBeInViewport({ ratio: 1 });
-    // The warning is whole and inside the line, the line one line high.
-    const [noteBox, lineBox] = [(await note.boundingBox())!, (await head(page).boundingBox())!];
-    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(lineBox.x + lineBox.width + 0.5);
+    // The warning is whole, in the top left corner, apart from the controls.
     expect(await note.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
       true,
     );
-    await expect.poll(() => headerProblems(page, size.height <= 550 ? 25 : 31)).toEqual([]);
+    await expect.poll(() => cornerProblems(page)).toEqual([]);
     await expect.poll(() => overMaps(page)).toEqual([]);
   }
 });
 
-test('what a folder map did not draw gives way last on its line: cut with an ellipsis, whole in its tooltip', async ({
+test('a folder map over the card limit says how many items it leaves out in its corner, whole beside the inspector in a 749 px window, the limit in its tooltip; the arrows that wait are in the legend', async ({
   page,
 }) => {
   // Eight items that all reference each other in one column (arrows that wait for the focus) and 30
@@ -735,65 +674,62 @@ test('what a folder map did not draw gives way last on its line: cut with an ell
     ),
     ...Object.fromEntries(leaves.map((leaf) => [leaf, `# ${leaf}\n`])),
   });
+  // The inspector, when shown, as wide as the window lets it: the view keeps its least width.
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'aae-layout',
+      JSON.stringify({ inspector: false, bottom: false, inspectorWidth: 4000 }),
+    ),
+  );
   await open(page, [root], { width: 749, height: 396 });
   await folderMap(page, root);
-  const line = head(page);
-  const undrawn = line.locator('.map-head-undrawn');
-  await expect(undrawn).toHaveText(
-    /^15 itens além do limite de cartões · \d+ setas não desenhadas$/,
-  );
-  const text = (await undrawn.textContent())!;
-  const cut = () => undrawn.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
-  // Whole on the line of the view alone.
+  const note = corners(page).locator('.map-notes > span');
+  await expect(note).toHaveText('15 itens além do limite de cartões');
+  expect((await note.getAttribute('title'))!.split('\n')).toEqual([
+    '15 itens além do limite de cartões',
+    'Itens que ficaram fora do mapa pelo limite de 24 cartões, com 15 referências',
+  ]);
+  const cut = () => note.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  // Whole in the map of the view alone.
   expect(await cut()).toBe(false);
-  await expect.poll(() => headerProblems(page, 25)).toEqual([]);
-  // The inspector narrows the view: the selection and "Enquadrar" leave for the "…", the legend and the
-  // zoom stay, and what was not drawn stays on the line, cut with an ellipsis, whole in its tooltip.
+  await expect.poll(() => cornerProblems(page)).toEqual([]);
+  // Nothing says how many arrows wait: the legend says that some only appear with the pointer or the
+  // focus on a card.
+  await expect(page.getByText(/setas? não desenhadas?/)).toHaveCount(0);
+  await corners(page).locator('.canvas-legend summary').click();
+  await expect(corners(page).locator('.canvas-legend > div > small')).toContainText([
+    'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
+  ]);
+  await page.keyboard.press('Escape');
+  // The inspector narrows the map as far as this window lets it: the note and the controls stay whole,
+  // apart. With less room (two notes in a narrow map) the note gives way with an ellipsis, whole in its
+  // tooltip; the controls never do.
   await runMoreAction(page, 'Mostrar inspetor');
   await settled(page.locator('.inspector'));
-  await expect.poll(cut).toBe(true);
-  await expect(line.locator('[data-key="fit"]')).toHaveAttribute('data-hidden', '');
-  await expect(line.locator('.canvas-legend')).toBeVisible();
-  await expect(line.locator('.map-zoom')).toBeVisible();
-  await expect(undrawn).toBeVisible();
-  expect(await undrawn.evaluate((element) => getComputedStyle(element).textOverflow)).toBe(
-    'ellipsis',
-  );
-  expect((await undrawn.getAttribute('title'))!.split('\n')).toEqual([
-    text,
-    'Itens que ficaram fora do mapa pelo limite de 24 cartões, com 15 referências',
-    'Desenhadas enquanto o ponteiro ou o foco do teclado está num dos itens delas',
-  ]);
-  await expect.poll(() => headerProblems(page, 25)).toEqual([]);
-  // The "…" lists only what left the line, and an item cut there ends in an ellipsis, whole in its
-  // tooltip.
-  await leftInTheMenu(page);
-  await line.getByRole('button', { name: 'Mais controles do mapa', exact: true }).click();
-  const items = page.getByRole('menu', { name: 'Mais controles do mapa' }).getByRole('menuitem');
-  await expect(items.filter({ hasText: 'além do limite' })).toHaveCount(0);
-  for (const item of await items.all()) {
-    const label = item.locator('span:not(.menu-icon-slot)');
-    const facts = await label.evaluate((element) => ({
-      cut: element.scrollWidth > element.clientWidth + 1,
-      ellipsis: getComputedStyle(element).textOverflow,
-      title: element.closest('[role="menuitem"]')!.getAttribute('title') ?? '',
-    }));
-    if (facts.cut) {
-      expect(facts.ellipsis).toBe('ellipsis');
-      expect(facts.title.length).toBeGreaterThan(0);
-    }
-  }
-  await page.keyboard.press('Escape');
-  await page.screenshot({ path: test.info().outputPath('undrawn-cut-749.png') });
+  await expect(corners(page).locator('.map-controls')).toBeVisible();
+  expect(await cut()).toBe(false);
+  expect(
+    await note.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.textOverflow, style.overflow, style.minWidth];
+    }),
+  ).toEqual(['ellipsis', 'hidden', '0px']);
+  expect(
+    await corners(page)
+      .locator('.map-controls')
+      .evaluate((element) => getComputedStyle(element).flexShrink),
+  ).toBe('0');
+  await expect.poll(() => cornerProblems(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('card-limit-cut-749.png') });
 });
 
 test('negative: a filter in front, then two projects one after the other', async ({ page }) => {
   const alfa = project('alfa');
   const beta = project('beta');
   await open(page, [alfa, beta], SIZES[0]);
-  // A highlight filter: its box has its own line and nothing over the map. There is no Convenções box
-  // in the bar, no option for them in the filter, and no line for them in the Legend. The app opens on
-  // Home, where the explorer comes in only when asked for.
+  // A highlight filter: its box has its header and the corners of its map, nothing over the cards. There
+  // is no Convenções box in the bar, no option for them in the filter, and no line for them in the
+  // Legend. The app opens on Home, where the explorer comes in only when asked for.
   await explorer(page, true);
   await page.locator(`.tree-item[title="${join(alfa, 'AGENTS.md')}"]`).click();
   await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
@@ -802,17 +738,17 @@ test('negative: a filter in front, then two projects one after the other', async
   await expect(page.getByLabel('Incluir convenções de escopo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
   const filter = page.locator('.map-workspace > .filter-pane');
-  await expect(filter.locator('.map-head')).toBeVisible();
-  await expect(filter.locator('.canvas-caption')).toContainText('Filtro em destaque');
+  await expect(filter.locator('header')).toContainText('Destaque');
+  await expect(filter.locator('.map-controls')).toBeVisible();
   await filter.locator('.canvas-legend summary').click();
   await expect(filter.locator('.canvas-legend > div')).toContainText('Direção da referência');
   await expect(filter.locator('.canvas-legend > div')).not.toContainText('Convenção');
   await filter.locator('.canvas-legend summary').click();
   await expect.poll(() => overMaps(page)).toEqual([]);
-  await expect.poll(() => headerProblems(page, 31)).toEqual([]);
+  await expect.poll(() => cornerProblems(page)).toEqual([]);
   await page.getByRole('button', { name: 'Fechar destaque Entrada' }).click();
 
-  // Each project in the centre in turn, with its own line, in both windows.
+  // Each project in the centre in turn, with its corners, in both windows.
   for (const size of SIZES) {
     await page.setViewportSize(size);
     for (const name of ['alfa', 'beta']) {
@@ -822,24 +758,26 @@ test('negative: a filter in front, then two projects one after the other', async
       const views = page.locator('.map-workspace > .scope-pane');
       await expect(views).toHaveCount(1);
       const view = views.first();
-      const [line, own] = [(await head(view).boundingBox())!, (await view.boundingBox())!];
+      const [line, own] = [
+        (await corners(view).locator('.map-controls').boundingBox())!,
+        (await view.boundingBox())!,
+      ];
       expect(line.x).toBeGreaterThanOrEqual(own.x - 0.5);
       expect(line.x + line.width).toBeLessThanOrEqual(own.x + own.width + 0.5);
       await expect.poll(() => overMaps(page)).toEqual([]);
-      await expect.poll(() => headerProblems(page, size.height <= 550 ? 25 : 31)).toEqual([]);
-      await leftInTheMenu(page);
+      await expect.poll(() => cornerProblems(page)).toEqual([]);
     }
   }
 });
 
-test('negative: a manual zoom, then another selection: the map frames the new one and the line says its zoom', async ({
+test('negative: a manual zoom, then another selection: the map frames the new one and the tooltip of − says its zoom', async ({
   page,
 }) => {
   const root = project();
   for (const size of SIZES) {
     await open(page, [root], size);
     await fileMap(page, join(root, 'AGENTS.md'));
-    const line = head(page);
+    const line = corners(page);
     const percent = async () =>
       parseInt(
         /(\d+)%/.exec(

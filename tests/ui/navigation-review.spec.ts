@@ -93,20 +93,12 @@ test('navigation review: a dense map discloses omitted relations', async ({ page
   await expect(parent.locator('.file-tile.focused')).toBeInViewport({ ratio: 0.9 });
   await choose(page, join(root, 'alpha'));
   await choose(page, join(root, 'AGENTS.md'));
-  const counter = parent.locator('.canvas-caption > span:last-child');
-  await expect(counter).toContainText('no inspetor');
-  // Only what the map did not draw is on the left of its line: whole, with what it leaves out in the
-  // tooltip, and the "…" menu has nothing to take.
+  // What the map did not draw is in its top left corner, whole, with what it leaves out in the tooltip.
+  const counter = parent.locator('.map-notes > span');
   await expect(counter).toHaveText('+9 no inspetor');
-  await expect(counter).not.toHaveAttribute('data-hidden', '');
   await expect(counter).toBeVisible();
   await expect(counter).toHaveAttribute(
     'title',
     '+9 fora do mapa: relações do arquivo no inspetor',
   );
-  await expect(
-    parent
-      .locator('.map-head')
-      .getByRole('button', { name: 'Mais controles do mapa', exact: true }),
-  ).toBeHidden();
 });

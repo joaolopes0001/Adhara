@@ -291,9 +291,7 @@ test('structure first: Estrutura | Mapa per view, the map of a folder with omiss
   await page.getByRole('button', { name: 'Mapa de loja', exact: true }).click();
   await expect(pane.locator('.folder-map')).toBeVisible();
   await expect(pane.locator('.react-flow__node-file')).toHaveCount(24);
-  await expect(pane.locator('.map-head-undrawn')).toContainText(
-    '10 itens além do limite de cartões',
-  );
+  await expect(pane.locator('.map-notes')).toHaveText('10 itens além do limite de cartões');
   await expect(pane.locator('.folder-strip')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
     title: 'Na pasta docs',

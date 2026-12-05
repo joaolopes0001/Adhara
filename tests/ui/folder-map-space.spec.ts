@@ -126,6 +126,15 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** The lines of the legend of a map under its title lines, read with the legend open, then closed again. */
+async function legendLines(map: Locator) {
+  await map.locator('.canvas-legend summary').click();
+  const lines = await map.locator('.canvas-legend > div > small').allTextContents();
+  await map.page().keyboard.press('Escape');
+  await expect(map.locator('.canvas-legend > div')).toBeHidden();
+  return lines;
+}
+
 test('23 arrows between seven items: no number over another number or over a card, in a wide and in a small window', async ({
   page,
 }) => {
@@ -168,15 +177,15 @@ test('23 arrows between seven items: no number over another number or over a car
     },
   );
   for (const size of [
-    { width: 1512, height: 694, arrows: 22, undrawn: '1 seta não desenhada' },
-    { width: 749, height: 396, arrows: 18, undrawn: '5 setas não desenhadas' },
+    { width: 1512, height: 694, arrows: 22 },
+    { width: 749, height: 396, arrows: 18 },
   ]) {
     await page.setViewportSize(size);
     const map = await mapOf(page, root);
     const found = await room(map);
     // 7 cards and the box of what leaves the folder. 17 loops between the five items share one
-    // corridor, which draws 16 at rest (12 in the narrow map of the small window): the header line
-    // counts the others.
+    // corridor, which draws 16 at rest (12 in the narrow map of the small window): the legend says that
+    // some arrows wait for the pointer.
     expect({ ...found, numbers: 0 }).toEqual({
       cards: 8,
       numbers: 0,
@@ -186,25 +195,20 @@ test('23 arrows between seven items: no number over another number or over a car
       cardCard: 0,
       astray: 0,
     });
-    const undrawn = map.locator('.map-head-undrawn');
-    await expect(undrawn).toHaveText(
-      new RegExp(`^${size.undrawn}( · \\d+ números? não desenhados?)?$`),
-    );
+    await expect(map.locator('.map-notes')).toHaveCount(0);
     await expect(map.locator('.folder-strip')).toHaveCount(0);
-    // A number for each arrow drawn with more than one reference, but those the header counts as
-    // waiting; while one waits, the legend does not say that an arrow without a number has one.
+    // A number for each arrow drawn with more than one reference, but those that wait for the focus;
+    // while one waits, the legend says so and does not say that an arrow without a number has one.
     const counts = await map
       .locator('g.folder-arrow')
       .evaluateAll((groups) => groups.map((group) => Number(group.getAttribute('data-count'))));
-    const quiet = Number(
-      /(\d+) números? não desenhad/.exec((await undrawn.textContent()) ?? '')?.[1] ?? 0,
-    );
-    expect(found.numbers).toBe(counts.filter((count) => count > 1).length - quiet);
-    await map.locator('.canvas-legend summary').click();
-    await expect(
-      map.locator('.canvas-legend > div > small', { hasText: 'Seta sem número: 1 referência' }),
-    ).toHaveCount(quiet ? 0 : 1);
-    await page.keyboard.press('Escape');
+    const said = await legendLines(map);
+    expect(said).toContain('Algumas setas só aparecem com o ponteiro ou o foco num cartão');
+    const quiet = said.includes('Alguns números só aparecem com o ponteiro ou o foco num cartão');
+    const numbered = counts.filter((count) => count > 1).length;
+    if (quiet) expect(found.numbers).toBeLessThan(numbered);
+    else expect(found.numbers).toBe(numbered);
+    expect(said.includes('Seta sem número: 1 referência')).toBe(!quiet);
     // The pointer on a card shows its 5 arrows, the one that waits included, and their 4 numbers
     // (templates → knowledge has one reference), apart from each other and from the lines.
     if (size.width < 1000) {
@@ -234,10 +238,10 @@ test('23 arrows between seven items: no number over another number or over a car
   await page.mouse.move(2, 2);
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(0);
   // The legend, line by line: the classes, the signs of the cards, what the width of an arrow is,
-  // what an arrow without a number is while every number is drawn, and “inside”; no link to the library
-  // that draws the map.
-  const waiting = /números? não desenhad/.test(
-    (await map.locator('.map-head-undrawn').textContent()) ?? '',
+  // what an arrow without a number is while every number is drawn, “inside”, and the arrows and numbers
+  // that wait for the focus; no link to the library that draws the map.
+  const waiting = (await legendLines(map)).includes(
+    'Alguns números só aparecem com o ponteiro ou o foco num cartão',
   );
   await map.locator('.canvas-legend summary').click();
   await expect(map.locator('.canvas-legend > div > *')).toHaveText([
@@ -252,6 +256,8 @@ test('23 arrows between seven items: no number over another number or over a car
     'Seta mais grossa: mais referências',
     ...(waiting ? [] : ['Seta sem número: 1 referência']),
     '“dentro” num cartão: referências entre os arquivos dele',
+    'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
+    ...(waiting ? ['Alguns números só aparecem com o ponteiro ou o foco num cartão'] : []),
   ]);
   await expect(map.locator('.canvas-legend a')).toHaveCount(0);
 });
@@ -278,8 +284,10 @@ test('sixty folders that all reference each other: cards apart, the arrows count
   expect(rest.cards).toBe(24);
   expect([rest.numberNumber, rest.numberCard, rest.cardCard, rest.astray]).toEqual([0, 0, 0, 0]);
   // 23 folders in one column reference each other: 506 arrows; the corridor draws the 16 with the
-  // most references at rest (each has one or two), the header line counts the others.
-  await expect(map.locator('.map-head-undrawn')).toContainText('490 setas não desenhadas');
+  // most references at rest (each has one or two); the legend says that the others wait.
+  expect(await legendLines(map)).toContain(
+    'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
+  );
   expect(rest.arrows).toBe(16 + 3);
   // The pointer on a folder lights its 22 arrows out and its 22 arrows in, numbers apart.
   const folder = map.locator('.react-flow__node-file', {
@@ -399,6 +407,20 @@ const zoomOf = (map: Locator) =>
   map
     .locator('.react-flow__viewport')
     .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
+/** Some card of the map lies, even in part, outside the area of the map. */
+const outOfView = (map: Locator) =>
+  map.evaluate((element) => {
+    const area = element.querySelector('.folder-map-area')!.getBoundingClientRect();
+    return [...element.querySelectorAll('.react-flow__node-file')].some((card) => {
+      const rect = card.getBoundingClientRect();
+      return (
+        rect.left < area.left - 2 ||
+        rect.right > area.right + 2 ||
+        rect.top < area.top - 2 ||
+        rect.bottom > area.bottom + 2
+      );
+    });
+  });
 /** The size, in px of the screen, of the smallest text of a card: CSS size × zoom × device pixel ratio. */
 const smallestOnScreen = async (map: Locator) =>
   (await map
@@ -408,18 +430,19 @@ const smallestOnScreen = async (map: Locator) =>
       (element) => parseFloat(getComputedStyle(element).fontSize) * window.devicePixelRatio,
     )) * (await zoomOf(map));
 
-test('a view narrower than the map on a screen without scaling: the map of a folder opens at 100%, where the text of its cards keeps 11 px of the screen, and says what is out of view', async ({
+test('a view narrower than the map on a screen without scaling: the map of a folder opens at 100%, where the text of its cards keeps 11 px of the screen, and Enquadrar shows what is out of view', async ({
   page,
 }) => {
   const map = await narrowMap(page, { width: 1512, height: 671 });
   expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
   expect(await zoomOf(map)).toBe(1);
   expect(await smallestOnScreen(map)).toBe(11);
-  // The map is wider than its view: the header line says part of it is out of view, and a click
-  // there frames it all, smaller.
-  await expect(map.locator('.canvas-offscreen')).toHaveCount(1);
-  await map.locator('.canvas-offscreen').click();
+  // The map is wider than its view, and nothing says so on the map: "Enquadrar" frames it all, smaller.
+  expect(await outOfView(map)).toBe(true);
+  await expect(map.locator('.map-notes')).toHaveCount(0);
+  await map.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
   await expect.poll(() => zoomOf(map)).toBeLessThan(1);
+  await expect.poll(() => outOfView(map)).toBe(false);
 });
 
 test.describe('a screen scaled to 125%', () => {
@@ -440,7 +463,7 @@ test.describe('a screen scaled to 125%', () => {
       .locator('.react-flow__node-file', { has: page.locator('strong', { hasText: /^tools$/ }) })
       .boundingBox())!;
     expect(tools.x + tools.width).toBeLessThanOrEqual(area.x + area.width);
-    await expect(map.locator('.canvas-offscreen')).toHaveCount(0);
+    expect(await outOfView(map)).toBe(false);
   });
 });
 
@@ -462,7 +485,7 @@ for (const scale of [1, 1.25])
       const onScreen = await smallestOnScreen(map);
       expect(onScreen).toBeGreaterThanOrEqual(11);
       expect(onScreen).toBeLessThan(11.15);
-      await expect(map.locator('.canvas-offscreen')).toHaveCount(1);
+      expect(await outOfView(map)).toBe(true);
     });
   });
 
@@ -490,8 +513,8 @@ test('a small window frames every column, also when the second one starts far do
   // The place of the cards of the second column is inside the area, left and right.
   expect(second.x).toBeGreaterThanOrEqual(area.x);
   expect(second.x + second.width).toBeLessThanOrEqual(area.x + area.width + 1);
-  // Its card is below the rows in view: the header line says part of the map is out of view.
-  await expect(map.locator('.canvas-offscreen')).toHaveCount(1);
+  // Its card is below the rows in view, reached by dragging.
+  expect(await outOfView(map)).toBe(true);
   const found = await room(map);
   expect([found.numberNumber, found.numberCard, found.cardCard, found.astray]).toEqual([
     0, 0, 0, 0,

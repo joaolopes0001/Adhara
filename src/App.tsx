@@ -2096,7 +2096,7 @@ export default function App() {
    * The right side of the bottom bar never reaches the tools: it has only the room they leave. The project's
    * name in "Editing on" shrinks first, down to STATUS_NAME_EM; then the line and column leave, then
    * "Editing on" (or "N unsaved"), whole; "Partial scan" stays. Measured from the widths as if all
-   * were on the line, as the map's header line does, so it does not flicker.
+   * were on the line, so it does not flicker.
    */
   const fitStatus = useCallback(() => {
     const bar = statusRef.current;

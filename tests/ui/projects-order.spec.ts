@@ -527,7 +527,7 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   expect(errors).toEqual([]);
 });
 
-test('map: a small view says when part of the map lies outside it, and "Enquadrar" shows the whole map', async ({
+test('map: in a small view, part of the map lies outside it, and "Enquadrar" shows the whole map under its corners', async ({
   page,
 }) => {
   const base = mkdtempSync(join(tmpdir(), 'aae-offscreen-'));
@@ -548,35 +548,33 @@ test('map: a small view says when part of the map lies outside it, and "Enquadra
   await showFileMap(page);
   const pane = page.locator('.scope-pane');
   await expect(pane.locator('.react-flow__node-file')).toHaveCount(11);
-  // A wide view frames every column; this map is taller than the view, so it says so.
+  // A wide view frames every column; this map is taller than the small view, and nothing on the map says
+  // so: "Enquadrar", in its corner, shows it all.
   await page.setViewportSize({ width: 749, height: 396 });
-  // Said in the header line of the map: "Enquadrar" as a link, described by the warning.
-  const hint = pane.locator('.map-head .canvas-offscreen');
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveAccessibleName('Enquadrar mapa');
-  await expect(hint).toHaveAccessibleDescription('Parte do mapa fora da vista');
-  await page.screenshot({ path: test.info().outputPath('map-offscreen-hint.png') });
-  await hint.click();
-  await expect(hint).toHaveCount(0);
   const allInside = () =>
     pane.evaluate((element) => {
       const canvas = element.querySelector('.react-flow')!.getBoundingClientRect();
+      // The band of the corners at the top of the map stays free of cards.
       return [...element.querySelectorAll('.react-flow__node-file')].every((tile) => {
         const box = tile.getBoundingClientRect();
         return (
-          box.top >= canvas.top - 1 &&
+          box.top >= canvas.top + 32 - 1 &&
           box.bottom <= canvas.bottom + 1 &&
           box.left >= canvas.left - 1 &&
           box.right <= canvas.right + 1
         );
       });
     });
+  await expect.poll(allInside).toBe(false);
+  await expect(page.getByText('Parte do mapa fora da vista')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('map-out-of-view.png') });
+  await pane.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
   await expect.poll(allInside).toBe(true);
-  // A map that fits says nothing.
+  // A map that fits says nothing either.
   await page.setViewportSize({ width: 1536, height: 960 });
   await page.locator('.tree-item', { hasText: /^nota-1\.md$/ }).click();
   await expect(pane.locator('.file-tile.focused')).toContainText('nota-1.md');
   await expect.poll(allInside).toBe(true);
-  await expect(pane.locator('.canvas-offscreen')).toHaveCount(0);
+  await expect(pane.locator('.map-notes')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

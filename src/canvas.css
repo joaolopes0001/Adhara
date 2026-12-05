@@ -1,5 +1,5 @@
-/* A map is its header line, then its area: nothing with text but the cards and the labels of the
-   arrows is drawn over the area. */
+/* A map is its area, with its corners over the top band (MapCorners.tsx): the framing keeps that band,
+   CORNER_ROOM px, free of cards. */
 .contextual-canvas {
   display: flex;
   flex-direction: column;
@@ -9,119 +9,114 @@
   flex: 1;
   min-height: 0;
 }
-/* The header line (MapHeader.tsx): the place and the height of the header of the Estrutura (30 px and
-   its 1 px line; 24 px in a low window), one line that never wraps. What has no room leaves whole for
-   the "…" at its end, as in the top bar; the name and then what was not drawn give way last, with an
-   ellipsis. */
-html .contextual-canvas > .map-head {
-  position: relative;
+/* The two corners on one line: what the map leaves out on the left, the controls on the right. The line
+   lets the pointer through to the map; only its notes and controls take it. A note cut ends in an
+   ellipsis and is whole in its tooltip. */
+html .contextual-canvas .map-corners {
+  position: absolute;
   z-index: 6;
-  flex: none;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+html .map-corners > * {
+  pointer-events: auto;
+}
+html .map-corners .map-notes {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 31px;
-  padding: 0 8px 0 10px;
-  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
   background: var(--surface);
   color: var(--muted);
   font-size: var(--fs-meta);
   white-space: nowrap;
-  overflow-x: clip;
 }
-html .map-head > .canvas-caption {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+html .map-corners .map-notes > span {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-html .map-head .map-head-label {
+html .map-corners .map-controls {
+  flex: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  min-width: 0;
-  color: var(--text);
+  margin-left: auto;
 }
-html .map-head .map-head-label > svg {
-  color: var(--muted);
-}
-html .map-head .map-head-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-html .map-head .map-head-count {
-  flex: none;
-}
-html .map-head .map-head-undrawn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* An item of its "…" menu keeps one line: cut with an ellipsis, whole in its tooltip. */
-html .map-head .dock-menu button > span:not(.menu-icon-slot) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Out of the line: still measured, out of view and of the keyboard; the "…" menu lists it. */
-html .map-head [data-hidden] {
-  position: absolute;
-  left: 0;
-  top: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-/* The buttons of the line are the quiet buttons of the top bar: icon and name, a soft fill on hover. */
-html .map-head > :is(.map-head-undrawn, .canvas-legend, .map-zoom, .map-tool, .map-more) {
-  flex: none;
-}
-html[data-theme] .map-head :is(.map-tool, .canvas-legend > summary, .map-more .bar-menu) {
+/* The buttons: icons in a group with the outline of the Estrutura | Mapa switch, the quiet fill of the top
+   bar on hover. */
+html .map-corners .map-zoom {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   height: 24px;
-  min-height: 24px;
-  padding: 0 6px;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 4px;
+  background: var(--surface);
+}
+html[data-theme] .map-corners :is(.map-tool, .canvas-legend > summary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
   background: transparent;
   color: var(--text);
   font-size: var(--fs-meta);
   line-height: 1;
   cursor: pointer;
 }
-html[data-theme]
-  .map-head
-  :is(.map-tool:not(:disabled), .canvas-legend > summary, .map-more .bar-menu):hover {
+html[data-theme] .map-corners .map-tool {
+  width: 24px;
+}
+html[data-theme] .map-corners .map-tool + .map-tool {
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+html[data-theme] .map-corners :is(.map-tool:not(:disabled), .canvas-legend > summary):hover {
   background: var(--scope-soft);
 }
-html[data-theme]
-  .map-head
-  :is(.map-tool, .canvas-legend > summary, .map-more .bar-menu):focus-visible {
+html[data-theme] .map-corners :is(.map-tool, .canvas-legend > summary):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-html[data-theme] .map-head .map-more .bar-menu.active {
-  background: var(--scope-soft);
-  color: var(--accent);
+html[data-theme] .map-corners .map-tool:disabled {
+  color: var(--muted);
+  cursor: default;
 }
-html .map-head .canvas-legend > summary {
+html .map-corners .canvas-legend {
+  position: relative;
+}
+html[data-theme] .map-corners .canvas-legend > summary {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
   list-style: none;
 }
-html .map-head .canvas-legend > summary::-webkit-details-marker {
+html .map-corners .canvas-legend > summary::-webkit-details-marker {
   display: none;
 }
 /* A narrow map: the legend is its icon until it is opened. */
 .contextual-canvas.compact-context .canvas-legend-label {
   display: none;
 }
-html .map-head .canvas-legend {
-  position: relative;
-}
-html .map-head .canvas-legend > div {
+html .map-corners .canvas-legend > div {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
@@ -135,62 +130,13 @@ html .map-head .canvas-legend > div {
   color: var(--muted);
   white-space: nowrap;
 }
-html .map-head .canvas-legend > div > span {
+html .map-corners .canvas-legend > div > span {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-html .map-head .canvas-legend > div > small {
+html .map-corners .canvas-legend > div > small {
   font-size: var(--fs-meta);
-}
-/* − 100% +: one group with the outline of the Estrutura | Mapa switch. */
-html .map-head .map-zoom {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-html[data-theme] .map-head .map-zoom .map-tool {
-  justify-content: center;
-  width: 24px;
-  margin: -1px 0;
-  padding: 0;
-}
-/* A 1 px line in the gap between the legend, the zoom, "Fit" and "Focus selection". */
-html .map-head > :is(.map-zoom, .map-fit, .focus-selection):not([data-hidden]) {
-  position: relative;
-}
-html .map-head > :is(.map-zoom, .map-fit, .focus-selection)::before {
-  content: '';
-  position: absolute;
-  top: 5px;
-  bottom: 5px;
-  left: -5px;
-  width: 1px;
-  background: var(--line);
-  pointer-events: none;
-}
-html .map-head > .map-zoom::before {
-  top: 4px;
-  bottom: 4px;
-  left: -6px;
-}
-/* Part of the map out of view: "Enquadrar" in the colour and with the underline of a link. */
-html[data-theme] .map-head .map-fit.canvas-offscreen {
-  color: var(--accent);
-}
-html[data-theme] .map-head .map-fit.canvas-offscreen > span {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-html[data-theme] .map-head .map-fit.canvas-offscreen:hover > span {
-  text-decoration-thickness: 2px;
-}
-@media (max-height: 550px) {
-  html .contextual-canvas > .map-head {
-    height: 25px;
-  }
 }
 .contextual-canvas .canvas-lanes {
   display: grid;

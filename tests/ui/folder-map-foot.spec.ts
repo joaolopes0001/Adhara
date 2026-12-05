@@ -59,9 +59,9 @@ test('the map of a folder ends at the foot of the view: the items without arrows
   });
   expect(foot.next).toBe(true);
   expect(foot.gap).toBeLessThanOrEqual(1);
-  // Nothing is left out of this drawing, so the header says nothing about it; the legend says what an
+  // Nothing is left out of this drawing, so the corner says nothing about it; the legend says what an
   // arrow without a number is.
-  await expect(view.locator('.map-head-undrawn')).toHaveCount(0);
+  await expect(view.locator('.map-notes')).toHaveCount(0);
   await view.locator('.canvas-legend summary').click();
   await expect(
     view.locator('.canvas-legend > div > small', { hasText: 'Seta sem número: 1 referência' }),

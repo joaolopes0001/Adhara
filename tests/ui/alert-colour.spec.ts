@@ -371,7 +371,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     const note = page.locator('.folder-partial');
     await expect(note).toBeVisible();
     expect(await colorOf(note)).toBe(await toneColor(page, 'warning'));
-    await noAlertIcon([page.locator('.canvas-caption')]);
+    await noAlertIcon([page.locator('.map-notes')]);
     await page
       .locator('#top-view-mode')
       .getByRole('button', { name: /^Estrutura de / })

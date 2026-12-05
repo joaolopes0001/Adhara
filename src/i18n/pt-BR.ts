@@ -993,10 +993,7 @@ export const ptBR: Pack = {
   'Folder {label}. {details}': 'Pasta {label}. {details}',
   'Empty folder.': 'Pasta vazia.',
 
-  // Header line of a map and the selected card (src/MapHeader.tsx, src/Canvas.tsx)
-  'Trace + context': 'Caminho + contexto',
-  'Only the filter': 'Somente o filtro',
-  'Filter highlighted · other relations dimmed': 'Filtro em destaque · demais relações atenuadas',
+  // Corners of a map and the selected card (src/MapCorners.tsx, src/Canvas.tsx)
   '+{count} in the inspector': '+{count} no inspetor',
   '+{count} not on the map: items of this folder in the inspector':
     '+{count} fora do mapa: itens desta pasta no inspetor',
@@ -1006,21 +1003,17 @@ export const ptBR: Pack = {
   'Legend': 'Legenda',
   'Reference direction': 'Direção da referência',
   'Thicker arrow: more references': 'Seta mais grossa: mais referências',
-  'Zoom of the map': 'Zoom do mapa',
+  'Map controls': 'Controles do mapa',
   'Zoom out of the map': 'Afastar mapa',
   'Zoom in on the map': 'Aproximar mapa',
   'Zoom out of the map · {percent}': 'Afastar mapa · {percent}',
   'Zoom in on the map · {percent}': 'Aproximar mapa · {percent}',
-  'Fit': 'Enquadrar',
   'Fit the map': 'Enquadrar mapa',
-  'Part of the map out of view': 'Parte do mapa fora da vista',
-  'Part of the map out of view · Fit': 'Parte do mapa fora da vista · Enquadrar',
-  'Part of the map out of view. Fit shows the whole map, smaller.':
-    'Parte do mapa fora da vista. Enquadrar mostra o mapa inteiro, menor.',
   'Focus selection': 'Focar seleção',
-  'More map controls': 'Mais controles do mapa',
-  'Controls and counts of the map that have no room on this line':
-    'Controles e contagens do mapa que não cabem nesta linha',
+  'Some arrows only appear with the pointer or the focus on a card':
+    'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
+  'Some numbers only appear with the pointer or the focus on a card':
+    'Alguns números só aparecem com o ponteiro ou o foco num cartão',
   'Open inspector': 'Abrir inspetor',
   'Text, relations and evidence of this file in the inspector (Enter on the card)':
     'Texto, relações e evidências deste arquivo no inspetor (Enter no cartão)',
@@ -1065,12 +1058,6 @@ export const ptBR: Pack = {
   'Arrow without a number: 1 reference': 'Seta sem número: 1 referência',
   '{count} item over the card limit | {count} items over the card limit':
     '{count} item além do limite de cartões | {count} itens além do limite de cartões',
-  '{count} arrow not drawn | {count} arrows not drawn':
-    '{count} seta não desenhada | {count} setas não desenhadas',
-  '{count} number not drawn | {count} numbers not drawn':
-    '{count} número não desenhado | {count} números não desenhados',
-  'Drawn while the pointer or the keyboard focus is on one of their items':
-    'Desenhadas enquanto o ponteiro ou o foco do teclado está num dos itens delas',
   'This folder has no items in this scan.': 'Esta pasta não tem itens nesta leitura.',
   'No references between the items of this folder.':
     'Nenhuma referência entre os itens desta pasta.',

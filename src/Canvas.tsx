@@ -28,7 +28,6 @@ import type {
   KeyboardEvent,
   MouseEvent as ReactMouseEvent,
   MutableRefObject,
-  ReactNode,
 } from 'react';
 import type { Edge, EdgeProps, Node, NodeProps, ReactFlowInstance, Viewport } from '@xyflow/react';
 import { FileText, Folder, NotebookPen, PanelRight, X } from 'lucide-react';
@@ -69,8 +68,8 @@ import type { Translator } from './i18n';
 import { relationEvidence } from './serverText';
 import { writtenPath } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
-import { MapHeader, zoomStore } from './MapHeader';
-import type { ZoomStore } from './MapHeader';
+import { CORNER_ROOM, MapCorners, zoomStore } from './MapCorners';
+import type { MapNote, ZoomStore } from './MapCorners';
 import { MAP_GLIDE_MS, reducedMotion } from './theme';
 import '@xyflow/react/dist/style.css';
 import './canvas.css';
@@ -343,15 +342,17 @@ const fileReadableZoom = () => READABLE_ZOOM;
  * columns, the start of a path), then only the rows that fit at that zoom are framed.
  */
 function fitReadable(
-  flow: Pick<ReactFlowInstance, 'getInternalNode' | 'fitView' | 'setViewport'>,
+  flow: Pick<ReactFlowInstance, 'getInternalNode' | 'getNodes' | 'getNodesBounds' | 'setViewport'>,
   ids: string[],
   width: number,
-  height: number,
+  fullHeight: number,
   duration = 0,
   padding = FIT_PADDING,
   everyColumn = false,
   least = READABLE_ZOOM,
 ) {
+  // The band of the corners stays free of cards: the framing is that of the area under it.
+  const height = Math.max(1, fullHeight - CORNER_ROOM);
   const boxes = ids
     .map((id) => flow.getInternalNode(id))
     .filter((node) => !!node)
@@ -363,7 +364,18 @@ function fitReadable(
       height: node.measured.height || 125,
     }));
   if (!boxes.length) {
-    void flow.fitView({ padding, minZoom: least, maxZoom: Math.max(1, least), duration });
+    const nodes = flow.getNodes().filter((node) => !node.hidden);
+    if (nodes.length)
+      frameBounds(
+        flow,
+        flow.getNodesBounds(nodes),
+        width,
+        fullHeight,
+        least,
+        Math.max(1, least),
+        padding,
+        duration,
+      );
     return;
   }
   // Same usable area as React Flow's numeric padding.
@@ -400,10 +412,28 @@ function fitReadable(
         : Math.max(...framed.map((box) => box.x + box.width))) - x,
     height: bottom - top,
   };
-  void flow.setViewport(
-    getViewportForBounds(bounds, width, height, least, Math.max(1, least), padding),
-    { duration },
+  frameBounds(flow, bounds, width, fullHeight, least, Math.max(1, least), padding, duration);
+}
+/** Frames `bounds` in the area of the map under the band of its corners. */
+function frameBounds(
+  flow: Pick<ReactFlowInstance, 'setViewport'>,
+  bounds: { x: number; y: number; width: number; height: number },
+  width: number,
+  height: number,
+  minZoom: number,
+  maxZoom: number,
+  padding: number,
+  duration: number,
+) {
+  const viewport = getViewportForBounds(
+    bounds,
+    width,
+    Math.max(1, height - CORNER_ROOM),
+    minZoom,
+    maxZoom,
+    padding,
   );
+  void flow.setViewport({ ...viewport, y: viewport.y + CORNER_ROOM }, { duration });
 }
 const glideDuration = () => (reducedMotion() ? 0 : MAP_GLIDE_MS);
 
@@ -465,41 +495,7 @@ function AutoFocus({
   return null;
 }
 
-/**
- * Tells whether some file of the map lies (even partly) outside the visible area: framing by width keeps
- * every column but can leave the last rows below a small pane.
- */
-function OffscreenWatch({ onChange }: { onChange: (outside: boolean) => void }) {
-  const outside = useStore((state) => {
-    const [x, y, zoom] = state.transform;
-    if (!state.width || !state.height || !zoom) return false;
-    const left = -x / zoom,
-      top = -y / zoom,
-      right = left + state.width / zoom,
-      bottom = top + state.height / zoom;
-    for (const node of state.nodeLookup.values()) {
-      // In the map of a folder, the lanes outside its columns count too (their `room` nodes).
-      if (!['file', 'outside', 'inbound', 'room'].includes(node.type ?? '') || node.hidden)
-        continue;
-      const width = node.measured.width ?? 0,
-        height = node.measured.height ?? 0;
-      if (!width || !height) continue;
-      const { x: nodeX, y: nodeY } = node.internals.positionAbsolute;
-      if (
-        nodeX < left - 2 ||
-        nodeY < top - 2 ||
-        nodeX + width > right + 2 ||
-        nodeY + height > bottom + 2
-      )
-        return true;
-    }
-    return false;
-  });
-  useEffect(() => onChange(outside), [outside, onChange]);
-  return null;
-}
-
-/** Hands the zoom of the map to its header line, which shows it beside "−" and "+". */
+/** Hands the zoom of the map to its corner, which says it in the tooltips of "−" and "+". */
 function ZoomWatch({ zoom }: { zoom: ZoomStore }) {
   const value = useStore((state) => state.transform[2]);
   useEffect(() => zoom.set(value), [value, zoom]);
@@ -564,8 +560,6 @@ export default function Canvas({
     if (instanceRef.current) lastViewport.current = instanceRef.current.getViewport();
   }
   const [bundleId, setBundleId] = useState('');
-  // Part of the map outside the view after the automatic framing (not after the user's pan or zoom).
-  const [offscreen, setOffscreen] = useState(false);
   const [zoom] = useState(zoomStore);
   const containerRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -1209,7 +1203,6 @@ export default function Canvas({
             : ''
         }
       />
-      <OffscreenWatch onChange={setOffscreen} />
       <ZoomWatch zoom={zoom} />
     </ReactFlow>
   );
@@ -1218,81 +1211,84 @@ export default function Canvas({
     manualViewport.current = true;
     void (closer ? instanceRef.current?.zoomIn() : instanceRef.current?.zoomOut());
   };
-  /** "Fit": the whole map in the view, smaller. */
+  /** "Fit": the whole map in the view, smaller, under the band of the corners. */
   const fitAll = () => {
+    const flow = instanceRef.current;
+    if (!flow) return;
     manualViewport.current = true;
-    setOffscreen(false);
-    void instanceRef.current?.fitView({ padding: 0.1, maxZoom: 1, duration: glideDuration() });
+    const nodes = flow.getNodes().filter((node) => !node.hidden);
+    if (!nodes.length) return;
+    frameBounds(
+      flow,
+      flow.getNodesBounds(nodes),
+      areaRef.current?.clientWidth || 800,
+      areaRef.current?.clientHeight || 400,
+      MIN_ZOOM,
+      1,
+      0.1,
+      glideDuration(),
+    );
   };
-  const header = (
-    label: string,
-    count: string,
-    countTitle: string,
+  const corners = (
+    notes: MapNote[],
     {
-      note,
       drawn = true,
-      undrawn,
-      undrawnTitle,
       unnumbered = false,
+      hiddenArrows = false,
+      hiddenNumbers = false,
     }: {
-      note?: ReactNode;
       drawn?: boolean;
-      undrawn?: string;
-      undrawnTitle?: string;
       unnumbered?: boolean;
+      hiddenArrows?: boolean;
+      hiddenNumbers?: boolean;
     } = {},
   ) => (
-    <MapHeader
-      label={label}
-      note={note}
-      count={count}
-      countTitle={countTitle}
-      undrawn={undrawn}
-      undrawnTitle={undrawnTitle}
+    <MapCorners
+      notes={notes}
       drawn={drawn}
       summed={!!folder}
       unnumbered={unnumbered}
+      hiddenArrows={hiddenArrows}
+      hiddenNumbers={hiddenNumbers}
       zoom={zoom}
       minZoom={MIN_ZOOM}
       maxZoom={MAX_ZOOM}
       onZoomIn={() => zoomBy(true)}
       onZoomOut={() => zoomBy(false)}
-      outside={offscreen}
       onFit={fitAll}
       onFocus={selected ? () => focus(instanceRef.current) : undefined}
     />
   );
   if (folder) {
     const { sums, layout: placed } = folder;
-    // The counts of the folder are in the Summary; the line only says what the drawing leaves out: the
-    // cards beyond the limit, and the arrows and the numbers that wait for the focus on one of their cards.
-    const waiting = placed.undrawn.length + placed.quiet;
-    const undrawn = [
-      placed.omitted.length > 0 &&
-        pluralOf(
-          placed.omitted.length,
-          '{count} item over the card limit',
-          '{count} items over the card limit',
-        ),
-      placed.undrawn.length > 0 &&
-        pluralOf(placed.undrawn.length, '{count} arrow not drawn', '{count} arrows not drawn'),
-      placed.quiet > 0 &&
-        pluralOf(placed.quiet, '{count} number not drawn', '{count} numbers not drawn'),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    const undrawnTitle = [
-      placed.omitted.length > 0 &&
-        pluralOf(
-          placed.hidden,
-          'Items left out of the map by its limit of {limit} cards, with {count} reference',
-          'Items left out of the map by its limit of {limit} cards, with {count} references',
-          { limit: placed.shown.length },
-        ),
-      waiting > 0 && t('Drawn while the pointer or the keyboard focus is on one of their items'),
-    ]
-      .filter(Boolean)
-      .join('\n');
+    // The counts of the folder are in the Summary; the corner only says what the map leaves out by its limit
+    // of cards, and a partial scan. The arrows and the numbers that wait for the focus on one of their cards
+    // are said by the legend.
+    const omitted = pluralOf(
+      placed.omitted.length,
+      '{count} item over the card limit',
+      '{count} items over the card limit',
+    );
+    const notes: MapNote[] = [
+      ...(placed.omitted.length
+        ? [
+            {
+              key: 'omitted',
+              text: omitted,
+              title: [
+                omitted,
+                pluralOf(
+                  placed.hidden,
+                  'Items left out of the map by its limit of {limit} cards, with {count} reference',
+                  'Items left out of the map by its limit of {limit} cards, with {count} references',
+                  { limit: placed.shown.length },
+                ),
+              ].join('\n'),
+            },
+          ]
+        : []),
+      ...(folder.partial ? [{ key: 'partial', text: <PartialNote /> }] : []),
+    ];
     return (
       <div
         ref={containerRef}
@@ -1300,14 +1296,13 @@ export default function Canvas({
         data-crossings={placed.crossings}
         {...tileEvents}
       >
-        {header('', '', '', {
-          note: folder.partial ? <PartialNote /> : undefined,
-          drawn: placed.cards.length > 0,
-          undrawn: undrawn || undefined,
-          undrawnTitle,
-          unnumbered: placed.routes.length > 0 && !placed.quiet,
-        })}
         <div className="map-area folder-map-area" ref={areaRef}>
+          {corners(notes, {
+            drawn: placed.cards.length > 0,
+            unnumbered: placed.routes.length > 0 && !placed.quiet,
+            hiddenArrows: placed.undrawn.length > 0,
+            hiddenNumbers: placed.quiet > 0,
+          })}
           {placed.cards.length ? (
             <>
               <ArrowHead id={head} />
@@ -1344,27 +1339,26 @@ export default function Canvas({
       className={`canvas-wrap contextual-canvas ${compact ? 'compact-context' : ''}`}
       {...tileEvents}
     >
-      {header(
-        // Only a map that is not the usual one says what it shows: the cards are on the screen.
-        filter
-          ? isolate
-            ? t('Only the filter')
-            : t('Filter highlighted · other relations dimmed')
-          : trace?.found
-            ? t('Trace + context')
-            : '',
-        graph.hidden > 0 ? t('+{count} in the inspector', { count: graph.hidden }) : '',
-        graph.hidden === 0
-          ? ''
-          : overviewPath && !selected && !trace
-            ? t('+{count} not on the map: items of this folder in the inspector', {
-                count: graph.hidden,
-              })
-            : t('+{count} not on the map: relations of the file in the inspector', {
-                count: graph.hidden,
-              }),
-      )}
       <div className="map-area" ref={areaRef}>
+        {corners(
+          graph.hidden > 0
+            ? [
+                {
+                  key: 'inspector',
+                  text: t('+{count} in the inspector', { count: graph.hidden }),
+                  // The items of a folder or the relations of the file: what the inspector lists.
+                  title:
+                    overviewPath && !selected && !trace
+                      ? t('+{count} not on the map: items of this folder in the inspector', {
+                          count: graph.hidden,
+                        })
+                      : t('+{count} not on the map: relations of the file in the inspector', {
+                          count: graph.hidden,
+                        }),
+                },
+              ]
+            : [],
+        )}
         {flow}
         {activeBundle && (
           <section className="canvas-evidence-picker" aria-label={t('Evidence of the arrow')}>
