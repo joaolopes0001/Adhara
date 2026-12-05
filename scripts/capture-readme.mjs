@@ -119,7 +119,11 @@ try {
     });
     if (opened.status() !== 200) throw new Error(`Opening the project failed: ${opened.status()}`);
     await page.reload();
-    await expect(page.getByText('5 of 5 files read')).toBeVisible();
+    // The app opens on Home, the list of projects; its row enters the project.
+    await page.locator('.home-row.is-folder .structure-open').first().click();
+    await expect(page.locator('.home-list')).toHaveCount(0);
+    // The three missing targets of the fixture: the scan is complete and is the expected one.
+    await expect(page.getByRole('button', { name: 'Audit', exact: true })).toHaveText('Audit · 3');
     if (toggle) {
       await page.locator('.app-header').getByRole('button', { name: 'More', exact: true }).click();
       await page
@@ -135,13 +139,23 @@ try {
       await page.getByLabel('Clear search').click();
       await page.waitForTimeout(800);
     };
+    const mode = async (name) => {
+      const button = page.locator('#top-view-mode').getByRole('button', { name });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    };
     await select('AGENTS', 'AGENTS.md', 'AGENTS.md');
-    await page.getByText('Structure', { exact: true }).first().click();
+    await mode(/^Structure of /);
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `structure-${theme}.png`) });
 
+    // Map shows the folder of the selected file, with its card marked; a click on that card shows the
+    // map of the file, the scene of the README image.
     await select('docs/launch', 'launch.md', 'docs/launch.md');
-    await page.getByText('Map', { exact: true }).first().click();
+    await mode(/^Map of /);
+    await page.locator('.folder-map .file-tile.item-tile.focused').first().click();
+    await expect(page.locator('.folder-map')).toHaveCount(0);
+    await expect(page.locator('.inspector')).toContainText('Broken reference');
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `observation-${theme}.png`) });
 

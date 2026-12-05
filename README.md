@@ -17,8 +17,10 @@ An agent's architecture lives in files that cite each other: instructions, memor
 ## What it does
 
 - **Inspect.** A file tree, search, a folder **Structure** and a **Map** of each file's incoming and outgoing relations, with the evidence for each. The map is always contextual, never one global graph. Up to 12 projects can be open at once, with parent/child relations and nesting level.
+- **Harness conventions.** A harness loads some files with no link to them. Adhara knows which from fixed, versioned tables: one for Claude Code and its plugins (`CLAUDE.local.md` and the rules, skills, subagents and commands in `.claude/`, for example) and one for the `AGENTS.md` convention as the agents.md site and the Codex docs describe it. Another harness that reads `AGENTS.md` may load other files. The scan starts from these files, so a rule that nothing links to still counts as reachable. The inspector says who loads each file and when (“Loaded by Claude Code · always”), and a hook in the Claude Code settings or in a plugin appears as a **Hook** relation to its script.
 - **Trace.** The shortest path between two files, following the direction of the references or in both directions.
-- **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, invalid manifests, reading limits, documents with no path from the entry points, and structural signals such as cycles, repeated references and files with many outgoing links.
+- **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, references that resolve in another open project, hook scripts that are not executable, invalid manifests, reading limits, documents with no path from the entry points or from the files a harness loads on its own, and structural signals such as cycles, repeated references and files with many outgoing links.
+- **Summary.** Counts from the scan, in three tabs under the **Summary** button of the top bar: **Scan**, **Loaded** and **References**. **Loaded** lists the project files that Claude Code loads at the start of every session, including those it imports with `@`, and those the `AGENTS.md` convention loads, each with its size. It also lists what they load on demand, such as skills, subagents, commands and rules with `paths:`, and the hooks that run a script.
 - **Changes.** What changed on disk since a saved scan, by file, relation and observation. The saved scan survives restarts and moves forward only when you click **Save current scan**.
 - **New architecture.** Creates a new directory from explicit primitives and relations, which you review before anything is written. It never overwrites an existing directory.
 - **Edit (off by default).** Once you allow editing for a project, you can fix an existing Markdown document in the inspector. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
@@ -52,6 +54,8 @@ aae audit --root path/to/project --summary
 
 `--summary` keeps the status, the counts by code (`summary.byCode`), the files that cause and receive the most findings (`topSources`, `topTargets`) and the metrics. It leaves out the individual findings.
 
+Among the metrics, `metrics.mass.alwaysLoaded.byHarness` lists, for each harness table (`claude-code`, `agents-md`), the files loaded at the start of every session and their bytes, the same numbers the **Loaded** tab shows. The `conventions` block names the harness tables the scan used and the files each rule matched. `--no-conventions` turns the tables off.
+
 ### 2. Gate
 
 A broken reference is a `warning`, and a warning alone does not fail the audit. `--fail-on` makes the gate explicit:
@@ -82,7 +86,7 @@ aae audit --root path/to/project > after.json
 aae compare-audit --before before.json --after after.json --fail-on any
 ```
 
-`compare-audit` matches findings by a stable `id` and reports them as new, resolved or persisting. With `--fail-on`, only a new finding of a listed code fails. `--fail-on any` also fails on `audit-context-differs`, which is raised when the suite, the contract or the effective scope differ between the two reports. `compare-audit` refuses `--summary` reports with exit 2, because they carry no findings.
+`compare-audit` matches findings by a stable `id` and reports them as new, resolved or persisting. With `--fail-on`, only a new finding of a listed code fails. `--fail-on any` also fails on `audit-context-differs`, which is raised when the suite, the contract, the effective scope or the harness conventions differ between the two reports. The conventions differ when only one of the reports used `--no-conventions`, or when only one comes from before 2.1.0, when reports had no harness tables. `compare-audit` refuses `--summary` reports with exit 2, because they carry no findings.
 
 ### 4. Requirements bound to content
 
@@ -121,7 +125,7 @@ aae inventory --root path/to/project > inventory-after.json
 
 ### What the CLI does not tell you
 
-A static reference does not prove an agent followed it. Sizes are bytes, not tokens. You decide which lines are “required”, and the tool cannot check that choice against the real task. A file with no path by explicit reference (`unreachable`) is a candidate for review, not an error. `forbidden`, `maxReads` and `maxBytes` are validated but not measured by any command. The `freeze` snapshot covers the first root only, up to 200 texts, 256 KiB per text and 2 MiB in total.
+A static reference does not prove an agent followed it. The harness tables come from each harness's documentation, and the tool does not observe what a running harness loads. The `agents-md` table follows the `AGENTS.md` convention as the agents.md site and the Codex docs describe it, so a harness that reads `AGENTS.md` may load other files, and `@` imports are followed only under the Claude Code table. Sizes are bytes, not tokens. You decide which lines are “required”, and the tool cannot check that choice against the real task. A file with no path by explicit reference (`unreachable`) is a candidate for review, not an error. `forbidden`, `maxReads` and `maxBytes` are validated but not measured by any command. The `freeze` snapshot covers the first root only, up to 200 texts, 256 KiB per text and 2 MiB in total.
 
 The full reference is [docs/cli.md](docs/cli.md), along with `aae --help` and `aae schema`.
 
@@ -225,7 +229,7 @@ The app writes to your files in only two cases. Creating a new directory writes 
 
 ## Contributing
 
-Issues and pull requests in English are welcome. Report bugs and proposals in this repository's issues. Before sending code, read [CONTRIBUTING.md](CONTRIBUTING.md), which covers development, tests and the evidence policy, and the [code of conduct](CODE_OF_CONDUCT.md). Contributions are accepted under the MIT license, with no CLA or DCO.
+Issues and pull requests in English or Portuguese are welcome. Report bugs and proposals in this repository's issues. Before sending code, read [CONTRIBUTING.md](CONTRIBUTING.md), which covers development, tests and the evidence policy, and the [code of conduct](CODE_OF_CONDUCT.md). Contributions are accepted under the MIT license, with no CLA or DCO.
 
 If you contribute with a coding agent, the repository carries instructions for it:
 
