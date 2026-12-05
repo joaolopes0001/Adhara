@@ -261,15 +261,16 @@ for (const size of WINDOWS) {
         });
         note(`text-in-view ${W}`, textInView(after));
       } else {
-        // Fewer than eight lines in view: the area slides in 180 ms (140 to 220) to 187 px, the
-        // first line of text at the top of the area.
+        // Fewer than eight lines in view: the area slides in 180 ms (140 to 220) to 145 px, the
+        // first line of text at the top of the area (the meaning of the observation above it is in the
+        // tooltip of its title).
         const moved = samples.filter(([, scroll]) => scroll !== samples[0][1]);
         const first = samples.indexOf(moved[0]);
         const end = samples.findIndex(
           ([, scroll], index) => index >= first && scroll === after.scroll,
         );
         const duration = samples[end][0] - samples[first - 1][0];
-        expect(after.scroll).toBeCloseTo(187, 0);
+        expect(after.scroll).toBeCloseTo(145, 0);
         expect(Math.abs(after.editor!.textTop - after.area.y)).toBeLessThanOrEqual(TEXT);
         expect(duration).toBeGreaterThanOrEqual(140);
         expect(duration).toBeLessThanOrEqual(220);
