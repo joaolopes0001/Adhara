@@ -281,7 +281,7 @@ class StateErrorTests(unittest.TestCase):
         self.assertEqual(code, 200)
         warning = next(item for item in body['delta']['warnings'] if item['code'] == 'reference-not-saved')
         self.assertIn(f'Saved scan not written to the state directory of the app ({self.state}):', warning['message'])
-        self.assertIn(f'Referência não salva no diretório de estado do aplicativo ({self.state}):', portuguese(warning['message'], warning['messagePhrase']))
+        self.assertIn(f'Leitura salva não gravada no diretório de estado do aplicativo ({self.state}):', portuguese(warning['message'], warning['messagePhrase']))
         __import__('shutil').rmtree(self.state)
         code, body = self.post('/api/note', note)
         self.assertEqual(code, 400)

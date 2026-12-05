@@ -260,7 +260,7 @@ class SavedReferenceTests(unittest.TestCase):
         warning = next(item for item in delta['warnings'] if item['code'] == 'reference-not-saved')
         self.assertIn('disk full', warning['message'])
         self.assertIn('only until the server restarts', warning['message'])
-        self.assertEqual(portuguese(warning['message']), f'Referência não salva no diretório de estado do aplicativo ({self.state}): '
+        self.assertEqual(portuguese(warning['message']), f'Leitura salva não gravada no diretório de estado do aplicativo ({self.state}): '
                                                          'falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.')
         self.assertFalse(self.saved().exists())
         self.assertEqual(list((self.state / 'references').iterdir()), [])  # no temporary left behind
@@ -305,8 +305,8 @@ class SavedReferenceTests(unittest.TestCase):
             self.assertEqual([item['code'] for item in delta['warnings']], ['reference-update-not-saved'])
             self.assertIn('disk full', delta['warnings'][0]['message'])
             self.assertEqual(portuguese(delta['warnings'][0]['message']),
-                             f'A última atualização desta referência não foi salva no diretório de estado do aplicativo ({self.state}): '
-                             'falha de gravação (disco cheio). A comparação usa a referência salva antes dela; este aviso sai quando uma nova referência for salva.')
+                             f'A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo ({self.state}): '
+                             'falha de gravação (disco cheio). A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.')
         # Closing and reopening keeps it; a reference saved at last clears it, also after a restart.
         workspace = Workspace(self.state)
         workspace.close(str(self.root))

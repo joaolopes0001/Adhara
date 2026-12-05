@@ -183,7 +183,7 @@ function originLabel(root: DeltaRoot) {
         : t('first scan of this session');
   return root.referenceSaved || root.referenceOrigin === 'persisted'
     ? origin
-    : t('{origin}, not saved', { origin });
+    : t('{origin}, not written', { origin });
 }
 
 /** The name of the scope source a compare-audit note speaks of; undefined for a source this tool does not know. */
@@ -564,11 +564,9 @@ export default function ChangesPanel({
             {unsaved > 0 && (
               <span
                 className="changes-origin unsaved"
-                title={t(
-                  'It was not saved in the app state: valid only until the server restarts.',
-                )}
+                title={t('Not written to the app state: valid only until the server restarts.')}
               >
-                {t('not saved')}
+                {t('not written')}
               </span>
             )}
           </span>
@@ -602,7 +600,8 @@ export default function ChangesPanel({
           </button>
         </span>
       </div>
-      {confirmation && (
+      {/* Only once the state holds it: a write that failed is the warning below, never "saved". */}
+      {confirmation && !unsaved && (
         <p className="changes-confirmation" role="status">
           {t('Scan from {time} saved.', { time: readingTime(confirmation) })}
         </p>
@@ -651,17 +650,7 @@ export default function ChangesPanel({
         <summary>{t('About the saved scan')}</summary>
         <p>
           {t(
-            'Compares the saved scan with the latest scan of the disk; it does not say who changed anything or why.',
-          )}
-        </p>
-        <p>
-          {t(
-            'The first scan of each project is saved, and only “Save current scan” replaces it. It is kept in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.',
-          )}
-        </p>
-        <p>
-          {t(
-            'An observation is the same in both scans when the code, the file and the written target match, without the line number.',
+            'Saved at the first scan of each project; only “Save current scan” replaces it. Kept in the app state, without the text of the documents, also after the server restarts; forgetting the project deletes it.',
           )}
         </p>
       </details>

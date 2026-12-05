@@ -66,7 +66,7 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
     },
   };
   expect(wordPhrase('pt', packs, nested)).toBe(
-    'Referência não salva no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.',
+    'Leitura salva não gravada no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.',
   );
   // A sentence the pack lacks keeps its English and still words what it holds.
   expect(
@@ -124,10 +124,22 @@ test('server text: each phrase with two or more parameters puts them where the e
     readFileSync('tests/server_phrases_before_english.json', 'utf8'),
   );
   expect(Object.keys(before)).toHaveLength(46);
-  for (const [phrase, portuguese] of Object.entries(before))
-    expect(wordPhrase('pt', packs, { phrase, params: placeholders(phrase) }), phrase).toBe(
-      portuguese,
-    );
+  // The three about a saved scan that was not written or deleted now say "leitura salva", the glossary's
+  // name for it; their parameters stay in the same order.
+  const reworded = [
+    'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
+    'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
+    'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
+  ];
+  const order = (text: string) => [...text.matchAll(/«(\w+)»/g)].map(([, name]) => name);
+  for (const [phrase, portuguese] of Object.entries(before)) {
+    const now = wordPhrase('pt', packs, { phrase, params: placeholders(phrase) });
+    if (!reworded.includes(phrase)) expect(now, phrase).toBe(portuguese);
+    else {
+      expect(now, phrase).not.toBe(portuguese);
+      expect(order(now), phrase).toEqual(order(portuguese));
+    }
+  }
 });
 
 type SavedFinding = {
@@ -254,7 +266,7 @@ test('server text: a reason an earlier server saved is never read: as it came in
     phrase.params.reason.earlier = reason;
     expect(inLanguage('en', () => serverText(sent, phrase))).toBe(sent);
     expect(inLanguage('pt', () => serverText(sent, phrase))).toBe(
-      `A última atualização desta referência não foi salva no diretório de estado do aplicativo (/s): ${reason}. A comparação usa a referência salva antes dela; este aviso sai quando uma nova referência for salva.`,
+      `A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo (/s): ${reason}. A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.`,
     );
   }
   // A message without a phrase that the pack does not have shows as it came, in both languages.
@@ -650,7 +662,7 @@ test('Changes with a baseline of the earlier server, in Portuguese: each line as
     'resolvida manifesto estava em manifesto (cópia)/AGENTS.md:2 na leitura salva · Referência ausente',
   ]);
   expect(warnings.join('\n')).toContain(
-    'agente (cópia): A última atualização desta referência não foi salva no diretório de estado do aplicativo (/s): falha de gravação (sem permissão). A comparação usa',
+    'agente (cópia): A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo (/s): falha de gravação (sem permissão). A comparação usa',
   );
   expect(errors).toEqual([]);
 });

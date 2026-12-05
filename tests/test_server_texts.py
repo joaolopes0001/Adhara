@@ -37,6 +37,13 @@ from tests.server_pack import english, portuguese  # noqa: E402
 
 PLACEHOLDER = re.compile(r'\{([A-Za-z]\w*)\}')
 BEFORE = REPO / 'tests' / 'server_phrases_before_english.json'
+# Phrases of BEFORE whose Portuguese now has other words: the point of comparison of Changes is the "leitura salva",
+# as the glossary says, and "referência" names only a link between files.
+REWORDED = {
+    'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
+    'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
+    'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
+}
 # Strings of server/ that are Portuguese on purpose, by (file, text): data the reader recognizes or writes into a
 # snapshot, never a sentence for a person.
 KEPT = {
@@ -203,7 +210,13 @@ class PackTests(unittest.TestCase):
         self.assertEqual(sorted(multi - set(recorded)), [])  # a new one has no Portuguese of the earlier server
         for phrase, before in recorded.items():
             values = {name: f'«{name}»' for name in PLACEHOLDER.findall(phrase)}
-            self.assertEqual(portuguese(say(phrase, **values)), before, phrase)
+            now = portuguese(say(phrase, **values))
+            if phrase in REWORDED:
+                # Other words, the parameters in the same order.
+                self.assertNotEqual(now, before, phrase)
+                self.assertEqual(re.findall(r'«\w+»', now), re.findall(r'«\w+»', before), phrase)
+            else:
+                self.assertEqual(now, before, phrase)
         # Negative control: the same phrase with two parameters swapped in its translation does not pass.
         phrase = 'Reference repeated in {count} evidence locations: {source} → {target}. It may be intentional; it does not prove runtime noise.'
         swapped = self.block[phrase].replace('{source}', '\0').replace('{target}', '{source}').replace('\0', '{target}')
@@ -269,7 +282,7 @@ class TextTests(unittest.TestCase):
         text = say('Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.', directory='/s', reason=reason)
         self.assertEqual(text, 'Saved scan not written to the state directory of the app (/s): write failure (disk full). It holds only until the server restarts.')
         self.assertEqual(wire(text)['params']['reason'], {'phrase': 'write failure ({cause})', 'params': {'cause': {'phrase': 'disk full'}}})
-        self.assertEqual(portuguese(text), 'Referência não salva no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.')
+        self.assertEqual(portuguese(text), 'Leitura salva não gravada no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.')
         one, many = expected.restore_messages({'invalid': 1, 'over': 0, 'normalized': 0}), expected.restore_messages({'invalid': 3, 'over': 0, 'normalized': 0})
         self.assertEqual((one, many), (['An invalid mark of an expected observation in the saved state was ignored.'], ['3 invalid marks of expected observations in the saved state were ignored.']))
         self.assertEqual([portuguese(one[0]), portuguese(many[0])], ['Uma marcação de observação esperada inválida no estado salvo foi ignorada.',
@@ -481,7 +494,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn('): reason recorded by an earlier version of the app. The comparison uses the scan saved before it', warning['message'])
         self.assertNotIn('falha', warning['message'])
         self.assertEqual(spelled(warning)['messagePhrase']['params']['reason'], {'phrase': texts.EARLIER, 'earlier': 'falha de gravação (disco cheio)'})
-        self.assertIn('): falha de gravação (disco cheio). A comparação usa a referência salva antes dela', portuguese(warning['message']))
+        self.assertIn('): falha de gravação (disco cheio). A comparação usa a leitura salva antes dela', portuguese(warning['message']))
 
 
 if __name__ == '__main__':

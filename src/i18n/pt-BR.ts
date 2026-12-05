@@ -588,7 +588,7 @@ export const ptBR: Pack = {
   'from an earlier session': 'de uma sessão anterior',
   'set by you in this session': 'marcada por você nesta sessão',
   'first scan of this session': 'primeira leitura desta sessão',
-  '{origin}, not saved': '{origin}, não salva',
+  '{origin}, not written': '{origin}, não gravada',
   '--scope option': 'opção --scope',
   'none': 'nenhuma',
   'The declared scope changed between scans (source in the saved scan: {before}; in the current scan: {after}): some of the new or resolved observations may come from the scope declaration, not from changes in the documents.':
@@ -628,9 +628,9 @@ export const ptBR: Pack = {
   '<strong>Saved scan:</strong> {time}': '<strong>Leitura salva:</strong> {time}',
   '<strong>Saved scan:</strong> {time} (the oldest)':
     '<strong>Leitura salva:</strong> {time} (a mais antiga)',
-  'It was not saved in the app state: valid only until the server restarts.':
-    'Não foi salva no estado do aplicativo: vale só até reiniciar o servidor.',
-  'not saved': 'não salva',
+  'Not written to the app state: valid only until the server restarts.':
+    'Não gravada no estado do aplicativo: vale só até reiniciar o servidor.',
+  'not written': 'não gravada',
   '<strong>Current scan:</strong> {time}': '<strong>Leitura atual:</strong> {time}',
   'Rescan now': 'Reler agora',
   'Try saving the current scan again': 'Tentar salvar de novo a leitura atual',
@@ -642,12 +642,8 @@ export const ptBR: Pack = {
   '{name}: saved scan from {time}': '{name}: leitura salva de {time}',
   '{name}: {message}': '{name}: {message}',
   'About the saved scan': 'Sobre a leitura salva',
-  'Compares the saved scan with the latest scan of the disk; it does not say who changed anything or why.':
-    'Compara a leitura salva com a última leitura do disco; não indica quem alterou nem por quê.',
-  'The first scan of each project is saved, and only “Save current scan” replaces it. It is kept in the app state, outside the open folders and without the document text (it keeps paths, hashes, targets as written and observations), and stays valid after the server restarts; forgetting the project deletes it.':
-    'A primeira leitura de cada projeto fica salva, e só “Salvar a leitura atual” a substitui. Ela fica no estado do aplicativo, fora das pastas abertas e sem o texto dos documentos (guarda caminhos, hashes, destinos como foram escritos e observações), e continua valendo depois de reiniciar o servidor; excluir o projeto a apaga.',
-  'An observation is the same in both scans when the code, the file and the written target match, without the line number.':
-    'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha.',
+  'Saved at the first scan of each project; only “Save current scan” replaces it. Kept in the app state, without the text of the documents, also after the server restarts; forgetting the project deletes it.':
+    'Salva na primeira leitura de cada projeto; só “Salvar a leitura atual” a substitui. Fica no estado do aplicativo, sem o texto dos documentos, também depois de reiniciar o servidor; excluir o projeto a apaga.',
   'Partial scan in {projects}: “resolved” may mean not read.':
     'Leitura parcial em {projects}: “resolvida” pode querer dizer não lida.',
   'Partial scan: “resolved” may mean not read.':
@@ -2056,7 +2052,7 @@ export const ptBRServer: Pack = {
     'O estado do aplicativo não pode ficar aqui. {reason}',
   'Give the path of a project.': 'Informe o caminho de um projeto.',
   'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.':
-    'A última atualização desta referência não foi salva no diretório de estado do aplicativo ({directory}): {reason}. A comparação usa a referência salva antes dela; este aviso sai quando uma nova referência for salva.',
+    'A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo ({directory}): {reason}. A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.',
   // The reason of a refusal kept by a version that wrote Portuguese: the interface shows that reason instead.
   'reason recorded by an earlier version of the app':
     'motivo registrado por uma versão anterior do aplicativo',
@@ -2065,7 +2061,7 @@ export const ptBRServer: Pack = {
   'the state directory is inside an open folder, where the app does not write':
     'o diretório de estado fica dentro de uma pasta aberta, onde o aplicativo não grava',
   'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.':
-    'Referência não salva no diretório de estado do aplicativo ({directory}): {reason}. Ela vale só até reiniciar o servidor.',
+    'Leitura salva não gravada no diretório de estado do aplicativo ({directory}): {reason}. Ela vale só até reiniciar o servidor.',
   '{warning} Afterwards, the comparison goes back to the scan saved before, with a warning.':
     '{warning} Depois, a comparação volta à leitura salva antes, com um aviso.',
   '{warning} Afterwards, the comparison goes back to the scan saved before, without a warning: the reason could not be kept in the app state.':
@@ -2080,7 +2076,7 @@ export const ptBRServer: Pack = {
   'Close the project before removing it from the saved list.':
     'Feche o projeto antes de removê-lo da lista de salvos.',
   'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}':
-    'Projeto esquecido, mas a referência salva dele não foi apagada do diretório de estado do aplicativo ({directory}: {reason}): {path}',
+    'Projeto esquecido, mas a leitura salva dele não foi apagada do diretório de estado do aplicativo ({directory}: {reason}): {path}',
   'Give the ordered list of the paths of the open roots.':
     'Informe a lista ordenada dos caminhos das raízes abertas.',
   'Invalid root path (use the absolute path of an open root): {path}':

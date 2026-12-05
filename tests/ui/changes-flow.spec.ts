@@ -72,18 +72,15 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     const reread = page.locator('.tool-panel').getByRole('button', { name: 'Reler agora' });
     await expect(reread).toBeVisible();
     await expect(reread).not.toHaveAttribute('title', /.*/);
-    // No fixed method note on the panel: what the comparison is and the technical identity
-    // (compare-audit) are in a collapsed detail.
+    // No fixed method note on the panel; the collapsed detail says only facts about the saved scan: when it is
+    // saved, which action replaces it, and that it outlives a restart. What the comparison is, and when two
+    // observations are the same, is in the user guide.
     await expect(page.locator('.changes-content > .audit-note')).toHaveCount(0);
     const about = page.locator('.changes-about');
     await expect(about).not.toHaveAttribute('open', /.*/);
-    await expect(about).toContainText(
-      'Compara a leitura salva com a última leitura do disco; não indica quem alterou nem por quê.',
-    );
-    await expect(about.locator('code')).toBeHidden();
-    await expect(about).toContainText(
-      'Uma observação é a mesma nas duas leituras quando coincidem o código, o arquivo e o destino escrito, sem o número da linha.',
-    );
+    await expect(about.locator('p')).toHaveText([
+      'Salva na primeira leitura de cada projeto; só “Salvar a leitura atual” a substitui. Fica no estado do aplicativo, sem o texto dos documentos, também depois de reiniciar o servidor; excluir o projeto a apaga.',
+    ]);
     await expect(about).not.toContainText('aae');
     for (const [theme, next] of [
       ['dark', 'claro'],

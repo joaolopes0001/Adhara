@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, inBothThemes, sessionHeaders, writeTree } from './helpers';
@@ -88,9 +88,9 @@ test('reference saved on disk: a restarted server compares with the reading of t
   );
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
-  // The explanation is in the collapsed "Sobre a leitura salva" and says "projeto".
+  // The facts are in the collapsed "Sobre a leitura salva", which says "projeto".
   await expect(page.locator('.changes-about')).toContainText(
-    'continua valendo depois de reiniciar o servidor; excluir o projeto a apaga',
+    'também depois de reiniciar o servidor; excluir o projeto a apaga',
   );
   await expect(page.locator('.changes-content')).not.toContainText('se perde ao reiniciá-lo');
   const relations = page.locator('.changes-section[aria-label="Relações"]');
@@ -119,7 +119,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   const ignored =
     'Leitura salva ignorada: arquivo corrompido ou truncado. Esta leitura foi salva no lugar dela.';
   const unsaved =
-    'Referência não salva: falha de gravação (sem permissão). Ela vale só até reiniciar o servidor.';
+    'Leitura salva não gravada: falha de gravação (sem permissão). Ela vale só até reiniciar o servidor.';
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
     const model = await response.json();
@@ -155,7 +155,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
     'title',
     /salva no estado/,
   );
-  await expect(page.locator('.changes-origin.unsaved')).toHaveText('não salva');
+  await expect(page.locator('.changes-origin.unsaved')).toHaveText('não gravada');
   await expect(page.locator('.changes-warning[role="alert"]')).toHaveText([ignored, unsaved]);
   const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   // The reference already is the current reading, but it is not saved: the button retries the write.
@@ -173,6 +173,38 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   await expect(page.locator('.changes-warning')).toHaveCount(0);
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
   await expect(adopt).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('a save the state directory refuses: no confirmation, the warning says why, and the next save confirms', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const root = fixture();
+  await openEdited(page, root);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
+  await expect(adopt).toBeEnabled();
+  // The real server cannot write the saved scan: its folder of saved scans is read-only for a moment.
+  const references = join(process.env.AAE_UI_RUN_DIR!, 'state', 'references');
+  chmodSync(references, 0o500);
+  try {
+    await adopt.click();
+    await expect(page.locator('.changes-warning[role="alert"]')).toContainText(
+      'Leitura salva não gravada no diretório de estado do aplicativo',
+    );
+    await expect(page.locator('.changes-origin.unsaved')).toHaveText('não gravada');
+    await expect(page.locator('.changes-confirmation')).toHaveCount(0);
+    await expect(page.locator('.changes-content')).not.toContainText('Referência');
+  } finally {
+    chmodSync(references, 0o700);
+  }
+  await adopt.click();
+  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
+  await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
+  await expect(page.locator('.changes-warning')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
