@@ -585,7 +585,7 @@ test('frame: the notice of a project removed from the screen never covers Reler 
   await selectFile(page, file);
   await page.getByRole('button', { name: `Fechar ${nameOf(first)}`, exact: true }).click();
   const notice = page.locator('.removed-notice');
-  await expect(notice).toContainText(`${nameOf(first)} saiu da tela`);
+  await expect(notice).toContainText(`${nameOf(first)} fechado`);
   for (const size of [
     { width: 1536, height: 960 },
     { width: 749, height: 396 },

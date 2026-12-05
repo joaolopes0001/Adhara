@@ -100,7 +100,7 @@ async function removeFromTree(page: Page, path: string) {
   await expect(page.locator('.home-list, .map-workspace').first()).toBeVisible();
   if (await page.locator('.home-list').count()) await enterProject(page);
   await page.getByRole('button', { name: `Fechar ${nameOf(path)}`, exact: true }).click();
-  await expect(page.getByText(`${nameOf(path)} saiu da tela`)).toBeVisible();
+  await expect(page.getByText(`${nameOf(path)} fechado`)).toBeVisible();
 }
 /**
  * The × of a project in Abrir projeto forgets it, after the dialog, with the views on the screen behind

@@ -116,7 +116,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(treeOrder(page)).toHaveText(['alfa', 'gama']);
   await expectSummaryMode(page, '2 projetos abertos');
   await expect(page.locator(`.scope-pane[data-scope="${beta}"]`)).toHaveCount(0);
-  await expect(page.locator('.removed-notice')).toContainText('beta saiu da tela');
+  await expect(page.locator('.removed-notice')).toContainText('beta fechado');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.audit-project strong')).toHaveText(['alfa', 'gama']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();

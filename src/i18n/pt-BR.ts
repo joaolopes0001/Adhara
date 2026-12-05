@@ -1218,7 +1218,7 @@ export const ptBR: Pack = {
     'Desde a leitura salva: {changes}. Abrir Alterações',
   'Since the saved scan: {changes}': 'Desde a leitura salva: {changes}',
   'Dismiss the changes notice': 'Dispensar aviso de alterações',
-  '{name} closed': '{name} saiu da tela',
+  '{name} closed': '{name} fechado',
   'Reopen': 'Reabrir',
   'Dismiss the closed-project notice': 'Dispensar aviso de projeto removido',
   'Connecting…': 'Conectando…',
