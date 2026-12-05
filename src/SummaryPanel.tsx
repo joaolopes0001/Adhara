@@ -12,6 +12,7 @@ import {
   everyProject,
   folderFacts,
   hookFacts,
+  hookGroups,
   inventoryCut,
   loadedGroups,
   ownInstructions,
@@ -492,48 +493,65 @@ export function SummaryContent({
     };
     const openFile = (id: string) => (selectable(nodes.get(id)) ? () => onSelect(id) : undefined);
     const blocks: ReactNode[] = [];
+    const hookRow = (hook: HookFact, nested: boolean): Row => {
+      const target = nodes.get(hook.edge.target);
+      const words = hook.states.map((state) => hookWord(state.code, t)).join(' · ');
+      const tone = hook.states.reduce<'warning' | 'problem' | undefined>((strongest, state) => {
+        const level = issueInfo(state.issue).tone;
+        return level === 'problem' || strongest === 'problem'
+          ? 'problem'
+          : level === 'warning'
+            ? 'warning'
+            : strongest;
+      }, undefined);
+      return {
+        key: `hook-${hook.edge.id}`,
+        name: hook.event
+          ? hook.matcher
+            ? t('{event} · {matcher}', { event: hook.event, matcher: hook.matcher })
+            : hook.event
+          : hook.edge.raw,
+        title: t('Evidence of the hook: {file}, line {line}', {
+          file: place(hook.edge.origin),
+          line: String(hook.edge.line),
+        }),
+        onSelect: () => onEdge(hook.edge.id),
+        detail: openFile(hook.edge.target) ? (
+          <button className="summary-link" onClick={() => onSelect(hook.edge.target)}>
+            {fileName(hook.edge.target)}
+          </button>
+        ) : (
+          <bdi className="summary-path" title={target?.id ?? hook.edge.raw}>
+            {target ? place(target.id) : hook.edge.raw}
+          </bdi>
+        ),
+        number: words,
+        tone,
+        nested,
+      };
+    };
+    // With hooks declared in more than one folder, a row per folder, with the files that declare them in its
+    // tooltip, and its hooks under it. With one folder, the hooks alone.
+    const hookRows = (hooks: HookFact[]): Row[] => {
+      const groups = hookGroups(model, hooks);
+      if (groups.length < 2) return hooks.map((hook) => hookRow(hook, false));
+      return groups.flatMap((group) => [
+        {
+          key: `hooks-in-${group.folder}`,
+          name: group.root ? t('At the root') : place(group.folder),
+          title: group.files.join('\n'),
+          number: formatNumber(group.hooks.length),
+        },
+        ...group.hooks.map((hook) => hookRow(hook, true)),
+      ]);
+    };
     const hooksBlock = (project: string, hooks: HookFact[]) => (
       <Block
         key={`hooks:${project}`}
         id="hooks"
         title={t('{harness} · hooks with a script', { harness: name('claude-code', project) })}
         number={formatNumber(hooks.length)}
-        rows={hooks.map((hook) => {
-          const target = nodes.get(hook.edge.target);
-          const words = hook.states.map((state) => hookWord(state.code, t)).join(' · ');
-          const tone = hook.states.reduce<'warning' | 'problem' | undefined>((strongest, state) => {
-            const level = issueInfo(state.issue).tone;
-            return level === 'problem' || strongest === 'problem'
-              ? 'problem'
-              : level === 'warning'
-                ? 'warning'
-                : strongest;
-          }, undefined);
-          return {
-            key: `hook-${hook.edge.id}`,
-            name: hook.event
-              ? hook.matcher
-                ? t('{event} · {matcher}', { event: hook.event, matcher: hook.matcher })
-                : hook.event
-              : hook.edge.raw,
-            title: t('Evidence of the hook: {file}, line {line}', {
-              file: place(hook.edge.origin),
-              line: String(hook.edge.line),
-            }),
-            onSelect: () => onEdge(hook.edge.id),
-            detail: openFile(hook.edge.target) ? (
-              <button className="summary-link" onClick={() => onSelect(hook.edge.target)}>
-                {fileName(hook.edge.target)}
-              </button>
-            ) : (
-              <bdi className="summary-path" title={target?.id ?? hook.edge.raw}>
-                {target ? place(target.id) : hook.edge.raw}
-              </bdi>
-            ),
-            number: words,
-            tone,
-          };
-        })}
+        rows={hookRows(hooks)}
       />
     );
     // Project by project: the blocks of each harness, the hooks after those of Claude Code.

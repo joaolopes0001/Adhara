@@ -6,6 +6,7 @@ import {
   extensionOf,
   folderFacts,
   hookFacts,
+  hookGroups,
   inventoryCut,
   loadedGroups,
   placeOf,
@@ -336,6 +337,57 @@ test('summary logic: three hooks on one line of settings.local.json each have th
     ['hook-local-only'],
     ['hook-local-only'],
     ['broken', 'hook-local-only'],
+  ]);
+});
+
+test('summary logic: the hooks by the folder that declares them, the root first', () => {
+  const model = fixture();
+  model.edges = model.edges.filter((item) => item.kind !== 'hook');
+  model.issues = [];
+  const declared: [string, string[]][] = [
+    ['/r/B/.claude/settings.json', ['check', 'env']],
+    ['/r/.claude/settings.json', ['guard', 'start']],
+    ['/r/A/.claude/settings.json', ['lint', 'format', 'notify']],
+    ['/r/A/.claude/settings.local.json', ['local']],
+    ['/r/tools/kit/hooks/hooks.json', ['kit']],
+  ];
+  for (const [origin, scripts] of declared)
+    scripts.forEach((script, index) =>
+      model.edges.push(
+        edge(origin, `/r/${script}.sh`, 'hook', {
+          line: index + 2,
+          raw: `${script}.sh`,
+          evidence: `Stop: sh ${script}.sh`,
+        }),
+      ),
+    );
+  model.stats.conventions!.detected!.push({
+    harness: 'claude-plugin',
+    base: '/r/tools/kit',
+    root: '/r',
+  });
+  const groups = hookGroups(model, hookFacts(model, '/r'));
+  expect(
+    groups.map((group) => [
+      group.folder,
+      group.root,
+      group.files,
+      group.hooks.map((hook) => hook.edge.raw),
+    ]),
+  ).toEqual([
+    ['/r', true, ['/r/.claude/settings.json'], ['guard.sh', 'start.sh']],
+    [
+      '/r/A',
+      false,
+      ['/r/A/.claude/settings.json', '/r/A/.claude/settings.local.json'],
+      ['lint.sh', 'format.sh', 'notify.sh', 'local.sh'],
+    ],
+    ['/r/B', false, ['/r/B/.claude/settings.json'], ['check.sh', 'env.sh']],
+    ['/r/tools/kit', false, ['/r/tools/kit/hooks/hooks.json'], ['kit.sh']],
+  ]);
+  // The hooks of the fixture, all in the settings of the root: one group.
+  expect(hookGroups(fixture(), hookFacts(fixture(), '/r')).map((group) => group.folder)).toEqual([
+    '/r',
   ]);
 });
 

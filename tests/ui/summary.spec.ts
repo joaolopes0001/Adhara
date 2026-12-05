@@ -923,6 +923,95 @@ test('Summary: Loaded of every project, project by project: each block named wit
   await close();
 });
 
+/** A project of subprojects, each with its settings: 2 hooks at the root, 3 in A and 2 in B. */
+function subprojects() {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-hooks-')), 'monorepo');
+  const groups: [string, string[]][] = [
+    ['', ['guard', 'start']],
+    ['A/', ['lint', 'format', 'notify']],
+    ['B/', ['check', 'env']],
+  ];
+  const settings = (names: string[]) =>
+    JSON.stringify({
+      hooks: {
+        PreToolUse: names.map((name) => ({
+          matcher: name,
+          hooks: [{ type: 'command', command: `bash .claude/hooks/${name}.sh` }],
+        })),
+      },
+    });
+  writeTree(root, {
+    'CLAUDE.md': '# Monorepo\n',
+    'A/CLAUDE.md': '# A\n',
+    'B/CLAUDE.md': '# B\n',
+    ...Object.fromEntries(
+      groups.flatMap(([folder, names]) => [
+        [`${folder}.claude/settings.json`, settings(names)],
+        ...names.map((name) => [`${folder}.claude/hooks/${name}.sh`, '#!/bin/sh\nexit 0\n']),
+      ]),
+    ),
+  });
+  return root;
+}
+
+test('Summary: Loaded groups the hooks by the folder whose settings declare them, the root first, each group with its count and its settings in the tooltip; with one folder, the list alone', async ({
+  page,
+}) => {
+  const root = subprojects();
+  const other = harnessProject('vega');
+  const close = await openOnly(page, [root, other]);
+  await page.goto('/');
+  await enterProject(page, 'monorepo');
+  const content = await openSummary(page, 'loaded');
+  const hooks = content.locator('[data-block="hooks"]');
+  await expect(hooks.locator('.summary-heading')).toHaveText('Claude Code · hooks com script7');
+  await expect(hooks.locator('.summary-row')).toHaveText([
+    'Na raiz2',
+    'PreToolUse · guard.claude/hooks/guard.sh',
+    'PreToolUse · start.claude/hooks/start.sh',
+    'A3',
+    'PreToolUse · lintA/.claude/hooks/lint.sh',
+    'PreToolUse · formatA/.claude/hooks/format.sh',
+    'PreToolUse · notifyA/.claude/hooks/notify.sh',
+    'B2',
+    'PreToolUse · checkB/.claude/hooks/check.sh',
+    'PreToolUse · envB/.claude/hooks/env.sh',
+  ]);
+  // The rows of a group are plain facts: its name, its count and, in the tooltip, the settings that declare
+  // its hooks; the hooks are under it.
+  for (const [key, file] of [
+    [root, '.claude/settings.json'],
+    [join(root, 'A'), 'A/.claude/settings.json'],
+    [join(root, 'B'), 'B/.claude/settings.json'],
+  ]) {
+    const group = summaryRow(page, `hooks-in-${key}`);
+    await expect(group).not.toHaveClass(/is-nested/);
+    await expect(group.locator('[title]').first()).toHaveAttribute('title', join(root, file));
+    await expect(group.getByRole('button')).toHaveCount(0);
+  }
+  await expect(hooks.locator('.summary-row.is-nested')).toHaveCount(7);
+  await page.screenshot({ path: test.info().outputPath('hooks-by-folder.png') });
+  // Every project: inside the block of each one; vega's hooks are all at its root, so its list stays plain.
+  await closeSummary(page);
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
+  await openSummary(page, 'loaded');
+  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
+  const blocks = content.locator('[data-block="hooks"]');
+  await expect(blocks.locator('.summary-heading > span:first-child')).toHaveText([
+    'monorepo · Claude Code · hooks com script',
+    'vega · Claude Code · hooks com script',
+  ]);
+  await expect(blocks.nth(0).locator('.summary-row:not(.is-nested) .summary-name')).toHaveText([
+    'Na raiz',
+    'monorepo/A',
+    'monorepo/B',
+  ]);
+  await expect(blocks.nth(1).locator('.summary-row.is-nested')).toHaveCount(0);
+  await expect(blocks.nth(1).locator('.summary-row')).toHaveCount(3);
+  await closeSummary(page);
+  await close();
+});
+
 test('Home: an observation without a file (the cap of relations) stays out of the rows, is said once after the count of open projects and opens the Audit of all projects at its line; a marker then opens its own level', async ({
   page,
 }) => {

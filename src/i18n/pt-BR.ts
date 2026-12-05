@@ -1164,6 +1164,7 @@ export const ptBR: Pack = {
   'Nested CLAUDE.md': 'CLAUDE.md aninhados',
   'Nested AGENTS.md': 'AGENTS.md aninhados',
   '{harness} · hooks with a script': '{harness} · hooks com script',
+  'At the root': 'Na raiz',
   '{event} · {matcher}': '{event} · {matcher}',
   'Evidence of the hook: {file}, line {line}': 'Evidência do hook: {file}, linha {line}',
   'script not found': 'script não encontrado',

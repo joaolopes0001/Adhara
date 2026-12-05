@@ -255,6 +255,51 @@ export function hookFacts(model: Model, project = everyProject): HookFact[] {
     });
 }
 
+/** The hooks declared by the settings of one folder, or by the files of one plugin. */
+export type HookGroup = {
+  /** The folder that holds the `.claude/` of the settings, or the folder of the plugin. */
+  folder: string;
+  /** The folder is an opened root. */
+  root: boolean;
+  /** The files that declare them, in the order of `hooks`. */
+  files: string[];
+  hooks: HookFact[];
+};
+
+const SETTINGS = ['/.claude/settings.json', '/.claude/settings.local.json'];
+
+/**
+ * The hooks grouped by where they are declared, the root of the project first, then the other folders by
+ * path. Only where each one is written: whether a session started elsewhere runs the settings of a folder is
+ * not something the reader checks.
+ */
+export function hookGroups(model: Model, hooks: HookFact[]): HookGroup[] {
+  const plugins = (model.stats.conventions?.detected ?? [])
+    .filter((item) => item.harness === 'claude-plugin')
+    .map((item) => item.base)
+    .sort((a, b) => b.length - a.length);
+  const folderOf = (origin: string) => {
+    const setting = SETTINGS.find((suffix) => origin.endsWith(suffix));
+    if (setting) return origin.slice(0, -setting.length);
+    return (
+      plugins.find((base) => origin.startsWith(base + '/')) ??
+      origin.slice(0, origin.lastIndexOf('/'))
+    );
+  };
+  const roots = new Set(model.roots.map((root) => root.path));
+  const groups = new Map<string, HookGroup>();
+  for (const hook of hooks) {
+    const folder = folderOf(hook.edge.origin);
+    const group = groups.get(folder) ?? { folder, root: roots.has(folder), files: [], hooks: [] };
+    if (!group.files.includes(hook.edge.origin)) group.files.push(hook.edge.origin);
+    group.hooks.push(hook);
+    groups.set(folder, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) => Number(b.root) - Number(a.root) || a.folder.localeCompare(b.folder),
+  );
+}
+
 export type LoadedFile = { node: string; rule?: string; via?: string; bytes: number | null };
 export type LoadedGroup = {
   harness: Harness;
