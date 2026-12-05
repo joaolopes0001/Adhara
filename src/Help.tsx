@@ -46,7 +46,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked: a click on the file shows its relations, and another opens the inspector.',
+              'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked (a file without a card there, its own map): a click on the file shows its relations, and another opens the inspector.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>

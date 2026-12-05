@@ -88,7 +88,7 @@ import {
   withFileContext,
   withMode,
 } from './scopeNavigation';
-import type { ViewMode, Visit } from './scopeNavigation';
+import type { ScopeView, ViewMode, Visit } from './scopeNavigation';
 import { hasFolderCard } from './folderMap';
 import Explorer from './Explorer';
 import { MenuButton } from './MenuButton';
@@ -169,6 +169,16 @@ import { markOf, rememberReason, rememberedReason, splitExpected } from './expec
 type Tool = 'trace' | 'audit' | 'changes';
 /** A Trace field that does not designate one file: candidates to choose or suggestions, next to the field. */
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
+/** A file selected in a view whose folder map draws no card for it: its own map shows it. */
+function cardless(model: Model, view: ScopeView) {
+  const item = model.nodes.find((node) => node.id === view.selected);
+  return (
+    !!item &&
+    item.kind !== 'directory' &&
+    !hasFolderCard(model, viewFolder(model, view), view.selected)
+  );
+}
+
 function toolName(tool: Tool, t: Translator['t']) {
   return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
 }
@@ -770,23 +780,26 @@ export default function App() {
     // A file left without a card on the map of its folder has no click there: chosen here, it shows its
     // own map, and Back gives the folder map again.
     const fileContext =
-      !!model &&
-      !!view?.folderMap &&
-      !structure &&
-      view.selected === id &&
-      !hasFolderCard(model, viewFolder(model, view), id);
+      !!model && !!view?.folderMap && !structure && view.selected === id && cardless(model, view);
     const again = id === selected;
     select(id, model, inherit, fileContext);
     if (item && !fileContext && (again || structure)) show('inspector', true);
   }
   // Structure × map is how a view shows its selection, not navigation: it replaces the current history
-  // entry, so going back and forward returns each entry with the mode it had when it was left.
+  // entry, so going back and forward returns each entry with the mode it had when it was left. The Map
+  // opens on the folder, with the file's card marked; a file without a card there shows its own map, as
+  // when it is chosen in the tree or the search.
   function setViewMode(path: string, mode: ViewMode) {
     setNavigation((previous) => ({
       ...previous,
-      entries: previous.entries.map((entry, index) =>
-        index === previous.index ? withMode(entry, path, mode) : entry,
-      ),
+      entries: previous.entries.map((entry, index) => {
+        if (index !== previous.index) return entry;
+        const next = withMode(entry, path, mode);
+        const view = next.views.find((item) => item.path === path);
+        return mode === 'map' && model && view && cardless(model, view)
+          ? withFileContext(next, path)
+          : next;
+      }),
     }));
   }
   function setFileContext(path: string) {
