@@ -102,6 +102,7 @@ import {
 } from './scopeNavigation';
 import type { ScopeView, ViewMode, Visit } from './scopeNavigation';
 import { hasFolderCard } from './folderMap';
+import { looseShown } from './FolderMap';
 import Explorer from './Explorer';
 import { MenuButton } from './MenuButton';
 import { BrandMark } from './BrandMark';
@@ -184,13 +185,16 @@ import { markOf, rememberReason, rememberedReason, splitExpected } from './expec
 type Tool = 'trace' | 'audit' | 'changes';
 /** A Trace field that does not designate one file: candidates to choose or suggestions, next to the field. */
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
-/** A file selected in a view whose folder map draws no card for it: its own map shows it. */
+/**
+ * A file selected in a view whose folder map draws no card for it (an item without arrows counts while
+ * the map shows them): its own map shows it.
+ */
 function cardless(model: Model, view: ScopeView) {
   const item = model.nodes.find((node) => node.id === view.selected);
   return (
     !!item &&
     item.kind !== 'directory' &&
-    !hasFolderCard(model, viewFolder(model, view), view.selected)
+    !hasFolderCard(model, viewFolder(model, view), view.selected, looseShown())
   );
 }
 

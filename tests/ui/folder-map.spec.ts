@@ -41,7 +41,7 @@ const card = (scope: Locator, path: string) =>
   scope.locator('.react-flow__node-file', { has: scope.page().locator(`strong[title="${path}"]`) });
 const arrow = (scope: Locator, source: string, target: string) =>
   scope.locator(`g.folder-arrow[data-source="${source}"][data-target="${target}"]`);
-/** An item without a card on the map: the tree goes to it, and the view keeps its mode. */
+/** An item, with a card on the map or without one: the tree goes to it, and the view keeps its mode. */
 const fromTree = (page: Page, path: string) => page.locator(`.tree-item[title="${path}"]`).click();
 
 /** Opens `roots`, shows the folder `folder` of the first one in the map. */
@@ -186,7 +186,9 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   await expect(view.locator('g.folder-arrow')).toHaveCount(expected.length);
   for (const [source, target, count] of expected)
     await expect(arrow(view, at(source), at(target))).toHaveAttribute('data-count', String(count));
-  await expect(view.locator('.react-flow__node-file')).toHaveCount(14);
+  // 14 items with arrows and, apart, the 4 without any.
+  await expect(view.locator('.react-flow__node-file')).toHaveCount(18);
+  await expect(view.locator('.react-flow__node-file.folder-loose')).toHaveCount(4);
 
   // Columns from the instructions, with no title over them.
   await expect(view.locator('.folder-lane')).toHaveCount(0);
@@ -201,10 +203,11 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   for (const twoSteps of ['hub', 'memory'])
     expect(await left(twoSteps)).toBeGreaterThan((await left('hub.md')) + 100);
 
-  // Measured on the screen.
+  // Measured on the screen, the cards of the block included.
   const geometry = await routeProblems(view);
   expect(geometry.problems).toEqual([]);
   expect(geometry.arrows).toBe(14);
+  expect(geometry.cards).toBe(18 + 1);
   console.log(
     `aurora: crossings between columns ${await view.locator('.folder-map').getAttribute('data-crossings')}`,
   );
@@ -251,11 +254,14 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('aurora');
 
-  // Items without any reference with the other items are not on the map, and no line under it lists
-  // them: the Structure and the tree do.
+  // Items without any reference with the other items are cards apart, with no arrow; no line under the
+  // map lists them.
   await expect(view.locator('.folder-strip')).toHaveCount(0);
-  for (const name of ['invalido', 'limites', 'politicas', 'atalho-pasta'])
-    await expect(card(view, at(name))).toHaveCount(0);
+  for (const name of ['invalido', 'limites', 'politicas', 'atalho-pasta']) {
+    await expect(card(view, at(name))).toHaveClass(/folder-loose/);
+    await expect(view.locator(`g.folder-arrow[data-source="${at(name)}"]`)).toHaveCount(0);
+    await expect(view.locator(`g.folder-arrow[data-target="${at(name)}"]`)).toHaveCount(0);
+  }
   // The map area reaches the foot of the view.
   expect(
     await view
@@ -404,10 +410,13 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
   expect(Math.abs(one.x + one.width - (two.x + two.width))).toBeGreaterThan(4);
 
   // No arrow to itself; the count is on the card. A folder whose references stay inside it is an
-  // item without arrows: no card, and its count is in the sum of the header.
+  // item without arrows: its card is apart, and its count is on it and in the Summary.
   await expect(view.locator(`g.folder-arrow[data-source="${at('si.md')}"]`)).toHaveCount(0);
   await expect(card(view, at('si.md')).locator('.item-facts')).toHaveText('1 para si mesmo');
-  await expect(card(view, at('interna'))).toHaveCount(0);
+  await expect(card(view, at('interna'))).toHaveClass(/folder-loose/);
+  await expect(card(view, at('interna')).locator('.item-facts')).toHaveText(
+    '2 arquivos · 1 dentro',
+  );
   // The reference of si.md to itself is inside an item, as those of interna are: the Summary counts both.
   const own = await (
     await page.request.get('/api/workspace', { headers: await sessionHeaders(page) })
@@ -515,23 +524,28 @@ test('sixty folders that all reference each other, the limit of cards and a long
   ).length;
   expect(written).toBe(3 + 60 + 60 * 59);
 
-  // 24 cards; the corner says how many linked items the drawing leaves out, exact, and its tooltip the
-  // limit and the references that touch those items. The arrows that wait are said by the legend.
+  // 24 cards; the corner says how many items the map leaves out, exact. The arrows that wait are said
+  // by the legend.
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
-  await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de 24 cartões');
+  await expect(view.locator('.map-notes')).toHaveText('38 itens além do limite de 24 cartões');
   await view.locator('.canvas-legend summary').click();
   await expect(view.locator('.canvas-legend > div > small')).toContainText([
     'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
   ]);
   await page.keyboard.press('Escape');
-  // 62 items, 38 without a card: the corner counts only the 37 beyond the limit, not lista, which has no
-  // reference with the other items.
+  // 62 items, 38 without a card: 37 with arrows and lista, without any, which the drawing leaves no room
+  // for. "Com vínculo" hides lista: the corner counts only the 37.
   expect((await folderSummary(page)).items).toBe('62');
   // The note is text, whole on the screen: its tooltip only repeats it.
   await expect(view.locator('.map-notes > span')).toHaveAttribute(
     'title',
-    '37 itens além do limite de 24 cartões',
+    '38 itens além do limite de 24 cartões',
   );
+  await view.getByRole('button', { name: 'Com vínculo · 61', exact: true }).click();
+  await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de 24 cartões');
+  await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
+  await view.getByRole('button', { name: 'Todos · 62', exact: true }).click();
+  await expect(view.locator('.map-notes')).toHaveText('38 itens além do limite de 24 cartões');
   // The references that touch the items left out, as the map counts them.
   const hidden = Number(await view.locator('.folder-map').getAttribute('data-hidden'));
   expect(hidden).toBeGreaterThan(0);
@@ -542,7 +556,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
     )) as number[];
   // The 23 folders of the map reference each other: 506 arrows in one column, which draws 16 at rest;
   // each of the 490 others is one reference here.
-  // The 60 references of lista stay inside it (an item without a card).
+  // The 60 references of lista stay inside it (an item without arrows, and without a card here).
   expect(drawn.reduce((a, b) => a + b, 0) + 490 + hidden + 60).toBe(written);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
 
@@ -782,8 +796,8 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   });
   mkdirSync(join(root, 'nada'));
   const view = await mapOf(page, [root]);
-  // imagens is cited by AGENTS.md: a card; nada is an item without references, reached by the tree.
-  await expect(card(view, join(root, 'nada'))).toHaveCount(0);
+  // imagens is cited by AGENTS.md: a card; nada is an item without references: a card apart.
+  await expect(card(view, join(root, 'nada'))).toHaveClass(/folder-loose/);
   await fromTree(page, join(root, 'nada'));
   await expect(view.locator('.folder-map-empty')).toHaveText(
     'Esta pasta não tem itens nesta leitura.',
@@ -891,8 +905,8 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
     'lida em parte · 4 itens fora · 1 arquivo',
   );
   await expect(partial.locator('.outside-group[data-kind="unread"]')).toContainText('cortada/b.md');
-  // cortada has no reference with another item: no card, and no line under the map.
-  await expect(card(partial, `${fixture}/cortada`)).toHaveCount(0);
+  // cortada has no reference with another item: a card apart, and no line under the map.
+  await expect(card(partial, `${fixture}/cortada`)).toHaveClass(/folder-loose/);
   await expect(partial.locator('.folder-strip')).toHaveCount(0);
 });
 
@@ -998,7 +1012,15 @@ test.describe('in English', () => {
       leave: '3',
       inside: '6',
     });
-    // No title over the columns and no line under the map.
+    // No title over the columns and no line under the map; all the items, or those with arrows.
+    await expect(view.getByRole('button', { name: 'All · 18', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(view.getByRole('button', { name: 'Linked · 14', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     await expect(view.locator('.folder-lane')).toHaveCount(0);
     await expect(view.locator('.folder-strip')).toHaveCount(0);
     await expect(arrow(view, join(root, 'hub.md'), join(root, 'hub')).locator('title')).toHaveText(

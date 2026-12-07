@@ -11,7 +11,9 @@ import {
   folderLayers,
   folderLayout,
   folderSums,
+  hasFolderCard,
   inboundBoxHeight,
+  loosePlace,
   NARROW,
   WIDE,
 } from '../../src/folderMap';
@@ -384,13 +386,21 @@ function samples(d: string, step = 2) {
   return points;
 }
 
-/** On the layout: no route enters a card other than its two ends; no route goes to a column on the left. */
+/**
+ * On the layout: no route enters a card other than its two ends; no route goes to a column on the left.
+ * With a block of items without arrows, in each of its two places: no route, card or box past its line.
+ */
 function checkRoutes(layout: FolderLayout) {
+  for (const place of layout.blocks ? (['right', 'below'] as const) : [null])
+    checkPlace(layout, place);
+}
+function checkPlace(layout: FolderLayout, place: 'right' | 'below' | null) {
   const { cardWidth } = layout.geometry;
   const column = new Map(layout.cards.map((card) => [card.id, card.column]));
   const problems: string[] = [];
+  const block = place ? layout.blocks![place] : null;
   const boxes = [
-    ...layout.cards.map((card) => ({
+    ...[...layout.cards, ...(block?.cards ?? [])].map((card) => ({
       id: card.id,
       x: card.x,
       y: card.y,
@@ -404,10 +414,20 @@ function checkRoutes(layout: FolderLayout) {
       ] as const
     ).flatMap(([id, box]) => (box ? [{ id, ...box, w: box.width, h: box.height }] : [])),
   ];
+  // The side of the line of the block where the drawing is: its cards, its boxes and its routes.
+  const drawn = (x: number, y: number) =>
+    !block || (place === 'right' ? x < block.rule.x : y < block.rule.y);
+  const ofBlock = new Set(block?.cards.map((card) => card.id));
+  // A box of the drawing ends before the line; a card of the block starts after it.
+  for (const box of boxes)
+    if (ofBlock.has(box.id) ? drawn(box.x, box.y) : !drawn(box.x + box.w, box.y + box.h))
+      problems.push(`${box.id} on the wrong side of the line`);
   for (const route of layout.routes) {
     if (column.get(route.arrow.target)! < column.get(route.arrow.source)!)
       problems.push(`${route.arrow.id} goes left`);
     const points = samples(route.d);
+    if (points.some((point) => !drawn(point.x, point.y)))
+      problems.push(`${route.arrow.id} past the line`);
     for (const box of boxes) {
       if (box.id === route.arrow.source || box.id === route.arrow.target) continue;
       if (
@@ -959,6 +979,178 @@ test('folder map strip: only the items without an arrow to or from another item 
   expect(sums.outside.flatMap((group) => group.sources)).toEqual(['/s/out.md']);
 });
 
+/**
+ * A folder with three items linked by arrows (AGENTS.md → docs ← web.md) and seven without: two
+ * instructions, two folders and three files.
+ */
+function looseFixture() {
+  const nodes = [
+    node('/m', 'directory'),
+    node('/m/AGENTS.md', 'entry'),
+    node('/m/web.md'),
+    node('/m/docs', 'directory'),
+    node('/m/docs/a.md'),
+    node('/m/docs/b.md'),
+    node('/m/CLAUDE.local.md', 'entry'),
+    node('/m/GEMINI.md', 'entry'),
+    node('/m/.agent', 'directory'),
+    node('/m/.agent/x.md'),
+    node('/m/api', 'directory'),
+    node('/m/api/y.md'),
+    node('/m/notes.md'),
+    node('/m/z.md'),
+    node('/m/zz.md'),
+  ];
+  const edges = [edge('/m/AGENTS.md', '/m/docs/a.md'), edge('/m/web.md', '/m/docs/b.md')];
+  return model(nodes, edges, ['/m']);
+}
+/** The instructions first, then the order of the Structure (folders, then files). */
+const LOOSE_ORDER = [
+  '/m/CLAUDE.local.md',
+  '/m/GEMINI.md',
+  '/m/.agent',
+  '/m/api',
+  '/m/notes.md',
+  '/m/z.md',
+  '/m/zz.md',
+];
+
+test('folder map loose items: each item without arrows has a card in a block apart, the instructions first, then the order of the Structure', () => {
+  const m = looseFixture();
+  for (const geometry of [WIDE, NARROW]) {
+    const layout = folderLayout(m, '/m', geometry);
+    const { cardWidth, cardHeight, gap } = geometry;
+    expect(layout.grid).toBe(false);
+    expect([...layout.linked].sort()).toEqual(['/m/AGENTS.md', '/m/docs', '/m/web.md']);
+    expect(layout.shown).toHaveLength(3);
+    expect(layout.unlinked).toHaveLength(7);
+    expect(layout.loose).toEqual(LOOSE_ORDER);
+    expect(layout.looseOmitted).toEqual([]);
+    // The drawing has no card of them: the block has them all, and only them.
+    expect(layout.cards.map((card) => card.id).filter((id) => LOOSE_ORDER.includes(id))).toEqual(
+      [],
+    );
+    const { right, below } = layout.blocks!;
+    const graphRight = layout.left + layout.width,
+      graphBottom = layout.top + layout.height;
+    // Seven cards: two columns as full as each other (four and three), side by side `gap` apart,
+    // from the top of the cards (y 0) at the right, from the first column (x 0) under the drawing.
+    const cells = [0, 1, 2, 3, 0, 1, 2].map((row, i) => [i < 4 ? 0 : 1, row]);
+    const expectBlock = (cards: CardPlace[], x0: number, y0: number) =>
+      expect(cards).toEqual(
+        LOOSE_ORDER.map((id, i) => ({
+          id,
+          column: cells[i][0],
+          x: x0 + cells[i][0] * (cardWidth + gap),
+          y: y0 + cells[i][1] * (cardHeight + gap),
+          height: cardHeight,
+          group: 'loose',
+        })),
+      );
+    expectBlock(right.cards, graphRight + 60, 0);
+    expectBlock(below.cards, 0, graphBottom + 60);
+    // The line in the middle of the 60 px, as high (or as wide) as the drawing and the block.
+    const blockWidth = 2 * cardWidth + gap,
+      blockHeight = 4 * cardHeight + 3 * gap;
+    expect(right.rule).toEqual({
+      x: graphRight + 30,
+      y: 0,
+      width: 1,
+      height: Math.max(graphBottom, blockHeight),
+    });
+    expect(below.rule).toEqual({
+      x: 0,
+      y: graphBottom + 30,
+      width: Math.max(graphRight, blockWidth),
+      height: 1,
+    });
+    // The bounds of the drawing with its block: the drawing's own left and top, which the framing uses.
+    expect(right).toMatchObject({
+      left: layout.left,
+      top: layout.top,
+      width: graphRight + 60 + blockWidth - layout.left,
+    });
+    expect(below).toMatchObject({
+      left: layout.left,
+      top: layout.top,
+      height: graphBottom + 60 + blockHeight - layout.top,
+    });
+    checkRoutes(layout);
+    for (const card of layout.cards)
+      checkRoutes({ ...layout, routes: folderFocus(layout, card.id) });
+    // A loose item has a card while the block is shown; "Linked" hides it.
+    expect(hasFolderCard(m, '/m', '/m/z.md')).toBe(true);
+    expect(hasFolderCard(m, '/m', '/m/z.md', false)).toBe(false);
+    expect(hasFolderCard(m, '/m', '/m/AGENTS.md', false)).toBe(true);
+  }
+});
+
+test('folder map loose items: none in a folder where every item has an arrow, and none in the grid of a folder without arrows', () => {
+  const linked = model(
+    [node('/n', 'directory'), node('/n/AGENTS.md', 'entry'), node('/n/a.md'), node('/n/b.md')],
+    [edge('/n/AGENTS.md', '/n/a.md'), edge('/n/a.md', '/n/b.md')],
+    ['/n'],
+  );
+  expect(folderLayout(linked, '/n')).toMatchObject({
+    grid: false,
+    unlinked: [],
+    loose: [],
+    looseOmitted: [],
+    blocks: null,
+  });
+  const grid = model(
+    [node('/g', 'directory'), node('/g/AGENTS.md', 'entry'), node('/g/a.md'), node('/g/b.md')],
+    [],
+    ['/g'],
+  );
+  const layout = folderLayout(grid, '/g');
+  expect(layout).toMatchObject({
+    grid: true,
+    unlinked: [],
+    loose: [],
+    looseOmitted: [],
+    blocks: null,
+  });
+  expect(layout.cards.map((card) => card.group)).not.toContain('loose');
+  expect(hasFolderCard(grid, '/g', '/g/a.md', false)).toBe(true);
+});
+
+test('folder map loose items under the limit: the drawing first, then the instructions, the last to be left out', () => {
+  const m = looseFixture();
+  const at = (limit: number) => folderLayout(m, '/m', WIDE, limit);
+  // 3 cards in the drawing: 0, 1, 2 and 4 cards left for the block.
+  expect(at(3)).toMatchObject({ loose: [], looseOmitted: LOOSE_ORDER, blocks: null });
+  expect(at(4)).toMatchObject({
+    loose: LOOSE_ORDER.slice(0, 1),
+    looseOmitted: LOOSE_ORDER.slice(1),
+  });
+  expect(at(5).loose).toEqual(['/m/CLAUDE.local.md', '/m/GEMINI.md']);
+  expect(at(7).loose).toEqual(LOOSE_ORDER.slice(0, 4));
+  expect(at(7).blocks!.right.cards.map((card) => card.id)).toEqual(LOOSE_ORDER.slice(0, 4));
+  expect(at(7).looseOmitted).toEqual(LOOSE_ORDER.slice(4));
+  // A drawing over the limit leaves none for the block: every item out is counted.
+  const over = at(2);
+  expect(over.shown).toHaveLength(2);
+  expect(over.omitted).toHaveLength(1);
+  expect(over).toMatchObject({ loose: [], looseOmitted: LOOSE_ORDER, blocks: null });
+  expect(hasFolderCard(m, '/m', '/m/zz.md')).toBe(true);
+  expect(folderLayout(m, '/m', WIDE, 7).loose).not.toContain('/m/zz.md');
+});
+
+test('folder map loose items: the block goes at the right when the drawing and the block fit the view at the opening zoom, else under the drawing', () => {
+  const layout = folderLayout(looseFixture(), '/m');
+  const whole = layout.blocks!.right.width;
+  expect(loosePlace(layout, whole, 1)).toBe('right');
+  expect(loosePlace(layout, whole + 400, 1)).toBe('right');
+  expect(loosePlace(layout, whole - 1, 1)).toBe('below');
+  // A screen of two pixels per px opens down to 50%: the same width keeps the block at the right.
+  expect(loosePlace(layout, whole - 1, 0.5)).toBe('right');
+  expect(loosePlace(layout, Math.floor(whole / 2), 0.5)).toBe('right');
+  expect(loosePlace(layout, Math.floor(whole / 2) - 1, 0.5)).toBe('below');
+  // 749 px: below, as in a narrow window.
+  expect(loosePlace(folderLayout(looseFixture(), '/m', NARROW), 749, 1)).toBe('below');
+});
+
 test('folder map layout: over the limit, the instructions and the nearest items stay; the rest is counted', () => {
   const notes = Array.from({ length: 30 }, (_, i) => `/f/n${String(i).padStart(2, '0')}.md`);
   const nodes = [
@@ -1217,6 +1409,7 @@ test('folder map focus: no number over another number, a card or the lit line of
 });
 
 test('folder map room, property: at rest no two arrows run along each other and no number covers a line, a number or a card, in the 44 folders of the review and 160 more', () => {
+  let withBlock = 0;
   for (const c of [...stressCases(), ...[...REVIEW_SEEDS, ...MORE_SEEDS].map(randomCase)])
     for (const geometry of [WIDE, NARROW]) {
       const layout = folderLayout(caseModel(c), '/s', geometry);
@@ -1233,6 +1426,12 @@ test('folder map room, property: at rest no two arrows run along each other and 
       ).toEqual({ along: 0, numberNumber: 0, numberCard: 0, cardCard: 0, foreign: 0 });
       expect(room.farthest, c.id).toBeLessThanOrEqual(1);
       checkRoutes(layout);
+      // Nor in focus does an arrow reach the block of the items without arrows, at the right or under.
+      if (layout.blocks) {
+        withBlock++;
+        for (const card of layout.cards)
+          checkRoutes({ ...layout, routes: folderFocus(layout, card.id) });
+      }
       // A folder without arrows between its items is a grid of cards, without routes.
       if (layout.grid) {
         expect(layout.routes, c.id).toEqual([]);
@@ -1249,6 +1448,7 @@ test('folder map room, property: at rest no two arrows run along each other and 
         c.id,
       ).toBe(true);
     }
+  console.log(`property: ${withBlock} layout(s) with a block of items without arrows`);
 });
 
 test('folder map stability: one reference more keeps every card in its column, order and height; only corridors widen', () => {
@@ -1466,6 +1666,9 @@ test('folder map without arrows between its items: every item a card, in columns
     shown: ['/p/.agents/skills'],
     omitted: [],
     unlinked: [],
+    loose: [],
+    looseOmitted: [],
+    blocks: null,
     routes: [],
     inboundBox: null,
     outsideBox: null,

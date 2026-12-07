@@ -1,5 +1,5 @@
 // The pieces of the map of a folder drawn by Canvas. The numbers come from src/folderMap.ts.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
@@ -24,6 +24,40 @@ import './folder-map.css';
 
 type T = Translator['t'];
 type Plural = Translator['plural'];
+
+/**
+ * Whether the maps of folders show the items without arrows ("All") or hide them ("Linked"): one choice
+ * for every folder, kept between sessions.
+ */
+const LOOSE_KEY = 'aae-map-items';
+const looseListeners = new Set<() => void>();
+/** The choice made on this page, which holds also where the storage refuses it. */
+let looseChoice: boolean | null = null;
+export function looseShown() {
+  if (looseChoice !== null) return looseChoice;
+  try {
+    return localStorage.getItem(LOOSE_KEY) !== 'linked';
+  } catch {
+    return true;
+  }
+}
+function showLoose(shown: boolean) {
+  looseChoice = shown;
+  try {
+    if (shown) localStorage.removeItem(LOOSE_KEY);
+    else localStorage.setItem(LOOSE_KEY, 'linked');
+  } catch {
+    /* Storage is optional. */
+  }
+  looseListeners.forEach((listener) => listener());
+}
+const subscribeLoose = (listener: () => void) => {
+  looseListeners.add(listener);
+  return () => looseListeners.delete(listener);
+};
+export function useLooseShown(): [boolean, (shown: boolean) => void] {
+  return [useSyncExternalStore(subscribeLoose, looseShown), showLoose];
+}
 
 /** The class of a special file, the words of the Structure; a plain file has none. */
 function classWord(t: T, kind: string) {
@@ -433,6 +467,11 @@ export function ArrowHead({ id }: { id: string }) {
 /** A node without content: the room the lanes take outside the columns, for the framing of the map. */
 export function LaneRoom() {
   return <span className="folder-lane-room" aria-hidden="true" />;
+}
+
+/** The line between the drawing and the block of the items without arrows. */
+export function LooseRule() {
+  return <span className="folder-loose-rule" aria-hidden="true" />;
 }
 
 /**

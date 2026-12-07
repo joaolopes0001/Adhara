@@ -44,10 +44,19 @@ import {
   folderFocus,
   folderLayout,
   folderSums,
+  FOLDER_MAP_LIMIT,
+  loosePlace,
   NARROW,
   WIDE,
 } from './folderMap';
-import type { FolderArrow, FolderItem, FolderSums, InboundGroup, OutsideGroup } from './folderMap';
+import type {
+  CardPlace,
+  FolderArrow,
+  FolderItem,
+  FolderSums,
+  InboundGroup,
+  OutsideGroup,
+} from './folderMap';
 import {
   ArrowHead,
   arrowSentence,
@@ -58,9 +67,11 @@ import {
   ItemCard,
   LaneRoom,
   LaneTitle,
+  LooseRule,
   OutsideBox,
   outsideWord,
   SummedEdge,
+  useLooseShown,
 } from './FolderMap';
 import type { FolderEvidence } from './FolderMap';
 import { useI18n } from './i18n';
@@ -68,7 +79,7 @@ import type { Translator } from './i18n';
 import { writtenPath } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import { CORNER_ROOM, MapCorners, zoomStore } from './MapCorners';
-import type { MapNote, ZoomStore } from './MapCorners';
+import type { MapItems, MapNote, ZoomStore } from './MapCorners';
 import { MAP_GLIDE_MS, reducedMotion } from './theme';
 import '@xyflow/react/dist/style.css';
 import './canvas.css';
@@ -284,6 +295,7 @@ const nodeTypes = {
   root: RootTile,
   lane: LaneTitle,
   room: LaneRoom,
+  rule: LooseRule,
   outside: OutsideBox,
   inbound: InboundBox,
 };
@@ -635,16 +647,23 @@ export default function Canvas({
   const [compact, setCompact] = useState(false);
   // The map of a folder narrows its cards and corridors below this width (the columns stay).
   const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
+  // The width of the map, where the block of the items without arrows of a folder map goes by.
+  const [mapWidth, setMapWidth] = useState(0);
+  useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const observer = new ResizeObserver((entries) => {
-      setCompact(entries[0].contentRect.width < 650);
-      setNarrow(entries[0].contentRect.width < 1000);
-    });
+    // Measured before the first paint too, so the first framing has the places of this width.
+    const measure = (width: number) => {
+      setCompact(width < 650);
+      setNarrow(width < 1000);
+      setMapWidth(Math.round(width));
+    };
+    measure(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => measure(entries[0].contentRect.width));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const [looseShown, setLooseShown] = useLooseShown();
   const { t, plural: pluralOf } = useI18n();
   // A folder with nothing selected in it: its items and the references between them, summed.
   const sumsModel = fullModel ?? model;
@@ -655,6 +674,11 @@ export default function Canvas({
       layout: folderLayout(sumsModel, overviewPath, narrow ? NARROW : WIDE),
     };
   }, [sumsModel, overviewPath, selected, trace, filter, narrow]);
+  // The block of the items without arrows: at the right of the drawing when the two fit the width of the
+  // map at the zoom it opens with, else under the drawing.
+  const place = folder?.layout.blocks
+    ? loosePlace(folder.layout, mapWidth, folderReadableZoom())
+    : null;
   const [evidence, setEvidence] = useState<FolderEvidence | null>(null);
   // The card or the arrow of a folder map under the pointer, and the card with the keyboard focus. The
   // pointer wins while it is on one; out of it, the card with the keyboard focus is the focus again. The
@@ -762,14 +786,16 @@ export default function Canvas({
         data: { text: noArrowsSentence(t, sums) },
         ...fixed,
       });
-    for (const card of placed.cards) {
+    const cardNode = (card: CardPlace, hidden = false): Node => {
       const item = items.get(card.id)!;
-      nodes.push({
+      return {
         id: card.id,
         type: 'file',
         position: { x: card.x, y: card.y },
         style: { width: cardWidth, height: card.height },
         draggable: false,
+        hidden,
+        className: card.group === 'loose' ? 'folder-loose' : undefined,
         data: {
           file: item.node,
           item,
@@ -787,8 +813,9 @@ export default function Canvas({
           matched: false,
           grid: placed.grid,
         },
-      });
-    }
+      };
+    };
+    for (const card of placed.cards) nodes.push(cardNode(card));
     if (placed.inboundBox)
       nodes.push({
         id: 'inbound',
@@ -815,8 +842,22 @@ export default function Canvas({
           open: openGroup,
         },
       });
+    // The items without arrows, after the drawing (Tab reaches them last), hidden by "Linked".
+    const block = place && placed.blocks?.[place];
+    if (block) {
+      nodes.push({
+        id: 'rule:loose',
+        type: 'rule',
+        position: { x: block.rule.x, y: block.rule.y },
+        style: { width: block.rule.width, height: block.rule.height },
+        hidden: !looseShown,
+        data: {},
+        ...fixed,
+      });
+      for (const card of block.cards) nodes.push(cardNode(card, !looseShown));
+    }
     return nodes;
-  }, [folder, t, openGroup, openInbound, marked]);
+  }, [folder, t, openGroup, openInbound, marked, place, looseShown]);
   const folderEdges = useMemo(() => {
     if (!folder) return null;
     const { sums, layout: placed } = folder;
@@ -1080,7 +1121,8 @@ export default function Canvas({
   useEffect(
     () =>
       setNodes((previous) => {
-        if (!manualViewport.current) return layout.nodes;
+        // The cards of a folder map are never dragged: their places are always those of its layout.
+        if (!manualViewport.current || folderNodes) return layout.nodes;
         const positions = new Map(previous.map((node) => [node.id, node]));
         return layout.nodes.map((node) => {
           const existing = positions.get(node.id);
@@ -1089,7 +1131,7 @@ export default function Canvas({
             : node;
         });
       }),
-    [layout.nodes, setNodes],
+    [layout.nodes, folderNodes, setNodes],
   );
   const focusIds = trace?.found
     ? trace.nodes.filter((id) => graph.files.some((file) => file.id === id))
@@ -1111,9 +1153,12 @@ export default function Canvas({
     graph.files[0]?.id;
   // From the top of the folder map: the sentence of a map without arrows and the first row of cards;
   // then the box from outside above them, which joins only when the view has room for it with that row
-  // (a short view keeps the cards, and Fit shows the whole map); then the other rows.
+  // (a short view keeps the cards, and Fit shows the whole map); then the other rows; then the block of
+  // the items without arrows, when shown.
   const rows = folder ? [...folder.layout.cards].sort((a, b) => a.y - b.y || a.x - b.x) : [];
   const firstRow = rows.filter((card) => card.y < (rows[0]?.y ?? 0) + (rows[0]?.height ?? 0));
+  const looseFramed =
+    folder && place && looseShown ? (folder.layout.blocks?.[place].cards ?? []) : [];
   const framedIds = folder
     ? [
         'lane:0',
@@ -1123,6 +1168,7 @@ export default function Canvas({
         ...(folder.layout.inboundBox ? ['inbound'] : []),
         ...rows.slice(firstRow.length).map((card) => card.id),
         ...(folder.layout.outsideBox ? ['outside'] : []),
+        ...looseFramed.map((card) => card.id),
       ]
     : compact
       ? compactAnchor
@@ -1131,7 +1177,16 @@ export default function Canvas({
       : focusIds.length
         ? focusIds
         : graph.files.map((file) => file.id);
-  const fitPadding = folder ? FOLDER_FIT_PADDING : FIT_PADDING;
+  // A block at the right that fits the map only without the margins of the framing takes them.
+  const looseRight = folder && place === 'right' && looseShown ? folder.layout.blocks!.right : null;
+  const fitPadding = looseRight
+    ? Math.min(
+        FOLDER_FIT_PADDING,
+        Math.max(0, mapWidth / (looseRight.width * folderReadableZoom()) - 1),
+      )
+    : folder
+      ? FOLDER_FIT_PADDING
+      : FIT_PADDING;
   function focus(instance: ReactFlowInstance<Node, Edge> | null) {
     if (!instance) return;
     fitReadable(
@@ -1268,7 +1323,7 @@ export default function Canvas({
         least={folder || trace?.found ? folderReadableZoom : fileReadableZoom}
         shape={
           folder
-            ? `${folder.layout.geometry.cardWidth}:${folder.layout.left}:${folder.layout.width}`
+            ? `${folder.layout.geometry.cardWidth}:${folder.layout.left}:${folder.layout.width}:${place}`
             : ''
         }
       />
@@ -1302,11 +1357,13 @@ export default function Canvas({
     notes: MapNote[],
     {
       drawn = true,
+      items,
       unnumbered = false,
       hiddenArrows = false,
       hiddenNumbers = false,
     }: {
       drawn?: boolean;
+      items?: MapItems;
       unnumbered?: boolean;
       hiddenArrows?: boolean;
       hiddenNumbers?: boolean;
@@ -1315,6 +1372,7 @@ export default function Canvas({
     <MapCorners
       notes={notes}
       drawn={drawn}
+      items={items}
       summed={!!folder}
       unnumbered={unnumbered}
       hiddenArrows={hiddenArrows}
@@ -1333,16 +1391,45 @@ export default function Canvas({
     // The counts of the folder are in the Summary; the corner only says what the map leaves out by its limit
     // of cards, whole in its text (the tooltip repeats it, for a note cut by a narrow map). A partial scan is
     // said once, by the bottom bar. The arrows and the numbers that wait for the focus on one of their cards
-    // are said by the legend.
+    // are said by the legend. The items without arrows hidden by "Linked" are not over the limit.
+    const out = placed.omitted.length + (looseShown ? placed.looseOmitted.length : 0);
     const omitted = pluralOf(
-      placed.omitted.length,
+      out,
       '{count} item over the limit of {limit} cards',
       '{count} items over the limit of {limit} cards',
-      { limit: placed.shown.length },
+      { limit: FOLDER_MAP_LIMIT },
     );
-    const notes: MapNote[] = placed.omitted.length
-      ? [{ key: 'omitted', text: omitted, title: omitted }]
-      : [];
+    const notes: MapNote[] = out ? [{ key: 'omitted', text: omitted, title: omitted }] : [];
+    // "All | Linked": only with items both with and without arrows. "Linked" keeps the map where it is;
+    // "All" too, unless a card of the block would be out of the view: then the map frames as it opens.
+    const block = place ? placed.blocks?.[place] : null;
+    const blockInView = () => {
+      const flow = instanceRef.current,
+        area = areaRef.current;
+      if (!flow || !area || !block) return true;
+      const { x, y, zoom } = flow.getViewport();
+      const width = placed.geometry.cardWidth;
+      return block.cards.every(
+        (card) =>
+          x + card.x * zoom >= -0.5 &&
+          x + (card.x + width) * zoom <= area.clientWidth + 0.5 &&
+          y + card.y * zoom >= CORNER_ROOM - 0.5 &&
+          y + (card.y + card.height) * zoom <= area.clientHeight + 0.5,
+      );
+    };
+    const items: MapItems | undefined =
+      !placed.grid && placed.linked.length && placed.unlinked.length
+        ? {
+            all: sums.items.length,
+            linked: placed.linked.length,
+            shown: looseShown,
+            onShow: (shown) => {
+              if (shown === looseShown) return;
+              manualViewport.current = !shown || blockInView();
+              setLooseShown(shown);
+            },
+          }
+        : undefined;
     return (
       <div
         ref={containerRef}
@@ -1354,6 +1441,7 @@ export default function Canvas({
         <div className="map-area folder-map-area" ref={areaRef}>
           {corners(notes, {
             drawn: placed.cards.length > 0,
+            items,
             unnumbered: placed.routes.length > 0 && !placed.quiet,
             hiddenArrows: placed.undrawn.length > 0,
             hiddenNumbers: placed.quiet > 0,

@@ -316,8 +316,11 @@ test('map first: directory identity, manual highlight, independent views, themes
     .evaluateAll((elements) => elements.map((element) => element.getAttribute('title')));
   expect(paths).not.toContain(root);
   expect(paths).not.toContain(join(root, 'child/deep.md'));
-  // `child` references only inside itself: an item without a card, and nothing under the map.
-  expect(paths).not.toContain(join(root, 'child'));
+  // `child` references only inside itself: an item without arrows, its card apart; nothing under the map.
+  expect(paths).toContain(join(root, 'child'));
+  await expect(
+    page.locator('.map-workspace .react-flow__node-file.folder-loose', { hasText: 'child' }),
+  ).toHaveCount(1);
   await expect(page.locator('.map-workspace .folder-strip')).toHaveCount(0);
   // The reference of CLAUDE.md to the folder itself keeps its identity, outside the items.
   await expect(page.locator('.map-workspace .outside-group[data-kind="self"]')).toContainText(

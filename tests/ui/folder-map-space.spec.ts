@@ -183,11 +183,11 @@ test('23 arrows between seven items: no number over another number or over a car
     await page.setViewportSize(size);
     const map = await mapOf(page, root);
     const found = await room(map);
-    // 7 cards and the box of what leaves the folder. 17 loops between the five items share one
-    // corridor, which draws 16 at rest (12 in the narrow map of the small window): the legend says that
-    // some arrows wait for the pointer.
+    // 7 cards, the 2 of the items without references and the box of what leaves the folder. 17 loops
+    // between the five items share one corridor, which draws 16 at rest (12 in the narrow map of the
+    // small window): the legend says that some arrows wait for the pointer.
     expect({ ...found, numbers: 0 }).toEqual({
-      cards: 8,
+      cards: 10,
       numbers: 0,
       arrows: size.arrows,
       numberNumber: 0,

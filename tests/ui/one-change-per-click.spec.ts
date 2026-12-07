@@ -309,7 +309,7 @@ test.describe('one change per click', () => {
     );
   });
 
-  test('a file without a card on the map of its folder: the switch, the tree and the search show its map, and Back the folder map', async ({
+  test('a file without a card on the map of its folder (hidden by "Com vínculo"): the switch, the tree and the search show its map, and Back the folder map', async ({
     page,
   }) => {
     const guia = join(root, 'docs/guia.md');
@@ -327,11 +327,20 @@ test.describe('one change per click', () => {
     await inspecting(page, 'guia.md');
     await expect(folderMap).toBeVisible();
     await close(page);
-    // longo.md has no reference with the other items of docs: the map of the folder has no card for it,
-    // so the switch shows the map of the file, with the inspector as it was.
+    // longo.md has no reference with the other items of docs: its card is in the block apart, marked.
     await mode(page, 'Estrutura').click();
     await structureRow(page, 'longo.md').locator('.structure-open').click();
     await close(page);
+    await mode(page, 'Mapa').click();
+    await expect(folderMap.locator('.file-tile.focused strong')).toHaveAttribute('title', longo);
+    await expect(tile(page, longo)).toHaveClass(/folder-loose/);
+    // "Com vínculo" hides it: the map of the folder has no card for it, so the switch shows the map of
+    // the file, with the inspector as it was.
+    await folderMap.getByRole('button', { name: /^Com vínculo · \d+$/ }).click();
+    await expect(tile(page, longo)).toHaveCount(0);
+    await mode(page, 'Estrutura').click();
+    await structureRow(page, 'longo.md').locator('.structure-open').click();
+    if (await inspector(page).count()) await close(page);
     await mode(page, 'Mapa').click();
     await expect(folderMap).toHaveCount(0);
     await expect(page.locator('.file-tile.focused strong')).toHaveAttribute('title', longo);

@@ -15,7 +15,8 @@
  *    never moves a card. At rest the arrows come in from the most references to the fewest (a tie: the
  *    shortest first) while their corridors have a lane left; each has its own ports and lane. No route
  *    crosses a card, and no two drawn at rest share a line. `folderFocus` draws every arrow of a card
- *    in focus.
+ *    in focus. The items without arrows are a block of cards apart, at the right of the drawing or
+ *    under it (`loosePlace` chooses, by the width of the view).
  *
  * Results are kept per model, so moving around the map never computes them again.
  */
@@ -646,8 +647,25 @@ export function inboundBoxHeight(groups: InboundGroup[]) {
  * the columns where no number goes (32 px above the cards) and a gap.
  */
 const INBOUND_ABOVE = 48;
-/** Cards in a column of the grid of a folder without arrows between its items. */
+/** Cards in a column of the grid of a folder without arrows, and of the block of the items without arrows. */
 export const GRID_ROWS = 6;
+/** From the drawing to the block of the items without arrows (less than a corridor), its line in the middle. */
+const LOOSE_GAP = 60;
+
+/**
+ * Column and row of each of `count` cards in columns of up to GRID_ROWS, as many columns as that takes,
+ * each as full as the others: the first `count % columns` take one card more (13 cards: 5, 4 and 4).
+ */
+function gridCells(count: number): [number, number][] {
+  const columns = Math.ceil(count / GRID_ROWS);
+  const rows = columns ? Math.ceil(count / columns) : 0;
+  const fuller = count % columns || columns;
+  return Array.from({ length: count }, (_, i) =>
+    i < fuller * rows
+      ? [Math.floor(i / rows), i % rows]
+      : [fuller + Math.floor((i - fuller * rows) / (rows - 1)), (i - fuller * rows) % (rows - 1)],
+  );
+}
 
 /*
  * The room of the arrows, in px of the map. An arrow leaves a card at a port of its own, runs
@@ -700,8 +718,22 @@ export type CardPlace = {
   x: number;
   y: number;
   height: number;
-  /** `entry`: instructions of the folder; `source`: others in column 0; `cited`: the rest. */
-  group: 'entry' | 'source' | 'cited';
+  /**
+   * `entry`: instructions of the folder; `source`: others in column 0; `cited`: the rest; `loose`: an item
+   * without arrows, in the block apart (its `column` is that of the block).
+   */
+  group: 'entry' | 'source' | 'cited' | 'loose';
+};
+/** The block of the items without arrows, with the line that sets it apart from the drawing. */
+export type LooseBlock = {
+  cards: CardPlace[];
+  /** The line, 1 px wide (at the right of the drawing) or high (under it). */
+  rule: { x: number; y: number; width: number; height: number };
+  /** The drawing and the block together, as `left`, `top`, `width` and `height` of the layout. */
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 };
 /** A column of the map: its index and its left edge. */
 export type ColumnPlace = { column: number; x: number };
@@ -749,11 +781,23 @@ export type FolderLayout = {
   height: number;
   /** No arrow between the items: the cards in a grid, without ports or arrows. */
   grid: boolean;
-  /** Items with at least one arrow; those drawn; those left out by the limit; those without arrows. */
+  /**
+   * Items with at least one arrow; those with a card in the drawing (in the grid, every card); those left
+   * out by the limit; those without arrows.
+   */
   linked: string[];
   shown: string[];
   omitted: string[];
   unlinked: string[];
+  /**
+   * The items without arrows with a card in the block, the instructions first, then in the order of the
+   * Structure; those the limit leaves out (the cards of the drawing come first, so the instructions are
+   * the last to go).
+   */
+  loose: string[];
+  looseOmitted: string[];
+  /** The block of `loose` at the right of the drawing and under it; null without one. */
+  blocks: { right: LooseBlock; below: LooseBlock } | null;
   /** References of the arrows that touch an item left out by the limit (not drawn). */
   hidden: number;
   /**
@@ -836,9 +880,26 @@ export function folderLayout(
   );
 }
 
-/** Whether the map of `folder` draws a card for the item `id`; which items do is the same at any geometry. */
-export const hasFolderCard = (model: Model, folder: string, id: string) =>
-  folderLayout(model, folder).shown.includes(id);
+/**
+ * Whether the map of `folder` draws a card for the item `id`, the block of the items without arrows
+ * counted when it is shown (`loose`); which items have a card is the same at any geometry.
+ */
+export function hasFolderCard(model: Model, folder: string, id: string, loose = true) {
+  const layout = folderLayout(model, folder);
+  return layout.shown.includes(id) || (loose && layout.loose.includes(id));
+}
+
+/**
+ * Where the block of the items without arrows goes in a view `width` px wide: at the right of the drawing
+ * when the two fit side by side at the zoom the map opens with (as close to 100% as fits, never below
+ * `least`); else under the drawing, from its first column.
+ */
+export function loosePlace(layout: FolderLayout, width: number, least: number): 'right' | 'below' {
+  if (!layout.blocks) return 'right';
+  const whole = layout.blocks.right.width;
+  const zoom = Math.max(least, Math.min(1, width / whole));
+  return whole * zoom <= width + 0.5 ? 'right' : 'below';
+}
 
 type Focus = { card: (id: string) => Route[]; arrow: (id: string) => Route | null };
 const focusCache = new WeakMap<FolderLayout, Focus>();
@@ -1034,16 +1095,10 @@ function gridLayout(sums: FolderSums, geometry: Geometry, limit: number): Folder
   }
   const shownSet = new Set(chosen.map((item) => item.id));
   const columnCount = Math.ceil(chosen.length / GRID_ROWS);
-  // The first `n % columns` columns take one card more than the others (13 cards: 5, 4 and 4).
-  const rows = columnCount ? Math.ceil(chosen.length / columnCount) : 0;
-  const fuller = chosen.length % columnCount || columnCount;
+  const cells = gridCells(chosen.length);
   const lefts = Array.from({ length: columnCount }, (_, c) => c * (cardWidth + corridor));
   const cards: CardPlace[] = chosen.map((item, i) => {
-    const column =
-      i < fuller * rows
-        ? Math.floor(i / rows)
-        : fuller + Math.floor((i - fuller * rows) / (rows - 1));
-    const row = i < fuller * rows ? i % rows : (i - fuller * rows) % (rows - 1);
+    const [column, row] = cells[i];
     return {
       id: item.id,
       column,
@@ -1084,6 +1139,9 @@ function gridLayout(sums: FolderSums, geometry: Geometry, limit: number): Folder
     shown: chosen.map((item) => item.id),
     omitted: sums.items.filter((item) => !shownSet.has(item.id)).map((item) => item.id),
     unlinked: [],
+    loose: [],
+    looseOmitted: [],
+    blocks: null,
     hidden: 0,
     undrawn: [],
     quiet: 0,
@@ -1121,6 +1179,12 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   }
   const shownSet = new Set(shown);
   const omitted = linked.filter((id) => !shownSet.has(id));
+  // The items without arrows take the cards the drawing leaves of the limit: the instructions first.
+  const entry = (id: string) => byItem.get(id)!.node.kind === 'entry';
+  const looseOrder = [...unlinked.filter(entry), ...unlinked.filter((id) => !entry(id))];
+  const room = Math.max(0, limit - shown.length);
+  const loose = looseOrder.slice(0, room);
+  const looseOmitted = looseOrder.slice(room);
   const arrows = sums.arrows.filter((a) => shownSet.has(a.source) && shownSet.has(a.target));
   const hidden = sums.arrows
     .filter((a) => !shownSet.has(a.source) || !shownSet.has(a.target))
@@ -2212,6 +2276,18 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     shown,
     omitted,
     unlinked,
+    loose,
+    looseOmitted,
+    blocks: loose.length
+      ? looseBlocks(
+          loose.map((id) => byItem.get(id)!),
+          geometry,
+          drawingLeft,
+          top,
+          width,
+          height - top,
+        )
+      : null,
     hidden,
     undrawn,
     quiet: live.filter(waits).length,
@@ -2219,6 +2295,59 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   };
   focusCache.set(layout, focus);
   return layout;
+}
+
+/**
+ * The cards of the items without arrows in columns of up to GRID_ROWS, side by side `gap` apart, and the
+ * line that sets them apart: at the right of the drawing (`left`, `top`, `width`, `height`), from the top
+ * of its cards, or under it, from its first column, LOOSE_GAP away.
+ */
+function looseBlocks(
+  items: FolderItem[],
+  { cardWidth, cardHeight, gap }: Geometry,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): { right: LooseBlock; below: LooseBlock } {
+  const cells = gridCells(items.length);
+  const columns = Math.max(...cells.map(([column]) => column)) + 1,
+    rows = Math.max(...cells.map(([, row]) => row)) + 1;
+  const blockWidth = columns * cardWidth + (columns - 1) * gap,
+    blockHeight = rows * cardHeight + (rows - 1) * gap;
+  const right = left + width,
+    bottom = top + height;
+  const place = (x: number, y: number) =>
+    items.map(
+      (item, i): CardPlace => ({
+        id: item.id,
+        column: cells[i][0],
+        x: x + cells[i][0] * (cardWidth + gap),
+        y: y + cells[i][1] * (cardHeight + gap),
+        height: cardHeight,
+        group: 'loose',
+      }),
+    );
+  const side = Math.max(bottom, blockHeight);
+  const under = bottom + LOOSE_GAP;
+  return {
+    right: {
+      cards: place(right + LOOSE_GAP, 0),
+      rule: { x: right + LOOSE_GAP / 2, y: 0, width: 1, height: side },
+      left,
+      top,
+      width: right + LOOSE_GAP + blockWidth - left,
+      height: side - top,
+    },
+    below: {
+      cards: place(0, under),
+      rule: { x: 0, y: bottom + LOOSE_GAP / 2, width: Math.max(right, blockWidth), height: 1 },
+      left,
+      top,
+      width: Math.max(right, blockWidth) - left,
+      height: under + blockHeight - top,
+    },
+  };
 }
 
 /**

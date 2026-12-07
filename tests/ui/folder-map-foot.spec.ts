@@ -1,4 +1,4 @@
-// Items without arrows to the other items are not on the map (the Structure and the tree list them); what the drawing leaves out is said in the map's corner, beside the legend.
+// Items without arrows to the other items have their cards in a block apart, which "Com vínculo" hides (the Structure and the tree list them all); what the map leaves out is said in its corner, beside the legend.
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -30,7 +30,7 @@ async function framed(view: Locator) {
     .toBe(true);
 }
 
-test('the map of a folder ends at the foot of the view: the items without arrows stay in the Structure and the tree', async ({
+test('the map of a folder ends at the foot of the view: the items without arrows in a block of cards, in the Structure and in the tree', async ({
   page,
 }) => {
   const root = fixture();
@@ -44,8 +44,9 @@ test('the map of a folder ends at the foot of the view: the items without arrows
   await page.getByRole('button', { name: 'Mapa de um', exact: true }).click();
   const view = page.locator(`.scope-pane[data-scope="${root}"]`);
   await framed(view);
-  // Two cards, one arrow without a number; the fourteen loose files have no card and no line.
-  await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
+  // Two cards with one arrow without a number, and a card for each of the fourteen loose files, apart.
+  await expect(view.locator('.react-flow__node-file')).toHaveCount(16);
+  await expect(view.locator('.react-flow__node-rule')).toHaveCount(1);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.getByText(/Sem ligação/)).toHaveCount(0);
   const foot = await view.evaluate((pane) => {
@@ -66,6 +67,11 @@ test('the map of a folder ends at the foot of the view: the items without arrows
   ).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.screenshot({ path: test.info().outputPath('no-line.png') });
+  // "Com vínculo" leaves only the two cards with an arrow.
+  await view.getByRole('button', { name: 'Com vínculo · 2', exact: true }).click();
+  await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
+  await expect(view.locator('.react-flow__node-rule')).toHaveCount(0);
+  await view.getByRole('button', { name: 'Todos · 16', exact: true }).click();
   // The Structure lists them, and so does the tree.
   await page.getByRole('button', { name: 'Estrutura de um', exact: true }).click();
   await expect(

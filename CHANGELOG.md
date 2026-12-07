@@ -22,6 +22,7 @@ Visible changes to Adhara, one entry per version, with the date. What has not be
 - **Logo:** the provisional icon gives way to the Adhara logo, a running hound with a star. In the top bar the hound follows the theme (navy on the light theme, paper on the dark one); in the browser tab and in the app launcher it is drawn light on a dark rounded plate, so it reads on light and dark tab bars.
 - **AGENTS.md convention:** the app says “AGENTS.md convention” where it said “AGENTS.md harnesses”. The table holds only what the agents.md site defines, the root `AGENTS.md` at the start and the nested ones on demand; another harness that reads `AGENTS.md` loads other files, which its own table says.
 - **Session API:** `GET /api/session` no longer returns `version`, which still said 1.0.0 and which nothing read.
+- **Map of a folder, every item:** on a map with arrows, the items with no reference to or from the other items of the folder, such as a `CLAUDE.local.md` nobody cites, have their cards, apart: at the right of the drawing past a line, or under it when the drawing is wider than the view, the instructions first. **All · N | Linked · N**, before the **Legend**, hides them without moving the map, and the choice holds across folders and sessions. They count within the 24 cards, after the items with arrows, and the corner counts every item left out.
 
 ## 2.1.0
 

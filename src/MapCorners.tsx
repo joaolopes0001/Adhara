@@ -36,14 +36,24 @@ export const CORNER_ROOM = 32;
 /** A fact of the map in its top left corner: what it leaves out. */
 export type MapNote = { key: string; text: ReactNode; title?: string };
 
+/** The items a folder map shows: all of them, or only those with arrows (`all` and `linked` count them). */
+export type MapItems = {
+  all: number;
+  linked: number;
+  shown: boolean;
+  onShow: (shown: boolean) => void;
+};
+
 /**
  * The corners of a map, over its top band: on the left, only what makes this map less than the files
- * (what it leaves out); on the right, the legend, − and + (the zoom in their tooltips),
- * "Fit" and, with a file selected, "Focus selection". The counts of a folder are in the Summary.
+ * (what it leaves out); on the right, "All | Linked" in a folder map with items without arrows, the
+ * legend, − and + (the zoom in their tooltips), "Fit" and, with a file selected, "Focus selection". The
+ * counts of a folder are in the Summary.
  */
 export function MapCorners({
   notes,
   drawn,
+  items,
   summed = false,
   unnumbered = false,
   hiddenArrows = false,
@@ -59,6 +69,7 @@ export function MapCorners({
   notes: MapNote[];
   /** A map is drawn (a folder without references between its items says so in words instead). */
   drawn: boolean;
+  items?: MapItems;
   /** The map of a folder: the legend also says what the width of an arrow is. */
   summed?: boolean;
   /** Every arrow with more than one reference has its number drawn: an arrow without one has one. */
@@ -75,7 +86,7 @@ export function MapCorners({
   /** Frames the selection again: only with a file selected. */
   onFocus?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const level = useSyncExternalStore(zoom.subscribe, () => zoom.value);
   const percent = `${Math.round(level * 100)}%`;
   // The legend closes like the menus: Esc (the focus back on it) or a click anywhere else.
@@ -126,6 +137,8 @@ export function MapCorners({
   }, [legendOpen]);
   const fit = t('Fit the map');
   const focus = t('Focus selection');
+  const all = `${t('All', { context: 'items' })} · ${formatNumber(items?.all ?? 0)}`;
+  const linked = `${t('Linked', { context: 'items' })} · ${formatNumber(items?.linked ?? 0)}`;
   return (
     <div className="map-corners">
       {notes.length > 0 && (
@@ -139,6 +152,24 @@ export function MapCorners({
       )}
       {drawn && (
         <div className="map-controls" role="group" aria-label={t('Map controls')}>
+          {items && (
+            <span className="map-items" role="group" aria-label={t('Items on the map')}>
+              <button
+                aria-label={all}
+                aria-pressed={items.shown}
+                onClick={() => items.onShow(true)}
+              >
+                {all}
+              </button>
+              <button
+                aria-label={linked}
+                aria-pressed={!items.shown}
+                onClick={() => items.onShow(false)}
+              >
+                {linked}
+              </button>
+            </span>
+          )}
           <details
             className="canvas-legend"
             ref={legend}

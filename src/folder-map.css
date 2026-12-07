@@ -73,6 +73,18 @@
   height: 100%;
 }
 
+/* The line between the drawing and the block of the items without arrows. */
+.contextual-canvas .react-flow__node-rule {
+  pointer-events: none;
+  cursor: default;
+}
+.contextual-canvas .folder-loose-rule {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--line);
+}
+
 /* The arrows. The head has one size for every width of line (src/folderMap.ts, ARROW_HEAD). */
 .contextual-canvas .folder-arrow-head {
   position: absolute;
