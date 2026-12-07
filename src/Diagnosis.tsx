@@ -524,6 +524,7 @@ export function FileObservations({
   focus,
   diagnoseItem,
   version,
+  withheld = false,
   onSelect,
   onLine,
   expected,
@@ -540,6 +541,8 @@ export function FileObservations({
   focus: number;
   diagnoseItem: (item: Issue) => DiagnosisData;
   version?: string;
+  /** The file's text is not served (a JSON or TOML outside the projects): its lines are not asked for. */
+  withheld?: boolean;
   onSelect: (id: string) => void;
   onLine: (item: Issue) => void;
   expected: ExpectedActions;
@@ -764,7 +767,7 @@ export function FileObservations({
                               )}
                               <Diagnosis
                                 diagnosis={diagnoseItem(item)}
-                                source={item.node ?? undefined}
+                                source={withheld ? undefined : (item.node ?? undefined)}
                                 version={version}
                                 onSelect={onSelect}
                                 scope={{

@@ -5,7 +5,7 @@ import { Route, X } from 'lucide-react';
 import Canvas from './Canvas';
 import { ScopePane, ViewModeToggle } from './ScopeWorkspace';
 import { FilterMap } from './MapFilters';
-import { scopePaths, viewFor } from './scopeNavigation';
+import { scopePaths, shownView } from './scopeNavigation';
 import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import type { MapFilter } from './mapFilters';
@@ -21,6 +21,7 @@ import type { Theme } from './theme';
 export default function MapWorkspace({
   model,
   views,
+  held,
   selected,
   theme,
   trace,
@@ -36,6 +37,8 @@ export default function MapWorkspace({
 }: {
   model: Model;
   views: ScopeView[];
+  /** The view kept in the centre while the selection is a file outside every project (`Visit.held`). */
+  held?: string;
   selected: string;
   theme: Theme;
   trace: Trace | null;
@@ -71,7 +74,7 @@ export default function MapWorkspace({
     trace,
   };
   const front = opened.current.order.at(-1);
-  const view = viewFor(selected, views);
+  const view = shownView({ selected, views, held });
   const directory = model.nodes.find((node) => node.id === selected)?.kind === 'directory';
   let pane: ReactNode = null;
   if (front === 'trace' && trace)
@@ -129,6 +132,7 @@ export default function MapWorkspace({
       <ScopePane
         model={model}
         view={view}
+        selection={selected}
         paths={paths}
         theme={theme}
         onSelect={onSelect}

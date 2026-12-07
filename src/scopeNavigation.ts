@@ -5,15 +5,26 @@ import type { Model } from './types';
  * references. Undefined means the default for the selection: a folder shows its structure, a file its map
  * (only a view that never received a selection of the user has no mode of its own).
  */
-export type ViewMode = 'structure' | 'map';
+export type ViewMode = 'structure' | 'map' | 'context';
 /**
  * `folderMap`: the Map shows the folder of the selected file (the folder its Structure shows), with the
  * file's card marked, instead of the file's context. Set by the switch to Map; a selection made on the
  * map, a click on the marked card, or the file chosen again elsewhere when it has no card shows the
  * context.
  */
-export type ScopeView = { path: string; selected: string; mode?: ViewMode; folderMap?: true };
-export type Visit = { selected: string; views: ScopeView[] };
+export type ScopeView = {
+  path: string;
+  selected: string;
+  mode?: ViewMode;
+  folderMap?: true;
+  /** The opened folder of the Context view while a file is selected: choosing a file there does not move it. */
+  contextFolder?: string;
+};
+/**
+ * `held`: the view that keeps the centre while the selection is a file outside every project (a node of
+ * `model.external`), which has no view of its own: the file opens in the inspector over it.
+ */
+export type Visit = { selected: string; views: ScopeView[]; held?: string };
 export const within = (path: string, directory: string) =>
   path === directory || path.startsWith(directory.endsWith('/') ? directory : directory + '/');
 export const dirname = (path: string) =>
@@ -62,6 +73,15 @@ export function viewFolder(model: Model, view: ScopeView): string {
     path = dirname(path);
   return path && within(path, view.path) ? path : view.path;
 }
+/** The folder the Context view of a view is opened on: the selected folder, or the one it was opened on. */
+export function contextFolder(model: Model, view: ScopeView): string {
+  const folders = new Set(
+    model.nodes.filter((item) => item.kind === 'directory').map((item) => item.id),
+  );
+  if (folders.has(view.selected)) return view.selected;
+  if (view.contextFolder && folders.has(view.contextFolder)) return view.contextFolder;
+  return viewFolder(model, view);
+}
 /** The open view that shows a path: the one whose folder holds it and is the deepest. */
 export function viewFor(path: string, views: ScopeView[]): ScopeView | undefined {
   let found: ScopeView | undefined;
@@ -82,7 +102,13 @@ export function visit(
 ): Visit {
   if (!selected || !model) return { selected, views: [] };
   const roots = model.roots.map((root) => root.path);
-  if (!roots.some((root) => within(selected, root))) return { selected, views: previous.views };
+  if (!roots.some((root) => within(selected, root))) {
+    const listed = model.nodes.some((node) => node.id === selected && node.listRoot);
+    const held = listed
+      ? (previous.held ?? viewFor(previous.selected, previous.views)?.path)
+      : undefined;
+    return { selected, views: previous.views, ...(held && { held }) };
+  }
   const ids = new Set(model.nodes.map((node) => node.id));
   const folders = new Set(
     model.nodes.filter((node) => node.kind === 'directory').map((node) => node.id),
@@ -107,6 +133,14 @@ export function visit(
       if (view.path !== active) return view;
       if (known.has(view.path) && view.selected === selected) return view;
       const mode = known.has(view.path) ? viewMode(model, view) : inherit;
+      if (mode === 'context') {
+        const folder = folders.has(selected)
+          ? selected
+          : known.has(view.path)
+            ? contextFolder(model, view)
+            : undefined;
+        return { path: view.path, selected, mode, ...(folder && { contextFolder: folder }) };
+      }
       return mode ? { path: view.path, selected, mode } : { path: view.path, selected };
     }),
   };
@@ -114,19 +148,27 @@ export function visit(
 /** Mode of the view that shows the selection of an entry, or undefined on Home. */
 export function activeMode(model: Model | undefined, entry: Visit): ViewMode | undefined {
   if (!model || !entry.selected) return undefined;
-  const view = viewFor(entry.selected, entry.views);
+  const view = shownView(entry);
   return view && viewMode(model, view);
+}
+/** The view the centre shows for an entry: the one that holds the selection, or the one held for it. */
+export function shownView(entry: Visit): ScopeView | undefined {
+  return (
+    viewFor(entry.selected, entry.views) ??
+    (entry.held ? entry.views.find((view) => view.path === entry.held) : undefined)
+  );
 }
 /**
  * The same history entry with one view switched between structure and map (no new entry). The Map opens on
  * the folder the Structure was showing, also when a file is selected in it.
  */
-export function withMode(entry: Visit, path: string, mode: ViewMode): Visit {
+export function withMode(entry: Visit, path: string, mode: ViewMode, folder?: string): Visit {
   return {
     ...entry,
     views: entry.views.map((view) => {
       if (view.path !== path) return view;
-      const { folderMap: _shown, ...rest } = view;
+      const { folderMap: _shown, contextFolder: _opened, ...rest } = view;
+      if (mode === 'context') return { ...rest, mode, ...(folder && { contextFolder: folder }) };
       return mode === 'map' ? { ...rest, mode, folderMap: true } : { ...rest, mode };
     }),
   };
@@ -137,7 +179,7 @@ export function withFileContext(entry: Visit, path: string): Visit {
     ...entry,
     views: entry.views.map((view) => {
       if (view.path !== path) return view;
-      const { folderMap: _shown, ...rest } = view;
+      const { folderMap: _shown, contextFolder: _opened, ...rest } = view;
       return rest;
     }),
   };

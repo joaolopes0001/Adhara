@@ -115,9 +115,9 @@ NAMES = ['AGENTS', 'CLAUDE', 'SKILL', 'agents', 'Agents', 'claude', 'Claude', 'A
          'Follow', 'Siga', 'See', 'Read', 'Use', 'Leia', 'Consulte', 'name', 'map', 'path', 'XX', 'NNN', 'YYYY', 'AAAA', 'YYYY-MM-DD',
          'N', 'X', 'NN-XX', '0', '1', '00', 'true', 'null', 'None', 'con', 'nul', 'aux', 'a', 'A', 'a-', 'a_', 'a--b', 'a__b', '9', 'x' * 60,
          'md', 'json', 'txt', 'http', 'file', 'TODO-TODO']
-RESERVED = {'AGENTS': 'entry file', 'CLAUDE': 'entry file', 'SKILL': 'skill'}
+RESERVED = {'AGENTS': 'entry file', 'CLAUDE': 'entry file', 'GEMINI': 'entry file', 'SKILL': 'skill'}
 # The same, as a Portuguese interface words it (the kind is a phrase of its own, but for the name Skill).
-RESERVED_PT = {'AGENTS': 'arquivo de entrada', 'CLAUDE': 'arquivo de entrada', 'SKILL': 'skill'}
+RESERVED_PT = {'AGENTS': 'arquivo de entrada', 'CLAUDE': 'arquivo de entrada', 'GEMINI': 'arquivo de entrada', 'SKILL': 'skill'}
 
 
 def with_language(payload, language=None, descriptions=True):
@@ -333,11 +333,12 @@ class CreationDefaultsTests(unittest.TestCase):
         return post
 
     def test_a_name_whose_file_the_reader_treats_specially_is_refused(self):
-        # The reader takes AGENTS.md and CLAUDE.md as entry files and SKILL.md as a skill, by exact name (scanner.kind).
+        # The reader takes the instruction files of the harness tables (AGENTS.md, CLAUDE.md, GEMINI.md) as entry files
+        # and SKILL.md as a skill, by exact name (scanner.kind).
         # A node with one of these names would be a second entry in a subfolder, or a skill and a logical object nobody
         # drew. The preview and the creation refuse it, over HTTP too, with a message that says why.
         post = self.serve()
-        for name, typ in (('AGENTS', 'agent'), ('CLAUDE', 'policy'), ('SKILL', 'tool'), ('AGENTS', 'document'), ('SKILL', 'memory')):
+        for name, typ in (('AGENTS', 'agent'), ('CLAUDE', 'policy'), ('GEMINI', 'document'), ('SKILL', 'tool'), ('AGENTS', 'document'), ('SKILL', 'memory')):
             payload = {'parent': str(self.parent), 'name': 'reservado', 'primitives': [{'name': 'ok', 'type': 'agent'}, {'name': name, 'type': typ}]}
             message = f'Node name {name}: reserved, because the file {name}.md would be read as {RESERVED[name]}.'
             with self.subTest(name=name, type=typ):

@@ -1,45 +1,30 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 import { settledDestinations } from './expected';
 import { inboundWord, outsideWord } from './FolderMap';
-import { issueInfo, nodeIndex, projectOf } from './observations';
+import { nodeIndex, projectOf } from './observations';
 import type { PartialCause } from './partialReading';
 import { within } from './scopeNavigation';
 import {
   everyProject,
   folderFacts,
-  hookFacts,
-  hookGroups,
   inventoryCut,
-  loadedGroups,
-  ownInstructions,
   placeOf,
   referenceFacts,
   scanFacts,
   selectable,
 } from './summary';
-import type { HookFact } from './summary';
-import type { Harness, Model, Relation } from './types';
+import type { Model, Relation } from './types';
 import { analyzedExtensions, relations } from './types';
 import './summary.css';
 
-export type SummaryTab = 'scan' | 'loaded' | 'references';
-const TABS: SummaryTab[] = ['scan', 'loaded', 'references'];
+export type SummaryTab = 'scan' | 'references';
+const TABS: SummaryTab[] = ['scan', 'references'];
 /** Rows of a list that opens (the files of a rule, the references that leave a folder) shown at first and per "Show more". */
 const PAGE = 30;
-/** The rows of what a harness loads on demand, in this order (the rules of the tables, `server/harness.py`). */
-const DEMAND_ORDER = [
-  'skills',
-  'agents',
-  'commands',
-  'path-rules',
-  'output-styles',
-  'nested-memory',
-  'nested-instructions',
-];
 /** Extensions of the files of other types named in their row; the rest is counted. */
 const EXTENSIONS_SHOWN = 6;
 
@@ -165,9 +150,8 @@ function Block({
 }
 
 /**
- * The Summary: one place for the numbers of the scan, in three tabs of lists with columns. **Scan**: what was
- * listed and read, in parts that add up to the files listed. **Loaded**: what each harness loads from the
- * project's files, always (with the size) and on demand, and the hooks with a script. **References**: the
+ * The Summary: one place for the numbers of the scan, in two tabs of lists with columns. **Scan**: what was
+ * listed and read, in parts that add up to the files listed. **References**: the
  * references written in the project, then those of the folder of the active view, as its map sums them.
  * Numbers that are observations open the Audit; files open in the inspector.
  */
@@ -240,19 +224,7 @@ export function SummaryContent({
       {place(path)}
     </bdi>
   );
-  /** A harness detected at `base`, with the name of its project when every project is shown. */
-  const name = (harness: Harness, base: string) => {
-    const word =
-      harness === 'claude-code'
-        ? 'Claude Code'
-        : harness === 'agents-md'
-          ? t('AGENTS.md convention')
-          : t('Plugin {name}', { name: base.split('/').at(-1) ?? base });
-    const root = several && !only ? projectOf(model.roots, base) : undefined;
-    return root ? t('{project} · {harness}', { project: root.name, harness: word }) : word;
-  };
-  const tabName = (value: SummaryTab) =>
-    value === 'scan' ? t('Scan') : value === 'loaded' ? t('Loaded') : t('References');
+  const tabName = (value: SummaryTab) => (value === 'scan' ? t('Scan') : t('References'));
   function tabKey(event: KeyboardEvent) {
     const index = TABS.indexOf(tab);
     const next =
@@ -447,247 +419,6 @@ export function SummaryContent({
     );
   }
 
-  function loaded() {
-    const ruleWord = (rule: string) => {
-      switch (rule) {
-        case 'memory':
-          return t('memory');
-        case 'local-memory':
-          return t('local memory');
-        case 'rules':
-          return t('rule');
-        case 'agents-md':
-          return t('without CLAUDE.md');
-        case 'instructions':
-          return t('instructions');
-        default:
-          return rule;
-      }
-    };
-    const demandWord = (rule: string) => {
-      switch (rule) {
-        case 'skills':
-          return t('Skills');
-        case 'agents':
-          return t('Agents');
-        case 'commands':
-          return t('Commands');
-        case 'path-rules':
-          return t('Rules with paths');
-        case 'nested-memory':
-          return t('Nested CLAUDE.md');
-        case 'nested-instructions':
-          return t('Nested AGENTS.md');
-        case 'output-styles':
-          return t('Output styles');
-        default:
-          return rule;
-      }
-    };
-    /** What names a file of a rule in its row: the skill's folder, the nested file's folder, or the file's name. */
-    const short = (rule: string, path: string) => {
-      const parts = path.split('/');
-      if (rule === 'skills') return parts.at(-2) ?? path;
-      if (rule.startsWith('nested')) return place(parts.slice(0, -1).join('/'));
-      return (parts.at(-1) ?? path).replace(/\.md$/i, '');
-    };
-    const openFile = (id: string) => (selectable(nodes.get(id)) ? () => onSelect(id) : undefined);
-    const blocks: ReactNode[] = [];
-    const hookRow = (hook: HookFact, nested: boolean): Row => {
-      const target = nodes.get(hook.edge.target);
-      const words = hook.states.map((state) => hookWord(state.code, t)).join(' · ');
-      const tone = hook.states.reduce<'warning' | 'problem' | undefined>((strongest, state) => {
-        const level = issueInfo(state.issue).tone;
-        return level === 'problem' || strongest === 'problem'
-          ? 'problem'
-          : level === 'warning'
-            ? 'warning'
-            : strongest;
-      }, undefined);
-      return {
-        key: `hook-${hook.edge.id}`,
-        name: hook.event
-          ? hook.matcher
-            ? t('{event} · {matcher}', { event: hook.event, matcher: hook.matcher })
-            : hook.event
-          : hook.edge.raw,
-        title: t('Evidence of the hook: {file}, line {line}', {
-          file: place(hook.edge.origin),
-          line: String(hook.edge.line),
-        }),
-        onSelect: () => onEdge(hook.edge.id),
-        detail: openFile(hook.edge.target) ? (
-          <button className="summary-link" onClick={() => onSelect(hook.edge.target)}>
-            {fileName(hook.edge.target)}
-          </button>
-        ) : (
-          <bdi className="summary-path" title={target?.id ?? hook.edge.raw}>
-            {target ? place(target.id) : hook.edge.raw}
-          </bdi>
-        ),
-        number: words,
-        tone,
-        nested,
-      };
-    };
-    // With hooks declared in more than one folder, a row per folder, with the files that declare them in its
-    // tooltip, and its hooks under it. With one folder, the hooks alone.
-    const hookRows = (hooks: HookFact[]): Row[] => {
-      const groups = hookGroups(model, hooks);
-      if (groups.length < 2) return hooks.map((hook) => hookRow(hook, false));
-      return groups.flatMap((group) => [
-        {
-          key: `hooks-in-${group.folder}`,
-          name: group.root ? t('At the root') : place(group.folder),
-          title: group.files.join('\n'),
-          number: formatNumber(group.hooks.length),
-        },
-        ...group.hooks.map((hook) => hookRow(hook, true)),
-      ]);
-    };
-    const hooksBlock = (project: string, hooks: HookFact[]) => (
-      <Block
-        key={`hooks:${project}`}
-        id="hooks"
-        title={t('{harness} · hooks with a script', { harness: name('claude-code', project) })}
-        number={formatNumber(hooks.length)}
-        rows={hookRows(hooks)}
-      />
-    );
-    // Project by project: what its root lacks, the blocks of each harness, the hooks after those of Claude
-    // Code.
-    for (const project of only ? [only] : model.roots) {
-      const hooks = hookFacts(model, project.path);
-      let hooksShown = false;
-      const groups = loadedGroups(model, project.path);
-      if (!groups.some((group) => group.base === project.path))
-        blocks.push(nothingAtTheRoot(project.path, project.name));
-      for (const group of groups) {
-        const key = `${group.harness}:${group.base}`;
-        const title = name(group.harness, group.base);
-        if (group.always)
-          blocks.push(
-            <Block
-              key={`${key}:always`}
-              id={`${group.harness}-always`}
-              title={t('{harness} · always', { harness: title })}
-              detail={plural(group.always.files.length, '{count} file', '{count} files')}
-              number={
-                group.always.complete
-                  ? sizeText(group.always.bytes, t)
-                  : t('at least {size}', { size: sizeText(group.always.bytes, t) })
-              }
-              tone={group.always.complete ? undefined : 'warning'}
-              numberTitle={
-                group.always.complete
-                  ? undefined
-                  : t('The size of a file, or a part of the imports, is not known')
-              }
-              rows={group.always.files.map((file) => ({
-                key: `always-${file.node}`,
-                name: fileName(file.node),
-                onSelect: openFile(file.node),
-                title: file.node,
-                detail: file.via
-                  ? t('imported by {file}', { file: place(file.via) })
-                  : ruleWord(file.rule ?? ''),
-                number: file.bytes === null ? '' : sizeText(file.bytes, t),
-              }))}
-            />,
-          );
-        if (group.onDemand.length)
-          blocks.push(
-            <Block
-              key={`${key}:demand`}
-              id={`${group.harness}-demand`}
-              title={t('{harness} · on demand', { harness: title })}
-              number={formatNumber(
-                group.onDemand.reduce((sum, rule) => sum + rule.files.length, 0),
-              )}
-              rows={[...group.onDemand]
-                .sort((a, b) => DEMAND_ORDER.indexOf(a.rule) - DEMAND_ORDER.indexOf(b.rule))
-                .flatMap((rule) => {
-                  const list = `${key}:${rule.rule}`;
-                  const names = rule.files.map((path) => short(rule.rule, path));
-                  return [
-                    {
-                      key: `demand-${rule.rule}`,
-                      name: demandWord(rule.rule),
-                      detail: names.join(', '),
-                      detailTitle: names.join('\n'),
-                      number: formatNumber(rule.files.length),
-                      expanded: !!open[list],
-                      onToggle: () => toggle(list),
-                    },
-                    ...listed(list, rule.files, (path) => ({
-                      key: `demand-${rule.rule}-${path}`,
-                      name: fileName(path),
-                      onSelect: () => onSelect(path),
-                      title: path,
-                    })),
-                  ];
-                })}
-            />,
-          );
-        if (group.harness === 'claude-code' && hooks.length && !hooksShown) {
-          blocks.push(hooksBlock(project.path, hooks));
-          hooksShown = true;
-        }
-      }
-      if (hooks.length && !hooksShown) blocks.push(hooksBlock(project.path, hooks));
-    }
-    return (
-      <>
-        <p className="summary-meta">
-          {only
-            ? t('From the files of {project}', { project: only.name })
-            : t('From the files of the open projects')}
-        </p>
-        {blocks}
-      </>
-    );
-  }
-
-  /**
-   * A project with no harness detected at its root (the hooks of its subfolders do not count): what the root
-   * lacks and, when there are any, the folders below it with their own instructions, each a link to the folder.
-   */
-  function nothingAtTheRoot(project: string, projectName: string) {
-    const folders = ownInstructions(model, project);
-    return (
-      <Fragment key={`root:${project}`}>
-        <p className="summary-empty">
-          {t('No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.', {
-            project: projectName,
-          })}
-        </p>
-        {folders.length > 0 && (
-          <Block
-            id="own-instructions"
-            title={
-              several && !only
-                ? t('{project} · folders with their own instructions', { project: projectName })
-                : t('Folders with their own instructions')
-            }
-            number={formatNumber(folders.length)}
-            rows={listed(
-              `own-instructions:${project}`,
-              folders,
-              ({ folder, names }) => ({
-                key: `own-${folder}`,
-                name: fileName(folder),
-                title: folder,
-                onSelect: () => onSelect(folder),
-                detail: names.join(' · '),
-              }),
-              PAGE,
-            )}
-          />
-        )}
-      </Fragment>
-    );
-  }
-
   function references() {
     const settled = settledDestinations(model);
     const facts = referenceFacts(model, chosen, settled);
@@ -788,7 +519,9 @@ export function SummaryContent({
       const leaveKey = `leave:${folder}`,
         arriveKey = `arrive:${folder}`;
       const leaveWords = sums.outside
-        .map((group) => count(outsideWord(t, group.kind, group.projects), group.relations))
+        .map((group) =>
+          count(outsideWord(t, group.kind, group.projects, group.base), group.relations),
+        )
         .join(' · ');
       const arriveWords = sums.inbound
         .map((group) => count(inboundWord(t, group.kind, group.projects), group.relations))
@@ -924,25 +657,10 @@ export function SummaryContent({
         aria-labelledby={`summary-tab-${tab}`}
         data-tab={tab}
       >
-        {tab === 'scan' ? scan() : tab === 'loaded' ? loaded() : references()}
+        {tab === 'scan' ? scan() : references()}
       </div>
     </div>
   );
-}
-
-function hookWord(code: string, t: Translator['t']) {
-  switch (code) {
-    case 'broken':
-      return t('script not found');
-    case 'hook-not-executable':
-      return t('no permission to execute');
-    case 'hook-local-only':
-      return t('only in settings.local.json');
-    case 'hook-external':
-      return t('outside the project');
-    default:
-      return code;
-  }
 }
 
 /**

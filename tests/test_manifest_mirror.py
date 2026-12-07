@@ -710,7 +710,7 @@ class ContractTests(MirrorCase):
         code, schema = self.invoke('schema')
         self.assertEqual(code, 0)
         self.assertTrue(schema['auditContract']['codes'][CODE].startswith('warning: '))
-        self.assertEqual(schema['reportVersions']['audit'], 2)
+        self.assertEqual(schema['reportVersions']['audit'], 3)
         self.assertEqual(schema['cliVersion'], cli.VERSION)
         for field in ('absent', 'from', 'to', 'manifest'):
             self.assertIn(field, schema['auditContract']['codes'][CODE])

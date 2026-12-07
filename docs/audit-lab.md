@@ -81,7 +81,7 @@ When opening only Aurora, `compartilhado/contrato.md` is external; after opening
 
 The codes expected in `issues` include `broken`, `ambiguous`, `manifest`, `symlink`, `limit`, `unreadable`, `unreachable` and, in the corresponding root, `no-entry`. `links.md` is not referenced by any file (`unreachable`, class `orphan`) and `documentos/caminho.md` is only referenced by it (class `island`): they are candidates for review, not inaccessible files — they can still be found by search. `repeated-reference`, `cycle` and `high-fanout` stay in `signals` (oracle: key `signals`) and in `stats.structure`, never in `issues`. Cycles and a concentration of outgoing references describe the document structure; they do not prove execution, degradation or operational failure of the fictitious agent.
 
-Through the CLI, `python3 -B -m server.cli audit --root <roots.primary> --summary` summarizes the same audit in the v2 report: codes without prefix, paths relative to the root, `unreachable` and `symlink` as `info` (they do not change the status), `limit`/`unreadable` as `incomplete` and the structural signals in `metrics.structure`. The Aurora lab is not the oracle of the CLI report; the report contracts are in [CLI](cli.md#structural-audit-v2).
+Through the CLI, `python3 -B -m server.cli audit --root <roots.primary> --summary` summarizes the same audit in the v3 report: codes without prefix, paths relative to the root, `unreachable` and `symlink` as `info` (they do not change the status), `limit`/`unreadable` as `incomplete` and the structural signals in `metrics.structure`. The Aurora lab is not the oracle of the CLI report; the report contracts are in [CLI](cli.md#structural-audit-v3).
 
 ## Running the checks
 

@@ -29,9 +29,8 @@ import {
 } from './helpers';
 
 // The Summary (a box under its button of the top bar) gathers the numbers
-// of the scan in three tabs of lists: Scan (the files listed, in parts that add up to them), Loaded (what each
-// harness loads from the project's files) and References (of the project, then of the folder of the active
-// view). The bottom bar keeps only "Leitura parcial", in the warning colour, when a limit or a failure cut the
+// of the scan in two tabs of lists: Scan (the files listed, in parts that add up to them) and References (of the
+// project, then of the folder of the active view). The bottom bar keeps only "Leitura parcial", in the warning colour, when a limit or a failure cut the
 // scan. The causes of a partial scan and the targets not found open the Audit. The tools count in one format
 // ("Auditoria · 5"), and the explorer counts with the bases of the Summary.
 
@@ -158,7 +157,7 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(scanTab).toHaveAttribute('aria-selected', 'true');
   await scanTab.focus();
   await expect(tool).toHaveAttribute('aria-expanded', 'true');
-  await expect(panel.getByRole('tab')).toHaveText(['Leitura', 'Carregado', 'Referências']);
+  await expect(panel.getByRole('tab')).toHaveText(['Leitura', 'Referências']);
   await expect(panel.getByLabel('Projeto do resumo')).toHaveValue('');
   await expect(panel.locator('.summary-meta')).toHaveText(
     /^Leitura de hoje, \d{2}:\d{2} · 3 projetos abertos · somente leitura$/,
@@ -198,7 +197,7 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
     'Links simbólicos',
   ]);
   const details = await panel.locator('.summary-row > .summary-detail').allTextContents();
-  expect(details[0]).toBe('.md .markdown .txt .json .yaml .yml .toml');
+  expect(details[0]).toBe('.md .markdown .mdc .txt .json .yaml .yml .toml');
   // No file of another type in the lab.
   expect(await rowNumber(page, 'other')).toBe(0);
   expect(details.slice(1)).toEqual([
@@ -234,11 +233,11 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
 
   // The keyboard: one tab stop for the tabs, the arrows, Home and End move between them.
   await page.keyboard.press('ArrowRight');
-  const loadedTab = panel.getByRole('tab', { name: 'Carregado', exact: true });
-  await expect(loadedTab).toBeFocused();
-  await expect(loadedTab).toHaveAttribute('aria-selected', 'true');
+  const referencesTab = panel.getByRole('tab', { name: 'Referências', exact: true });
+  await expect(referencesTab).toBeFocused();
+  await expect(referencesTab).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
-  await expect(panel.getByRole('tab', { name: 'Referências', exact: true })).toBeFocused();
+  await expect(referencesTab).toBeFocused();
   await page.keyboard.press('Home');
   await expect(scanTab).toBeFocused();
   await expect(panel.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
@@ -401,7 +400,7 @@ async function quantities(page: Page) {
       found.push(`folder:${part.textContent}`);
     return found.map((part) => part.trim()).filter((part) => /\d/.test(part));
   });
-  for (const tab of ['scan', 'loaded', 'references'] as const) {
+  for (const tab of ['scan', 'references'] as const) {
     const content = await openSummary(page, tab);
     for (const line of await content
       .locator('.summary-heading, .summary-row:not(.is-nested)')
@@ -585,15 +584,7 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
   const explorer = page.locator('.explorer');
   expect(await scanCounts(page)).toMatchObject({ listed: 2, read: 2 });
   const classes = explorer.getByLabel('Classe dos arquivos');
-  await expect(classes.locator('option')).toHaveText([
-    'Todos · 2',
-    'Instruções · 1',
-    'Memória · 0',
-    'Skills · 0',
-    'Agentes · 0',
-    'Manifestos · 0',
-    'Outros · 1',
-  ]);
+  await expect(classes.locator('option')).toHaveText(['Todos · 2', 'Instruções · 1', 'Outros · 1']);
   // Without a filter the tree lists the link; with "Outros · 1", the one file the count says.
   const closed = explorer.locator('.tree-directory-toggle[aria-expanded="false"]');
   for (let turn = 0; turn < 20 && (await closed.count()); turn++) await closed.first().click();
@@ -690,7 +681,7 @@ function harnessProject(name = 'orion') {
   return root;
 }
 
-test('Summary: Loaded and References of a project with Claude Code and AGENTS.md, each number checked against the API', async ({
+test('Summary: References of a project with Claude Code and AGENTS.md, each number checked against the API', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -700,99 +691,9 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   await page.goto('/');
   const model = await workspace(page);
   const at = (relative: string) => join(root, relative);
-  const bytes = (path: string) =>
-    model.nodes.find((node: { id: string }) => node.id === path).bytes as number;
   await enterProject(page, 'orion');
 
-  // Loaded: from the files of the project; what Claude Code loads always, with the rule or the import.
-  await openSummary(page, 'loaded');
   const panel = page.getByRole('dialog', { name: 'Resumo · orion' });
-  await expect(panel.locator('.summary-meta')).toHaveText('Dos arquivos de orion');
-  const always = model.alwaysLoaded[root]['claude-code'];
-  expect(always.files.map((file: { node: string }) => file.node)).toEqual([
-    at('CLAUDE.md'),
-    at('CLAUDE.local.md'),
-    at('.claude/rules/estilo.md'),
-    at('AGENTS.md'),
-    at('docs/glossario.md'),
-  ]);
-  const block = (id: string) => panel.locator(`[data-block="${id}"]`);
-  const total = always.files.reduce(
-    (sum: number, file: { node: string }) => sum + bytes(file.node),
-    0,
-  );
-  expect(total).toBeLessThan(1024);
-  await expect(block('claude-code-always').locator('.summary-heading')).toHaveText(
-    `Claude Code · sempre5 arquivos${total} B`,
-  );
-  await expect(block('claude-code-always').locator('.summary-row')).toHaveText(
-    [
-      ['CLAUDE.md', 'memória'],
-      ['CLAUDE.local.md', 'memória local'],
-      ['.claude/rules/estilo.md', 'regra'],
-      ['AGENTS.md', 'importado por CLAUDE.md'],
-      ['docs/glossario.md', 'importado por CLAUDE.md'],
-    ].map(([name, why], index) => `${name}${why}${bytes(always.files[index].node)} B`),
-  );
-  // On demand: the trigger rules of the conventions, with the files they found.
-  const rules = model.stats.conventions.rules.filter(
-    (rule: { harness: string; loads: string; files: string[] }) =>
-      rule.harness === 'claude-code' && rule.loads === 'trigger' && rule.files.length,
-  );
-  const count = (name: string) =>
-    rules.find((rule: { rule: string }) => rule.rule === name).files.length;
-  await expect(block('claude-code-demand').locator('.summary-row')).toHaveText([
-    `Skillslancar, triagem${count('skills')}`,
-    `Agentesrevisor${count('agents')}`,
-    `Comandosenviar${count('commands')}`,
-    `Regras com pathscobranca${count('path-rules')}`,
-  ]);
-  // A list opens under its row, each file a link that selects it.
-  const skills = summaryRow(page, 'demand-skills').getByRole('button');
-  await expect(skills).toHaveAttribute('aria-expanded', 'false');
-  await skills.click();
-  await expect(skills).toHaveAttribute('aria-expanded', 'true');
-  const nested = block('claude-code-demand').locator('.summary-row.is-nested');
-  await expect(nested).toHaveText([
-    '.claude/skills/lancar/SKILL.md',
-    '.claude/skills/triagem/SKILL.md',
-  ]);
-  // The hooks with a script: the event and the matcher from the settings, the state from the observations.
-  const hooks = model.edges.filter((edge: { kind: string }) => edge.kind === 'hook');
-  expect(hooks).toHaveLength(3);
-  await expect(block('hooks').locator('.summary-heading')).toHaveText(
-    'Claude Code · hooks com script3',
-  );
-  await expect(block('hooks').locator('.summary-row')).toHaveText([
-    'PreToolUse · Bash.claude/hooks/guarda.sh',
-    'PostToolUse · Edit|Write.claude/hooks/formata.shsem permissão de execução',
-    'SessionStart.claude/hooks/falta.shscript não encontrado',
-  ]);
-  expect(
-    await colorOf(block('hooks').locator('.summary-row').nth(2).locator('.summary-number')),
-  ).toBe(await toneColor(page, 'problem'));
-  expect(
-    await colorOf(block('hooks').locator('.summary-row').nth(1).locator('.summary-number')),
-  ).toBe(await toneColor(page, 'warning'));
-  // AGENTS.md: the root file always, the nested ones on demand.
-  await expect(block('agents-md-always').locator('.summary-heading')).toHaveText(
-    `Convenção do AGENTS.md · sempre1 arquivo${bytes(at('AGENTS.md'))} B`,
-  );
-  await expect(block('agents-md-demand').locator('.summary-row')).toHaveText([
-    'AGENTS.md aninhadostimes/cobranca, times/suporte2',
-  ]);
-  // A file of the list opens in the inspector, with the same words under its name.
-  await block('claude-code-always')
-    .getByRole('button', { name: '.claude/rules/estilo.md' })
-    .click();
-  await expect(page.locator('.inspector h2')).toHaveText('estilo.md');
-  await expect(page.locator('.inspector .convention-start')).toHaveText(
-    'Carregado pelo Claude Code · sempre',
-  );
-  // The event of a hook opens its evidence.
-  await openSummary(page, 'loaded');
-  await block('hooks').getByRole('button', { name: 'SessionStart' }).click();
-  await expect(page.locator('.inspector h2')).toHaveText('settings.json');
 
   // References of the folder .claude: what leaves it and what arrives, as the API's relations say.
   await page.locator('.explorer .tree-item', { hasText: /^\.claude$/ }).click();
@@ -843,252 +744,6 @@ test('Summary: Loaded and References of a project with Claude Code and AGENTS.md
   );
   await close();
   expect(errors).toEqual([]);
-});
-
-test('Summary: Loaded of a project with no instructions at its root says so of the root only, and lists the folders below with their own, each a link to it', async ({
-  page,
-}) => {
-  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-own-')), 'grupo');
-  writeTree(root, {
-    'README.md': '# Grupo\n[Um](um/CLAUDE.md)\n',
-    'um/CLAUDE.md': '# Um\n',
-    'um/.claude/skills/k/SKILL.md': '---\nname: k\ndescription: K.\n---\n',
-    'um/.claude/agents/CLAUDE.md': '# Not an instruction of a folder\n',
-    'dois/AGENTS.md': '# Dois\n',
-    'tres/.claude/settings.json': '{}',
-    'notas/x.md': '# X\n',
-  });
-  const close = await openOnly(page, [root]);
-  await page.goto('/');
-  await enterProject(page, 'grupo');
-  const content = await openSummary(page, 'loaded');
-  await expect(content.locator('.summary-empty')).toHaveText(
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de grupo.',
-  );
-  await expect(content.locator('.summary-heading')).toHaveText(['Pastas com instruções próprias3']);
-  await expect(content.locator('.summary-row')).toHaveText([
-    'doisAGENTS.md',
-    'tres.claude',
-    'umCLAUDE.md · .claude',
-  ]);
-  await content.locator('.summary-row').filter({ hasText: /^um/ }).getByRole('button').click();
-  await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('um');
-  await close();
-});
-
-test('Summary: Loaded of a project of subprojects with hooks and nothing at its root says so of the root, lists the folders with their own instructions, and then the hooks by folder', async ({
-  page,
-}) => {
-  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-own-hooks-')), 'mono');
-  const hook = (command: string) =>
-    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
-  writeTree(root, {
-    'docs/guia.md': '# Guia\n',
-    'apps/web/CLAUDE.md': '# Web\n',
-    'apps/web/.claude/settings.json': hook('python3 .claude/hooks/fim.py'),
-    'apps/web/.claude/hooks/fim.py': 'print(1)\n',
-    'apps/api/AGENTS.md': '# Api\n',
-    'apps/api/.claude/settings.json': hook('bash .claude/hooks/lint.sh'),
-    'apps/api/.claude/hooks/lint.sh': 'exit 0\n',
-  });
-  const close = await openOnly(page, [root]);
-  await page.goto('/');
-  await enterProject(page, 'mono');
-  const content = await openSummary(page, 'loaded');
-  await expect(content.locator('.summary-empty')).toHaveText(
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de mono.',
-  );
-  await expect(content.locator('.summary-heading > span:first-child')).toHaveText([
-    'Pastas com instruções próprias',
-    'Claude Code · hooks com script',
-  ]);
-  await expect(content.locator('[data-block="own-instructions"] .summary-row')).toHaveText([
-    'apps/apiAGENTS.md · .claude',
-    'apps/webCLAUDE.md · .claude',
-  ]);
-  await expect(content.locator('[data-block="hooks"] .summary-row:not(.is-nested)')).toHaveText([
-    'apps/api1',
-    'apps/web1',
-  ]);
-  // With a CLAUDE.md at the root, the root has a harness: no sentence and no list.
-  writeTree(root, { 'CLAUDE.md': '# Mono\n' });
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  await openSummary(page, 'loaded');
-  await expect(content.locator('[data-block="claude-code-always"]')).toBeVisible();
-  await expect(content.locator('.summary-empty')).toHaveCount(0);
-  await expect(content.locator('[data-block="own-instructions"]')).toHaveCount(0);
-  await close();
-});
-
-test('Summary: with a nested project open, the parent keeps out its files in Loaded as in Scan, and the heading of the folder names it', async ({
-  page,
-}) => {
-  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-nested-')), 'pai');
-  writeTree(root, {
-    'CLAUDE.md': '# Pai\n[Docs](docs/CLAUDE.md)\n',
-    'docs/CLAUDE.md': '# Docs\n',
-    'filho/CLAUDE.md': '# Filho\n[A](a.md) [B](b.md)\n',
-    'filho/a.md': '# A\n',
-    'filho/b.md': '# B\n',
-  });
-  const close = await openOnly(page, [root, join(root, 'filho')]);
-  await page.goto('/');
-  await enterProject(page, 'pai');
-  // Loaded of pai: the nested CLAUDE.md of docs, not the one of filho, which is the memory of its own project.
-  let content = await openSummary(page, 'loaded');
-  await expect(summaryRow(page, 'demand-nested-memory').locator('.summary-detail')).toHaveText(
-    'docs',
-  );
-  await expect(summaryRow(page, 'demand-nested-memory').locator('.summary-number')).toHaveText('1');
-  await expect(content).not.toContainText('filho/.');
-  // Scan of pai: CLAUDE.md and docs/CLAUDE.md.
-  expect((await scanCounts(page)).listed).toBe(2);
-  // References: the project's block counts pai's reference; the folder's sums filho's two too, and says so.
-  content = await openSummary(page, 'references');
-  await expect(content.locator('.summary-heading > span:first-child')).toHaveText([
-    'No projeto pai',
-    'Na pasta raiz de pai, com o projeto filho',
-  ]);
-  await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('1');
-  await expect(summaryRow(page, 'written-here').locator('.summary-number')).toHaveText('3');
-  await closeSummary(page);
-  await close();
-});
-
-test('Summary: Loaded of every project, project by project: each block named with its project, the hooks and the plugins included, each heading the name of its own region', async ({
-  page,
-}) => {
-  const first = harnessProject('orion');
-  const second = harnessProject('vega');
-  writeTree(second, {
-    'plug/.claude-plugin/plugin.json': '{"name": "plug"}',
-    'plug/skills/p1/SKILL.md': '---\nname: p1\ndescription: P1.\n---\n',
-  });
-  const close = await openOnly(page, [first, second]);
-  await page.goto('/');
-  const content = await openSummary(page, 'loaded');
-  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
-  const headings = content.locator('.summary-heading > span:first-child');
-  await expect(headings).toHaveText([
-    'orion · Claude Code · sempre',
-    'orion · Claude Code · sob demanda',
-    'orion · Claude Code · hooks com script',
-    'orion · Convenção do AGENTS.md · sempre',
-    'orion · Convenção do AGENTS.md · sob demanda',
-    'vega · Claude Code · sempre',
-    'vega · Claude Code · sob demanda',
-    'vega · Claude Code · hooks com script',
-    'vega · Plugin plug · sob demanda',
-    'vega · Convenção do AGENTS.md · sempre',
-    'vega · Convenção do AGENTS.md · sob demanda',
-  ]);
-  // Each hook under its project, with the path from it.
-  await expect(
-    content.locator('[data-block="hooks"]').nth(1).locator('.summary-detail'),
-  ).toHaveText([
-    '',
-    'vega/.claude/hooks/guarda.sh',
-    'vega/.claude/hooks/formata.sh',
-    'vega/.claude/hooks/falta.sh',
-  ]);
-  // Every id once, and each region named by its own heading.
-  const ids = await content.locator('[id]').evaluateAll((items) => items.map((item) => item.id));
-  expect(new Set(ids).size).toBe(ids.length);
-  const regions = content.getByRole('region');
-  await expect(regions).toHaveCount(11);
-  for (const [index, heading] of (await headings.allTextContents()).entries())
-    await expect(regions.nth(index)).toHaveAccessibleName(heading);
-  await close();
-});
-
-/** A project of subprojects, each with its settings: 2 hooks at the root, 3 in A and 2 in B. */
-function subprojects() {
-  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-hooks-')), 'monorepo');
-  const groups: [string, string[]][] = [
-    ['', ['guard', 'start']],
-    ['A/', ['lint', 'format', 'notify']],
-    ['B/', ['check', 'env']],
-  ];
-  const settings = (names: string[]) =>
-    JSON.stringify({
-      hooks: {
-        PreToolUse: names.map((name) => ({
-          matcher: name,
-          hooks: [{ type: 'command', command: `bash .claude/hooks/${name}.sh` }],
-        })),
-      },
-    });
-  writeTree(root, {
-    'CLAUDE.md': '# Monorepo\n',
-    'A/CLAUDE.md': '# A\n',
-    'B/CLAUDE.md': '# B\n',
-    ...Object.fromEntries(
-      groups.flatMap(([folder, names]) => [
-        [`${folder}.claude/settings.json`, settings(names)],
-        ...names.map((name) => [`${folder}.claude/hooks/${name}.sh`, '#!/bin/sh\nexit 0\n']),
-      ]),
-    ),
-  });
-  return root;
-}
-
-test('Summary: Loaded groups the hooks by the folder whose settings declare them, the root first, each group with its count and its settings in the tooltip; with one folder, the list alone', async ({
-  page,
-}) => {
-  const root = subprojects();
-  const other = harnessProject('vega');
-  const close = await openOnly(page, [root, other]);
-  await page.goto('/');
-  await enterProject(page, 'monorepo');
-  const content = await openSummary(page, 'loaded');
-  const hooks = content.locator('[data-block="hooks"]');
-  await expect(hooks.locator('.summary-heading')).toHaveText('Claude Code · hooks com script7');
-  await expect(hooks.locator('.summary-row')).toHaveText([
-    'Na raiz2',
-    'PreToolUse · guard.claude/hooks/guard.sh',
-    'PreToolUse · start.claude/hooks/start.sh',
-    'A3',
-    'PreToolUse · lintA/.claude/hooks/lint.sh',
-    'PreToolUse · formatA/.claude/hooks/format.sh',
-    'PreToolUse · notifyA/.claude/hooks/notify.sh',
-    'B2',
-    'PreToolUse · checkB/.claude/hooks/check.sh',
-    'PreToolUse · envB/.claude/hooks/env.sh',
-  ]);
-  // The rows of a group are plain facts: its name, its count and, in the tooltip, the settings that declare
-  // its hooks; the hooks are under it.
-  for (const [key, file] of [
-    [root, '.claude/settings.json'],
-    [join(root, 'A'), 'A/.claude/settings.json'],
-    [join(root, 'B'), 'B/.claude/settings.json'],
-  ]) {
-    const group = summaryRow(page, `hooks-in-${key}`);
-    await expect(group).not.toHaveClass(/is-nested/);
-    await expect(group.locator('[title]').first()).toHaveAttribute('title', join(root, file));
-    await expect(group.getByRole('button')).toHaveCount(0);
-  }
-  await expect(hooks.locator('.summary-row.is-nested')).toHaveCount(7);
-  await page.screenshot({ path: test.info().outputPath('hooks-by-folder.png') });
-  // Every project: inside the block of each one; vega's hooks are all at its root, so its list stays plain.
-  await closeSummary(page);
-  await page.getByRole('button', { name: 'Início', exact: true }).click();
-  await openSummary(page, 'loaded');
-  await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
-  const blocks = content.locator('[data-block="hooks"]');
-  await expect(blocks.locator('.summary-heading > span:first-child')).toHaveText([
-    'monorepo · Claude Code · hooks com script',
-    'vega · Claude Code · hooks com script',
-  ]);
-  await expect(blocks.nth(0).locator('.summary-row:not(.is-nested) .summary-name')).toHaveText([
-    'Na raiz',
-    'monorepo/A',
-    'monorepo/B',
-  ]);
-  await expect(blocks.nth(1).locator('.summary-row.is-nested')).toHaveCount(0);
-  await expect(blocks.nth(1).locator('.summary-row')).toHaveCount(3);
-  await closeSummary(page);
-  await close();
 });
 
 test('Home: an observation without a file (the cap of relations) stays out of the rows, is said once after the count of open projects and opens the Audit of all projects at its line; a marker then opens its own level', async ({
@@ -1610,7 +1265,7 @@ for (const size of [
         await tool.click();
         const panel = page.getByRole('dialog', { name: 'Summary · inteiro' });
         await expect(panel).toBeVisible();
-        await expect(panel.getByRole('tab')).toHaveText(['Scan', 'Loaded', 'References']);
+        await expect(panel.getByRole('tab')).toHaveText(['Scan', 'References']);
         await expect(panel.locator('.summary-meta')).toHaveText(
           /^Scanned today at .+ · 1 project open · read-only$/,
         );
@@ -1650,13 +1305,6 @@ for (const size of [
           });
         };
         await check('scan');
-        // Loaded: the AGENTS.md of the project, with its size.
-        await panel.getByRole('tab', { name: 'Loaded', exact: true }).click();
-        await expect(panel.locator('.summary-heading')).toHaveText([
-          /^AGENTS\.md convention · always1 file\d+ B$/,
-        ]);
-        await expect(panel.locator('.summary-row')).toHaveText([/^AGENTS\.mdinstructions\d+ B$/]);
-        await check('loaded');
         await panel.getByRole('tab', { name: 'References', exact: true }).click();
         await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('2');
         await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');

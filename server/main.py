@@ -16,8 +16,9 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).parent))
 import compat  # noqa: F401 - first: Path.resolve as on Python 3.13+ (a symlink loop is OSError ELOOP)
 from scanner import MAX_ROOTS, ReaderError, find_path
-from workspace import SERVER_LOCK, StateWriteError, Workspace, blueprint, create_directory, hold_state
-from editing import EDITABLE, MAX_BYTES as EDIT_MAX_BYTES, Refusal
+from context import Refused as ContextRefused, STATUS as CONTEXT_STATUS
+from workspace import SERVER_LOCK, ContentRefused, StateWriteError, Workspace, blueprint, create_directory, hold_state
+from editing import EDITABLE, JSON_NAMES, MAX_BYTES as EDIT_MAX_BYTES, Refusal
 from protected import configure_state_dir, default_state_dir, describe
 from peer import peer_uid
 from texts import of, say, spelled
@@ -279,13 +280,18 @@ def make_handler(workspace, static_dir, token):
             try:
                 if route.path == '/api/session':
                     self.send_data({'token': token, 'home': str(Path.home()), 'defaultParent': str(Path.home()), 'product': PRODUCT,
-                                    'edit': {'extensions': sorted(EDITABLE), 'maxBytes': EDIT_MAX_BYTES}})
+                                    'edit': {'extensions': sorted(EDITABLE), 'names': sorted(JSON_NAMES),
+                                             'maxBytes': EDIT_MAX_BYTES}})
                 elif route.path == '/api/workspace':
                     with workspace.lock:
                         self.send_data(workspace.snapshot())
                 elif route.path == '/api/content':
                     with workspace.lock:
                         self.send_data(workspace.content(parse_qs(route.query).get('path', [''])[0]))
+                elif route.path == '/api/context':
+                    # Outside the workspace lock: the calculation takes it only to read the model (Workspace.context).
+                    query = parse_qs(route.query)
+                    self.send_data(workspace.context(query.get('harness', [''])[0], query.get('path', [''])[0]))
                 elif route.path == '/api/directories':
                     path = Path(workspace._path(parse_qs(route.query).get('path', [str(Path.home())])[0], strict=True))
                     if not path.is_dir():
@@ -302,6 +308,11 @@ def make_handler(workspace, static_dir, token):
                     if not target.is_file():
                         target = static_dir / 'index.html'
                     self.send_data(target.read_bytes(), content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
+            except ContextRefused as exc:
+                # Before the generic ValueError branch: the code tells the interface which refusal it is.
+                self.send_data({'error': of(exc), 'code': exc.code}, CONTEXT_STATUS[exc.code])
+            except ContentRefused as exc:
+                self.send_data({'error': of(exc), 'code': exc.code}, 403)
             except ReaderError as exc:
                 self.internal_error(exc)
             except (OSError, ValueError, KeyError) as exc:

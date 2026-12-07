@@ -19,7 +19,7 @@
  *
  * Results are kept per model, so moving around the map never computes them again.
  */
-import type { FileNode, Model, Relation } from './types';
+import type { ExternalRoot, FileNode, Model, Relation } from './types';
 import { outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
 import { writtenPath } from './tracePath';
@@ -32,6 +32,7 @@ export type OutsideKind =
   | 'self'
   | 'project'
   | 'other-project'
+  | 'listed'
   | 'outside'
   | 'unread'
   | 'missing'
@@ -41,6 +42,7 @@ export const OUTSIDE_ORDER: OutsideKind[] = [
   'self',
   'project',
   'other-project',
+  'listed',
   'outside',
   'unread',
   'missing',
@@ -97,6 +99,8 @@ export type OutsideTarget = {
 };
 export type OutsideGroup = {
   kind: OutsideKind;
+  /** For `listed`: the base outside the projects that lists the files reached (`model.external`). */
+  base?: ExternalRoot;
   relations: Relation[];
   targets: OutsideTarget[];
   /** Items of the folder whose files write these references. */
@@ -231,7 +235,8 @@ function computeSums(model: Model, folder: string): FolderSums {
   const project = projectOf(model, folder);
   const pairs = new Map<string, FolderArrow>();
   const internal = new Map<string, Relation[]>();
-  const outside = new Map<OutsideKind, OutsideGroup>();
+  // By kind, and by base for the files outside the projects.
+  const outside = new Map<string, OutsideGroup>();
   const outsideTargets = new Map<string, OutsideTarget>();
   const totals = {
     written: 0,
@@ -248,17 +253,29 @@ function computeSums(model: Model, folder: string): FolderSums {
     source: string,
     label: string | null,
     other?: string,
+    base?: ExternalRoot,
   ) => {
-    let group = outside.get(kind);
+    const place = base ? `${kind}\n${base.path}` : kind;
+    let group = outside.get(place);
     if (!group)
-      outside.set(kind, (group = { kind, relations: [], targets: [], sources: [], projects: [] }));
+      outside.set(
+        place,
+        (group = {
+          kind,
+          ...(base && { base }),
+          relations: [],
+          targets: [],
+          sources: [],
+          projects: [],
+        }),
+      );
     group.relations.push(edge);
     if (!group.sources.includes(source)) group.sources.push(source);
     if (other && !group.projects.includes(other)) group.projects.push(other);
     items.get(source)!.outside++;
     totals.outside++;
     if (label === null) return;
-    const key = `${kind}\n${edge.target}`;
+    const key = `${place}\n${edge.target}`;
     let target = outsideTargets.get(key);
     if (!target) {
       outsideTargets.set(key, (target = { id: edge.target, label, relations: 0 }));
@@ -277,6 +294,8 @@ function computeSums(model: Model, folder: string): FolderSums {
     const from = byId.get(edge.source),
       to = byId.get(edge.target);
     if (!from || !to || !inventoried(from) || !inventoried(to)) return;
+    // A file outside the projects is not part of their scan: what it writes is not summed here.
+    if (from.listRoot) return;
     let target: FolderItem | null = null;
     if (edge.target !== folder) {
       const id = itemOf(edge.target);
@@ -379,6 +398,14 @@ function computeSums(model: Model, folder: string): FolderSums {
       totals.between++;
       continue;
     }
+    const base = node.listRoot
+      ? model.external?.find((item) => item.path === node.listRoot)
+      : undefined;
+    if (base) {
+      // By its path in the base, as the explorer lists it under the base's name.
+      away('listed', edge, source.id, node.relative, undefined, base);
+      continue;
+    }
     const other = node.root ?? projectOf(model, node.path);
     if (other && other === project) away('project', edge, source.id, writtenPath(model, node.path));
     else if (other)
@@ -415,7 +442,9 @@ function computeSums(model: Model, folder: string): FolderSums {
       (a, b) => rank(a.source) - rank(b.source) || rank(a.target) - rank(b.target),
     ),
     internal,
-    outside: OUTSIDE_ORDER.filter((kind) => outside.has(kind)).map((kind) => outside.get(kind)!),
+    outside: OUTSIDE_ORDER.flatMap((kind) =>
+      [...outside.values()].filter((group) => group.kind === kind),
+    ),
     inbound: INBOUND_ORDER.filter((kind) => inbound.has(kind)).map((kind) => inbound.get(kind)!),
     totals,
   };
@@ -2200,6 +2229,10 @@ const talliesCache: Cache<{
   outgoing: Map<string, Set<string>>;
   incoming: Map<string, Set<string>>;
 }> = new WeakMap();
+/** The files of the bases outside the projects (`model.external`). */
+const listedFiles = (model: Model) =>
+  new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
+
 export function fileTallies(model: Model) {
   return cached(talliesCache, model, '', () => {
     const outgoing = new Map<string, Set<string>>(),
@@ -2209,10 +2242,13 @@ export function fileTallies(model: Model) {
       if (set) set.add(value);
       else map.set(key, new Set([value]));
     };
+    // What a file outside the projects writes never counts for a file of a project (`listRoot`).
+    const listed = listedFiles(model);
     for (const edge of model.edges) {
       if (edge.source === edge.target || edge.kind === 'scope') continue;
       add(outgoing, edge.source, edge.target);
-      add(incoming, edge.target, edge.source);
+      if (!listed.has(edge.source) || listed.has(edge.target))
+        add(incoming, edge.target, edge.source);
     }
     return { outgoing, incoming };
   });
@@ -2234,6 +2270,7 @@ export function folderBoundary(model: Model, folder: string) {
     };
     const holds = (folder: string, path: string) =>
       path === folder || path.startsWith(folder + '/');
+    const listed = listedFiles(model);
     for (const edge of model.edges) {
       if (edge.source === edge.target || edge.kind === 'scope') continue;
       for (
@@ -2242,6 +2279,7 @@ export function folderBoundary(model: Model, folder: string) {
         up = dirname(up)
       )
         entry(up).out.add(edge.target);
+      if (listed.has(edge.source)) continue;
       for (
         let up = dirname(edge.target);
         up && up !== '/' && !holds(up, edge.source);

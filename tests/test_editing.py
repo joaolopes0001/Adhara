@@ -8,6 +8,7 @@ no `.aae-edit-*` leftover anywhere.
 import contextlib
 import errno
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -23,6 +24,7 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'server'))
 import editing
+import external
 from editing import BOM, MAX_BYTES, Refusal, check_root, read_for_edit, save
 from protected import ENVIRONMENT, STATE_FILE, configure_state_dir, default_state_dir
 from scanner import scan
@@ -719,7 +721,8 @@ class ProtectionTests(Fixture, unittest.TestCase):
 
 class ContentTests(Fixture, unittest.TestCase):
     def test_types_that_are_not_editable(self):
-        for name in ['notes.txt', 'data.json', 'tool.py', 'Makefile', 'config.yaml', '.md']:
+        for name in ['notes.txt', 'data.json', 'tool.py', 'Makefile', 'config.yaml', '.md', 'Settings.json',
+                     'settings.jsonc', 'config.toml']:
             with self.subTest(name):
                 (self.root / name).write_text('# x\n')
                 self.assertReadAndSaveRefused('not-editable-type', self.root / name)
@@ -783,6 +786,53 @@ class ContentTests(Fixture, unittest.TestCase):
         self.assertTrue(self.save(read['text'], base=read['sha256'])['unchanged'])
         self.save('﻿y\n')
         self.assertEqual(self.doc.read_bytes(), BOM + BOM + b'y\n')
+
+
+class JsonTests(Fixture, unittest.TestCase):
+    def test_the_named_json_files_and_mdc_rules_are_editable(self):
+        for name in sorted(editing.JSON_NAMES) + ['rule.mdc']:
+            with self.subTest(name):
+                path = self.root / 'docs' / name
+                path.write_text('{"a": 1}\n')
+                self.assertEqual(self.read(path)['text'], '{"a": 1}\n')
+                self.save('{"a": 2}\n', path)
+                self.assertEqual(path.read_text(), '{"a": 2}\n')
+
+    def test_a_strict_json_file_is_not_saved_with_invalid_json(self):
+        path = self.root / 'settings.json'
+        path.write_text('{\n  "a": 1\n}\n')
+        for text, line, column in [('{\n  "a": 1\n  "b": 2\n}\n', 3, 3), ('{"a": 1,}', 1, 8), ('', 1, 1),
+                                   ('[1, NaN]', 1, 5), ('{"x": "NaN", "y": -Infinity}', 1, 19), ('[Infinity]', 1, 2),
+                                   ('{"a": "🎉"} x', 1, 13), ('{"a": 1} // note', 1, 10)]:
+            with self.subTest(text=text):
+                error = self.assertRefused('invalid-json', lambda: self.save(text, path))
+                self.assertEqual(str(error), f'The text is not valid JSON: line {line}, column {column}. Nothing was saved.')
+        self.save('{"a": [1, 2.5e3, true, null, "\\u00e9"]}\n', path)
+        self.assertEqual(json.loads(path.read_text()), {'a': [1, 2500.0, True, None, 'é']})
+
+    def test_a_file_that_was_not_strict_json_is_saved_without_a_check(self):
+        """Never worse: comments or a trailing comma on disk are another dialect, which the app does not judge."""
+        path = self.root / '.mcp.json'
+        for before in ['{\n  // a note\n  "a": 1\n}\n', '{"a": 1,}\n', '', '{"a": NaN}\n']:
+            with self.subTest(before=before):
+                path.write_text(before)
+                self.save('{"a": 1, /* still a comment */}\n', path)
+                self.assertEqual(path.read_text(), '{"a": 1, /* still a comment */}\n')
+
+    def test_markdown_and_other_names_are_not_checked_as_json(self):
+        (self.root / 'docs' / 'rule.mdc').write_text('{}\n')
+        self.save('{ not json\n', self.root / 'docs' / 'rule.mdc')
+        self.doc.write_text('{}\n')
+        self.save('{ not json\n')
+        self.assertEqual(self.doc.read_text(), '{ not json\n')
+
+    def test_where_the_text_stops_being_json(self):
+        cases = [('{}', None), ('{"a": "\\ud800"}', None), ('[' * 50 + ']' * 50, None), ('{"a":1,}', (1, 7)),
+                 ('{\n"a": 1\n"b"}', (3, 1)), ('"🎉" x', (1, 6)), ('"é" x', (1, 5)), ('[1, -Infinity]', (1, 5)),
+                 ('{"Infinity": "NaN"} NaN', (1, 21)), (' ', (1, 2)), ('\ufeff{}', (1, 1)), ('[' * 100000, (1, 1)), ('1' * 5000, None)]
+        for text, where in cases:
+            with self.subTest(text=text[:20]):
+                self.assertEqual(editing.json_error(text), where)
 
 
 class ConflictTests(Fixture, unittest.TestCase):
@@ -1448,6 +1498,182 @@ class CheckRootTests(Fixture, unittest.TestCase):
         self.assertRefused('edit-not-granted', lambda: check_root(model, str(mirror), self.states),
                            patch('editing.os.stat', side_effect=aliased))
         self.assertIsNone(check_root(model, str(mirror), self.states))
+
+
+class ListBaseTests(Fixture, unittest.TestCase):
+    """The files the harnesses read outside the projects (`model.external`): editable under the base of their list,
+    only the listed ones, with the rules of the opened roots. HOME holds a project, the user's folders and the
+    project's memory; the system folders and the ceiling of the walk up stay inside the fixture."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (('CEILING', str(self.base)),
+                            ('MANAGED_PATHS', {name: str(self.base / 'etc' / name) for name in external.MANAGED_PATHS})):
+            patcher = patch.object(external, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.above = self.home / 'w'
+        self.project = self.above / 'proj'
+        self.project.mkdir(parents=True)
+        (self.project / 'AGENTS.md').write_text('# Project\n')
+        (self.above / 'CLAUDE.md').write_text('# Above\n')
+        self.claude = self.home / '.claude'
+        self.user = self.write(self.claude / 'CLAUDE.md', '# User\n')
+        self.rule = self.write(self.claude / 'rules' / 'style.md', '# Style\n')
+        self.settings = self.write(self.claude / 'settings.json', '{\n  "a": 1\n}\n')
+        self.unlisted = self.write(self.claude / 'notes.md', '# Notes\n')
+        self.write(self.claude / '.credentials.json', '{}\n')
+        self.memory = self.claude / 'projects' / external.memory_slug(str(self.project)) / 'memory'
+        self.index = self.write(self.memory / 'MEMORY.md', '# Memory\n')
+        self.codex = self.home / '.codex'
+        self.config = self.write(self.codex / 'config.toml', 'model = "x"\n')
+        self.global_agents = self.write(self.codex / 'AGENTS.md', '# Codex\n')
+
+    def write(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def lists(self, *roots):
+        return scan([str(root) for root in roots or [self.project]], external=True, state_dirs=[str(self.state)])
+
+    def test_the_listed_files_are_edited_under_their_own_base(self):
+        model = self.lists()
+        self.assertEqual({item['path'] for item in model['external']}, {str(self.memory), str(self.above), str(self.claude), str(self.codex)})
+        for path, base in [(self.user, self.claude), (self.rule, self.claude), (self.index, self.memory),
+                           (self.above / 'CLAUDE.md', self.above), (self.global_agents, self.codex)]:
+            with self.subTest(path=path):
+                before = path.read_text()
+                self.assertEqual(self.read(path, root=base, model=model)['text'], before)
+                self.save(before + 'More.\n', path, root=base, model=model)
+                self.assertEqual(path.read_text(), before + 'More.\n')
+                self.assertEqual(leftovers(self.base), [])
+        # The settings of the user: valid JSON is saved, and a text that breaks it is refused.
+        self.save('{\n  "a": 2\n}\n', self.settings, root=self.claude, model=model)
+        self.assertEqual(self.settings.read_text(), '{\n  "a": 2\n}\n')
+        error = self.assertRefused('invalid-json', lambda: self.save('{\n  "a": 2\n  "b": 3\n}\n', self.settings, root=self.claude, model=model))
+        self.assertEqual(str(error), 'The text is not valid JSON: line 3, column 3. Nothing was saved.')
+
+    def test_only_the_listed_files_of_a_base_and_only_under_their_own_base(self):
+        model = self.lists()
+        created = self.write(self.claude / 'rules' / 'new.md', '# New\n')  # After the reading: not listed.
+        transcript = self.write(self.memory.parent / 'session.jsonl', '{}\n')
+        for path, base in [(self.unlisted, self.claude), (self.claude / '.credentials.json', self.claude), (created, self.claude),
+                           (transcript, self.claude), (self.claude / 'absent.md', self.claude),
+                           (self.index, self.claude),  # Below `~/.claude`, but listed by the memory.
+                           (self.project / 'AGENTS.md', self.above),  # Below `~/w`, but a file of the project.
+                           (self.user, self.project), (self.user, self.memory), (self.above / 'CLAUDE.md', self.project)]:
+            with self.subTest(path=path, base=base):
+                self.assertReadAndSaveRefused('not-in-workspace', path, model=model, root=base)
+        # A folder that is neither an opened root nor a base.
+        for root in [self.home / '.cursor', self.claude / 'rules', self.memory.parent, self.home]:
+            with self.subTest(root=root):
+                self.assertReadAndSaveRefused('not-in-workspace', self.user, model=model, root=root)
+
+    def test_the_types_that_are_not_editable_stay_so_outside_the_projects(self):
+        gemini = self.write(self.home / '.gemini' / 'config' / 'config.json', '{}\n')
+        model = self.lists()
+        ids = {node['id'] for node in model['nodes']}
+        self.assertIn(str(self.config), ids)
+        self.assertIn(str(gemini), ids)
+        self.assertReadAndSaveRefused('not-editable-type', self.config, model=model, root=self.codex)
+        self.assertReadAndSaveRefused('not-editable-type', gemini, model=model, root=self.home / '.gemini')
+
+    def test_a_protected_path_under_the_user_folder_refuses_editing_and_not_reading(self):
+        with self.protect(self.claude / 'rules'):
+            model = self.lists()
+            node = next(node for node in model['nodes'] if node['id'] == str(self.rule))
+            self.assertEqual((node['listRoot'], node['analysis']), (str(self.claude), 'parsed'))
+            self.assertReadAndSaveRefused('protected', self.rule, model=model, root=self.claude)
+            self.assertIsNone(check_root(model, str(self.claude), self.states))
+            self.save('# User 2\n', self.user, root=self.claude, model=model)
+        with self.protect(self.claude):
+            model = self.lists()
+            self.assertIn(str(self.claude), {item['path'] for item in model['external']})
+            self.assertRefused('protected', lambda: check_root(model, str(self.claude), self.states))
+            self.assertReadAndSaveRefused('protected', self.user, model=model, root=self.claude)
+
+    def test_a_listed_file_of_another_owner_is_refused(self):
+        real_fstat = os.fstat
+
+        def fstat(fd):
+            info = real_fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                return info
+            return os.stat_result((*info[:4], info.st_uid + 1, *info[5:]))
+        model = self.lists()
+        self.assertRefused('other-owner', lambda: self.read(self.user, root=self.claude, model=model),
+                           patch('editing.os.fstat', side_effect=fstat))
+        self.assertRefused('other-owner', lambda: self.save('# Other\n', self.user, root=self.claude, model=model),
+                           patch('editing.os.fstat', side_effect=fstat))
+
+    def test_a_wide_base_is_never_granted(self):
+        """The reader never makes one (the folders above are read only strictly below HOME); a model that had one
+        is refused all the same."""
+        self.write(self.home / 'CLAUDE.md', '# Home\n')
+        model = self.lists()
+        self.assertNotIn(str(self.home), {item['path'] for item in model['external']})
+        for wide in ['/', str(self.home), str(self.base)]:
+            with self.subTest(wide=wide):
+                forged = {**model, 'external': [*model['external'], {'path': wide, 'name': Path(wide).name, 'role': 'above',
+                                                                     'harness': ['claude-code'], 'linkedTo': [str(self.project)]}]}
+                error = self.assertRefused('edit-not-granted', lambda: check_root(forged, wide, self.states))
+                self.assertEqual(str(error), editing.WIDE)
+                info = os.stat(wide)
+                grants = {wide: {'at': 'x', 'dev': info.st_dev, 'ino': info.st_ino, 'listed': True}}
+                with self.assertRaises(Refusal) as caught:
+                    editing.granting_root(forged, grants, str(Path(wide) / 'CLAUDE.md'))
+                self.assertEqual((caught.exception.code, str(caught.exception)), ('edit-not-granted', editing.WIDE))
+                self.assertEqual(editing.honored(forged, grants, self.states), {})
+
+    def test_a_system_folder_is_never_a_base(self):
+        managed = self.base / 'etc' / 'claude-managed'
+        policy = self.write(managed / 'CLAUDE.md', '# Policy\n')
+        model = self.lists()
+        self.assertIn(str(managed), [item['base'] for item in model['stats']['conventions']['facts']['managed']])
+        self.assertNotIn(str(managed), {item['path'] for item in model['external']})
+        self.assertRefused('not-in-workspace', lambda: check_root(model, str(managed), self.states))
+        self.assertReadAndSaveRefused('not-in-workspace', policy, model=model, root=managed)
+
+    def test_a_grant_holds_only_for_the_kind_of_folder_it_was_given_to(self):
+        listed = self.lists()
+        record = {'at': 'x', **editing.grant(listed, str(self.above), self.states)}
+        self.assertIs(record['listed'], True)
+        target = str(self.above / 'CLAUDE.md')
+        self.assertEqual(editing.granting_root(listed, {str(self.above): record}, target), str(self.above))
+        self.assertEqual(editing.honored(listed, {str(self.above): record}, self.states), {str(self.above): {'at': 'x'}})
+        # The same folder opened as a project: the grant given to its listed files does not reach its documents.
+        opened = self.lists(self.above)
+        self.assertNotIn(str(self.above), {item['path'] for item in opened['external']})
+        with self.assertRaises(Refusal) as caught:
+            editing.granting_root(opened, {str(self.above): record}, target)
+        self.assertEqual((caught.exception.code, str(caught.exception)), ('edit-not-granted', editing.NOW_OPENED))
+        self.assertEqual(editing.honored(opened, {str(self.above): record}, self.states), {})
+        # And the reverse: a grant given to the project does not reach the folder read as a list.
+        project = {'at': 'y', **editing.grant(opened, str(self.above), self.states)}
+        self.assertNotIn('listed', project)
+        with self.assertRaises(Refusal) as caught:
+            editing.granting_root(listed, {str(self.above): project}, target)
+        self.assertEqual((caught.exception.code, str(caught.exception)), ('edit-not-granted', editing.NOW_LISTED))
+        self.assertEqual(editing.honored(listed, {str(self.above): project}, self.states), {})
+
+    def test_the_grant_of_a_base_never_reaches_a_more_specific_one(self):
+        model = self.lists()
+        info = os.stat(self.claude)
+        grants = {str(self.claude): {'at': 'x', 'dev': info.st_dev, 'ino': info.st_ino, 'listed': True}}
+        self.assertEqual(editing.granting_root(model, grants, str(self.user)), str(self.claude))
+        with self.assertRaises(Refusal) as caught:
+            editing.granting_root(model, grants, str(self.index))
+        self.assertEqual(caught.exception.code, 'edit-not-granted')
+        self.assertIn(str(self.memory), str(caught.exception))
+        for path in [str(self.claude), str(self.memory)]:
+            with self.subTest(path=path), self.assertRaises(Refusal) as caught:
+                editing.granting_root(model, grants, path)
+            self.assertEqual(caught.exception.code, 'not-in-workspace')
+        # The containment is lexical: under the granted base, a name its list never gave is refused by the core.
+        hidden = self.write(self.claude / 'projects' / 'x.md', '# Hidden\n')
+        self.assertEqual(editing.granting_root(model, grants, str(hidden)), str(self.claude))
+        self.assertReadAndSaveRefused('not-in-workspace', hidden, model=model, root=self.claude)
 
 
 if __name__ == '__main__':

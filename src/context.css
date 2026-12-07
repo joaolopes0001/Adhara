@@ -1,0 +1,590 @@
+/* Context view: one sheet read from the top. The five sections share the columns (order, path, size) and a
+   third one that changes with the section; their titles sit in the margin, beside the first row. */
+.context-view {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+.context-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.context-bar .context-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+  gap: 18px;
+  overflow: hidden;
+}
+.context-tabs button {
+  /* A tab is never narrower than its name, but the last one: it is cut, whole in its tooltip. */
+  flex: none;
+  white-space: nowrap;
+}
+.context-tabs button:last-child {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.context-state {
+  padding: 16px 24px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+.context-list {
+  /* The longest path of the tab sets the path column (--context-fit, from ContextView.tsx), up to half
+     the view; the ruler has the same width on every row, so the rows share one axis. */
+  --context-title: 128px;
+  --context-path: min(var(--context-fit, 240px), 50cqw);
+  --context-columns: 22px var(--context-path) 56px minmax(0, 1fr);
+  --context-ruler: 260px;
+  --context-row: 26px;
+  padding: 4px 24px 24px;
+}
+.context-list.is-stale {
+  opacity: 0.6;
+}
+
+/* A section: the title in the margin, the rows beside it. */
+.context-section {
+  display: grid;
+  grid-template-columns: var(--context-title) minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.context-section:first-child {
+  border-top: 0;
+}
+.context-heading {
+  min-width: 0;
+  min-height: var(--context-row);
+  padding-top: 5px;
+}
+.context-view .context-heading .context-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+.context-view .context-heading button.context-title:hover {
+  background: transparent;
+  color: var(--text);
+}
+.context-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+.context-title[aria-expanded='true'] .context-chevron {
+  transform: rotate(90deg);
+}
+/* An empty section is its title, faded, with no arrow. */
+.context-view .context-section.is-empty .context-title {
+  padding-left: 16px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.context-total {
+  display: block;
+  margin-top: 2px;
+  padding-left: 16px;
+  color: var(--muted);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.context-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transition: grid-template-rows 180ms ease;
+}
+.context-body.is-shut {
+  grid-template-rows: 0fr;
+}
+.context-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A row: order, path, size and the third column; the same columns in every section. */
+.context-view .context-list .context-row {
+  display: grid;
+  grid-template-columns: var(--context-columns);
+  gap: 0 12px;
+  align-items: center;
+  width: 100%;
+  height: var(--context-row);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+  line-height: 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+.context-view .context-list button.context-row,
+.context-view .context-list .context-row.is-config {
+  cursor: pointer;
+}
+.context-view .context-list .context-row.is-inert {
+  cursor: default;
+}
+.context-view .context-list :is(button.context-row, .context-row.is-config):hover {
+  background: var(--scope-soft);
+  color: var(--text);
+}
+.context-view .context-list .context-row.is-selected {
+  background: var(--structure-selected, var(--scope-soft));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.context-view .context-list :is(.context-row, .context-file):focus-visible {
+  outline-offset: -2px;
+}
+.context-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.context-path {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+}
+/* The folder gives way first, cut at its end, then the cut beside the name; the name gives way last, when
+   it alone is wider than the column. Shrinking shares out by weight, and any share of a cut text adds its
+   ellipsis, so the weights are far apart and the name has none. */
+.context-dir {
+  flex: 0 100000 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+.context-dir:not(:empty) {
+  min-width: 3ch;
+}
+.context-name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.is-import .context-path {
+  padding-left: 18px;
+}
+/* The command of a hook has no folder before it: it gives way itself. */
+.context-path.is-command .context-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.context-event {
+  flex: none;
+  margin-right: 8px;
+  color: var(--muted);
+  font-family: var(--font-ui);
+}
+.context-size {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.context-third {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  min-width: 0;
+  overflow: hidden;
+}
+.context-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-dot {
+  padding: 0 5px;
+  color: var(--muted);
+}
+.context-note {
+  flex: none;
+  color: var(--muted);
+}
+.context-note.is-loss {
+  color: var(--tone-warning);
+}
+.context-note.is-narrow {
+  display: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  text-overflow: ellipsis;
+}
+
+/* The ruler: each file at its place and with its weight, on the same axis for every row; the part a limit
+   cuts in the warning tone, the output of a hook open, the ceiling dashed down the rows. */
+.context-ruler {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--context-ruler);
+}
+.context-ruler::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--line);
+}
+.context-seg,
+.context-cut {
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  margin-top: -4px;
+  box-sizing: border-box;
+}
+.context-seg {
+  min-width: 2px;
+  background: var(--edge-color);
+}
+/* Two classes: the dark theme gives every border the colour of the lines (dark.css). */
+.context-ruler .context-cut {
+  border: 1px solid var(--tone-warning);
+  border-left: 0;
+  background: color-mix(in srgb, var(--tone-warning) 22%, var(--surface));
+}
+.context-ruler .context-hook {
+  position: absolute;
+  top: 50%;
+  margin-top: -1px;
+  border-top: 2px dotted var(--edge-color);
+}
+.context-ceiling {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  /* Four dashes per row, so they meet across the rows. */
+  background: linear-gradient(var(--text) 50%, transparent 0) 0 0 / 1px calc(var(--context-row) / 4)
+    repeat-y;
+}
+
+/* A conditional row: lighter, its name underlined in dots; the condition is in the tooltip. */
+.context-view
+  .context-list
+  .context-row.is-conditional
+  :is(.context-name, .context-size, .context-text),
+.context-view .context-list .context-row.is-conditional .context-facts :is(.context-fact, code) {
+  color: var(--muted);
+}
+.context-row.is-conditional .context-name,
+.context-server.is-conditional,
+.context-tabs button.is-conditional {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* Configuration: what a file declares, stacked in the third column. */
+.context-view .context-list .context-row.is-config {
+  align-items: start;
+  height: auto;
+}
+.context-view .context-list .context-file {
+  display: grid;
+  grid-column: 1 / 3;
+  grid-template-columns: subgrid;
+  gap: normal;
+  align-items: center;
+  height: var(--context-row);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.context-view .context-list button.context-file:hover {
+  background: transparent;
+  color: inherit;
+}
+.context-row.is-config + .context-row.is-config {
+  margin-top: 4px;
+}
+.context-facts {
+  display: flex;
+  grid-column: 4;
+  flex-direction: column;
+  min-width: 0;
+}
+.context-fact {
+  display: block;
+  height: 22px;
+  overflow: hidden;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+.context-fact:first-child {
+  height: var(--context-row);
+  line-height: var(--context-row);
+}
+.context-fact.is-note,
+.context-label,
+.context-state-word {
+  color: var(--muted);
+}
+.context-label {
+  margin-right: 10px;
+}
+.context-server + .context-server {
+  margin-left: 14px;
+}
+.context-state-word {
+  margin-left: 6px;
+}
+
+/* Does not enter: the reason said once for the rows that share it, with a line down them when they are
+   several. */
+.context-group {
+  display: grid;
+  grid-template-columns: var(--context-columns);
+  column-gap: 12px;
+}
+.context-view .context-list .context-group > .context-row {
+  grid-column: 1 / 4;
+  grid-template-columns: subgrid;
+}
+.context-group + .context-group {
+  margin-top: 4px;
+}
+.context-count {
+  flex: none;
+  margin-left: 8px;
+  color: var(--muted);
+  font-family: var(--font-ui);
+}
+.context-reason {
+  display: flex;
+  grid-column: 4;
+  align-items: flex-start;
+  min-width: 0;
+}
+.context-reason > span {
+  overflow: hidden;
+  line-height: var(--context-row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-group.is-many .context-reason {
+  margin: 5px 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.context-group.is-many .context-reason > span {
+  line-height: 16px;
+}
+
+/* The one tooltip of the view, under the name of the row it describes. */
+.context-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 360px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--surface);
+  font: var(--fs-ui) / 16px var(--font-ui);
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+/* A narrower centre (the inspector open): the titles go above their rows and the ruler is shorter. */
+@container (max-width: 1000px) {
+  .context-list {
+    --context-ruler: 180px;
+  }
+  .context-section {
+    display: block;
+    padding: 8px 0 10px;
+  }
+  .context-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 0 4px;
+  }
+  .context-total {
+    display: inline;
+    margin: 0;
+    padding: 0;
+  }
+}
+/* Where the ruler leaves no room beside it, the cut of a file goes beside its name. */
+@container (max-width: 800px) {
+  .context-note.is-wide {
+    display: none;
+  }
+  .context-note.is-narrow {
+    display: block;
+  }
+}
+/* The small window: the path takes what is left, the third column a fixed width; what is cut is whole in its
+   tooltip. */
+@container (max-width: 700px) {
+  .context-list {
+    --context-columns: 16px minmax(0, 1fr) 50px 172px;
+    --context-ruler: 150px;
+    --context-row: 24px;
+  }
+  .context-bar {
+    padding: 0 12px;
+  }
+  .context-bar .context-tabs {
+    gap: 11px;
+  }
+  .context-list {
+    padding: 0 12px 16px;
+  }
+  .context-section {
+    padding: 6px 0 8px;
+  }
+  .context-view .context-list .context-row,
+  .context-group {
+    column-gap: 8px;
+  }
+  .context-third {
+    gap: 8px;
+  }
+  .context-note.is-ceiling {
+    display: none;
+  }
+  .is-import .context-path {
+    padding-left: 12px;
+  }
+}
+/* The small window with the inspector open: a shorter ruler leaves the room to the path. */
+@container (max-width: 480px) {
+  .context-list {
+    --context-columns: 14px minmax(0, 1fr) 46px 92px;
+    --context-ruler: 80px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .context-body,
+  .context-chevron {
+    transition: none;
+  }
+}
+
+/* Linked roots: a group pinned to the foot of the explorer, its rows those of the tree. */
+.linked-roots {
+  flex: none;
+  max-height: 46%;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  /* No room above the sticky heading, where the rows scrolled under it would show. */
+  padding: 0 0 4px;
+}
+section.linked-roots > button.linked-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  height: var(--row);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 0;
+  /* The heading stays in view while the group's own list scrolls under it. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fafbfc;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  text-align: left;
+}
+section.linked-roots > button.linked-heading:hover {
+  background: #fafbfc;
+  color: var(--text);
+}
+html[data-theme='dark'] section.linked-roots > button.linked-heading {
+  background: var(--dark-panel);
+}
+.linked-heading span {
+  flex: 1;
+}
+.linked-truncated {
+  margin: 0;
+  padding: 2px var(--space-3) 4px 52px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+/* The inspector's text of a file the harness of the Context view cuts: a 1 px line after the last line
+   that enters, the sentence in the warning tone, and the lines left out in the muted tone. */
+html .inspector .source-code > div.source-cut {
+  display: block;
+  margin: 4px 12px 4px 0;
+  padding: 4px 0 4px var(--gutter);
+  border-top: 1px solid var(--muted);
+  color: var(--tone-warning);
+  font-family: var(--font-ui, inherit);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+html .inspector .source-code > div.is-left-out code,
+html .inspector .source-code > div.is-left-out code * {
+  color: var(--muted);
+}
+
+/* The facts of a configuration file outside the projects, in place of its text. */
+.listed-facts {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  font-size: var(--fs-meta);
+}
+.listed-facts li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.listed-facts code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.listed-facts .is-loss {
+  color: var(--tone-warning);
+}

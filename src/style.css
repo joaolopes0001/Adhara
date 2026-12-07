@@ -2482,10 +2482,14 @@ html .relation-scope-note {
   color: var(--muted);
 }
 html .inspector-identity > p.declared-name,
+/* The tabs whose table names the file: one line, whole in its tooltip. */
 html .inspector-identity > p.convention-start {
   margin: 0 0 8px;
+  overflow: hidden;
   font-size: var(--fs-meta);
   color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 html .declared-name code {
   font: var(--fs-meta) / 1.5 var(--font-mono);

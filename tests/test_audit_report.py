@@ -1,4 +1,4 @@
-"""Audit report v2, stable finding identity and compare-audit, on disposable trees only."""
+"""Audit report v3, stable finding identity and compare-audit, on disposable trees only."""
 import contextlib
 import copy
 import io
@@ -59,7 +59,7 @@ class AuditReportTests(unittest.TestCase):
 
     def test_shape_relative_paths_and_no_duplicate_issue_list(self):
         report = self.audit(code=0)
-        self.assertEqual((report['version'], report['kind'], report['status']), (2, 'audit', 'pass'))
+        self.assertEqual((report['version'], report['kind'], report['status']), (3, 'audit', 'pass'))
         self.assertNotIn('issues', report)
         self.assertEqual(list(report)[:5], ['version', 'kind', 'status', 'roots', 'summary'])
         self.assertEqual(list(report)[-2:], ['paths', 'findings'])
@@ -88,10 +88,10 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual({t['target'] for t in summary['topTargets']}, {'docs/ausente.md', 'drafts/memo.md'})
         self.assertEqual(report['metrics']['structure']['maxFanout'], {'path': 'AGENTS.md', 'count': 4})
         self.assertEqual(report['metrics']['reachability']['starts'],
-                         [{'path': 'AGENTS.md', 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'loads': 'always'}])
-        self.assertEqual(report['conventions'], {'enabled': True, 'tables': ['agents-md@1', 'claude-code@1', 'claude-plugin@1'],
-                                                 'detected': [{'harness': 'agents-md', 'table': 'agents-md@1', 'base': '.'}],
-                                                 'rules': [{'harness': 'agents-md', 'table': 'agents-md@1', 'base': '.', 'rule': 'instructions', 'loads': 'always',
+                         [{'path': 'AGENTS.md', 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'load': 'start'}])
+        self.assertEqual(report['conventions'], {'enabled': True, 'tables': ['agents-md@2', 'claude-code@2', 'claude-plugin@2', 'codex@1', 'cursor@1', 'antigravity@1'],
+                                                 'detected': [{'harness': 'agents-md', 'table': 'agents-md@2', 'base': '.'}],
+                                                 'rules': [{'harness': 'agents-md', 'table': 'agents-md@2', 'base': '.', 'rule': 'instructions', 'load': 'start',
                                                             'patterns': ['AGENTS.md'], 'files': 1, 'paths': ['AGENTS.md']}]})
         self.assertRegex(report['conventionsHash'], '^[0-9a-f]{64}$')
         keys = list(report)
@@ -218,8 +218,8 @@ class AuditReportTests(unittest.TestCase):
                                            {'path': 'sub/CLAUDE.md', 'bytes': size('sub/CLAUDE.md'), 'source': 'convention'}])
         # The AGENTS.md convention loads the root AGENTS.md; Claude Code is not detected (no CLAUDE.md, CLAUDE.local.md
         # or .claude/ at the root), and the nested CLAUDE.md never sums.
-        self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}],
-                                                'byHarness': {'agents-md': {'table': 'agents-md@1', 'bytes': size('AGENTS.md'),
+        self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'scope': 'project', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}],
+                                                'byHarness': {'agents-md': {'table': 'agents-md@2', 'bytes': size('AGENTS.md'),
                                                                             'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention', 'rule': 'instructions'}]}}})
         without = self.audit('--no-conventions')['metrics']['mass']['alwaysLoaded']
         self.assertEqual(without, {key: value for key, value in mass['alwaysLoaded'].items() if key != 'byHarness'})
@@ -484,10 +484,10 @@ class AuditReportTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
             cli.main(['--version'])
-        self.assertEqual(output.getvalue().strip(), 'aae 3 (CLI contract v3: audit v2, schema v2; other reports v1)')
+        self.assertEqual(output.getvalue().strip(), 'aae 4 (CLI contract v4: audit v3, schema v2; other reports v1)')
         schema = cli.schema_contract()
         self.assertEqual((schema['reportVersions']['schema'], schema['reportVersions']['audit'], schema['reportVersions']['compare-audit'],
-                          schema['reportVersions']['freeze']), (2, 2, 1, 1))
+                          schema['reportVersions']['freeze']), (2, 3, 1, 1))
         self.assertEqual(set(schema['auditContract']['codes']), set(audit.CODES))
         self.assertEqual(set(schema['workflow']), {'audit', 'overhaul'})
         self.assertIn('--summary', schema['workflow']['audit'][0])

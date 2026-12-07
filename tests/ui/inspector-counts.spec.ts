@@ -103,7 +103,7 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(incoming.last().locator('.relation-target')).toContainText('politica.md');
   await expect(page.locator('.relation-list').nth(1).locator('.self-mark')).toHaveCount(1);
   await expect(page.locator('.relation-scope-note')).toContainText(
-    '.md, .markdown, .txt, .json, .yaml, .yml, .toml',
+    '.md, .markdown, .mdc, .txt, .json, .yaml, .yml, .toml',
   );
   // The map badge says what the inspector and the Structure say: the files that reference it and its
   // targets, distinct, without the self-reference.

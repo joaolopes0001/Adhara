@@ -25,10 +25,12 @@ import types
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
+from urllib.parse import quote
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'server'))
 import editing
+import external
 from main import make_handler
 from protected import ENVIRONMENT, STATE_FILE, configure_state_dir
 import workspace as workspace_module
@@ -42,7 +44,7 @@ CODES = {403: {'session', 'edit-not-granted', 'protected', 'app-state'},
          409: {'conflict', 'missing', 'folder-changed', 'unconfirmed'},
          413: {'too-large'},
          400: {'not-in-workspace', 'not-editable-type', 'not-regular', 'hardlink', 'other-owner', 'other-group',
-               'read-only-file', 'binary', 'not-utf8', 'mixed-eol', 'invalid-text', 'write-failed'}}
+               'read-only-file', 'binary', 'not-utf8', 'mixed-eol', 'invalid-text', 'invalid-json', 'write-failed'}}
 
 
 def sha(data):
@@ -191,7 +193,25 @@ class GrantTests(Fixture, unittest.TestCase):
     def test_session_says_what_is_editable(self):
         status, session = self.call('/api/session', method='GET', token=None)
         self.assertEqual(status, 200)
-        self.assertEqual(session['edit'], {'extensions': ['.markdown', '.md'], 'maxBytes': 256 * 1024})
+        self.assertEqual(session['edit'], {'extensions': ['.markdown', '.md', '.mdc'],
+                                           'names': ['.mcp.json', 'hooks.json', 'mcp.json', 'mcp_config.json',
+                                                     'permissions.json', 'sandbox.json', 'settings.json',
+                                                     'settings.local.json'],
+                                           'maxBytes': 256 * 1024})
+
+    def test_invalid_json_is_refused_with_its_line_and_column_in_both_languages(self):
+        settings = self.loja / 'settings.json'
+        settings.write_text('{\n  "a": 1\n}\n')
+        self.call('/api/refresh', {})
+        self.enable()
+        before = settings.read_bytes()
+        answer = self.save('{\n  "a": 1\n  "b": 2\n}\n', settings)
+        self.assertEqual(self.assertRefusal(answer, 400, 'invalid-json'),
+                         'The text is not valid JSON: line 3, column 3. Nothing was saved.')
+        self.assertEqual(portuguese(answer[1]['error'], answer[1]['errorPhrase']),
+                         'O texto não é JSON válido: linha 3, coluna 3. Nada foi gravado.')
+        self.assertEqual(settings.read_bytes(), before)
+        self.assertEqual(self.save('{"a": 2}\n', settings)[0], 200)
 
     def test_enable_read_save_disable(self):
         self.assertEqual(self.snapshot()['editing'], {})
@@ -794,6 +814,193 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                 self.assertNotIn(marker.encode(), data, path.name)
                 checked += 1
         self.assertGreaterEqual(checked, 2)  # workspace.json and the saved reference at least.
+
+
+class ListBaseHTTPTests(Fixture, unittest.TestCase):
+    """Editing the files the harnesses read outside the projects, by the base of each list (`model.external`), over
+    the routes. A project inside HOME brings the user's folder of Claude Code, its memory and the folder above it."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (('CEILING', str(self.base)),
+                            ('MANAGED_PATHS', {name: str(self.base / 'etc' / name) for name in external.MANAGED_PATHS})):
+            patcher = patch.object(external, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.above = self.home / 'w'
+        self.project = self.above / 'proj'
+        self.write(self.project / 'AGENTS.md', '# Projeto\n')
+        self.above_file = self.write(self.above / 'CLAUDE.md', '# Acima\n')
+        self.claude = self.home / '.claude'
+        self.user = self.write(self.claude / 'CLAUDE.md', '# Usuario\n')
+        self.rule = self.write(self.claude / 'rules' / 'estilo.md', '# Estilo\n')
+        self.settings = self.write(self.claude / 'settings.json', '{\n  "a": 1\n}\n')
+        self.unlisted = self.write(self.claude / 'notas.md', '# Notas\n')
+        self.secret = self.write(self.claude / '.credentials.json', '{"token": "segredo"}\n')
+        self.memory = self.claude / 'projects' / external.memory_slug(str(self.project)) / 'memory'
+        self.index = self.write(self.memory / 'MEMORY.md', '# Memoria\n')
+        self.codex = self.home / '.codex'
+        self.config = self.write(self.codex / 'config.toml', 'model = "x"\n')
+        self.assertEqual(self.call('/api/open', {'path': str(self.project)})[0], 200)
+
+    def write(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def content(self, path):
+        return self.call(f'/api/content?path={quote(str(path), safe="")}', method='GET')
+
+    def assertWithheld(self, answer):
+        """The content route keeps the text of a file of a list that is not Markdown, with the code the interface reads."""
+        self.assertEqual(answer, (403, {'error': 'Outside the open projects, only the text of Markdown files is shown.', 'code': 'external-config'}))
+
+    def bases(self):
+        return {item['path'] for item in self.snapshot()['external']}
+
+    def test_the_user_folder_and_the_memory_are_edited_each_under_its_own_permission(self):
+        self.assertEqual(self.bases(), {str(self.memory), str(self.above), str(self.claude), str(self.codex)})
+        self.assertEqual(self.snapshot()['editing'], {})
+        message = self.assertRefusal(self.read(self.user), 403, 'edit-not-granted')
+        self.assertIn(str(self.claude), message)
+        status, answer = self.enable(self.claude)
+        self.assertEqual((status, set(answer['editing'])), (200, {str(self.claude)}))
+        self.assertEqual(set(answer['editing'][str(self.claude)]), {'at'})
+        stored = json.loads(self.ws.state_file.read_text())['editing'][str(self.claude)]
+        self.assertEqual((set(stored), stored['listed']), ({'at', 'dev', 'ino', 'listed'}, True))
+        status, read = self.read(self.user)
+        self.assertEqual((status, read['text']), (200, '# Usuario\n'))
+        self.assertEqual(self.save('# Usuario novo\n', self.user, base=read['sha256'])[0], 200)
+        self.assertEqual(self.user.read_text(), '# Usuario novo\n')
+        # The settings of the user: valid JSON is saved; a text that breaks it is refused, and the file stays.
+        self.assertEqual(self.save('{\n  "a": 2\n}\n', self.settings)[0], 200)
+        self.assertRefusal(self.save('{\n  "a": 2\n  "b": 3\n}\n', self.settings), 400, 'invalid-json')
+        self.assertEqual(self.settings.read_text(), '{\n  "a": 2\n}\n')
+        # Under the granted base, only what its list gave.
+        for path in (self.unlisted, self.secret, self.claude / 'ausente.md'):
+            with self.subTest(path=path):
+                self.assertRefusal(self.read(path), 400, 'not-in-workspace')
+                self.assertRefusal(self.save('# Nao\n', path, base='0' * 64), 400, 'not-in-workspace')
+        self.assertEqual(self.unlisted.read_text(), '# Notas\n')
+        # The memory is its own base: the permission of `~/.claude` does not reach it.
+        self.assertIn(str(self.memory), self.assertRefusal(self.save('# Memoria nova\n', self.index), 403, 'edit-not-granted'))
+        self.assertEqual(self.enable(self.memory)[0], 200)
+        self.assertEqual(self.save('# Memoria nova\n', self.index)[0], 200)
+        self.assertEqual(self.index.read_text(), '# Memoria nova\n')
+        # Codex's config.toml is read-only, with editing on in its base, and its text is never served.
+        self.assertEqual(self.enable(self.codex)[0], 200)
+        self.assertRefusal(self.read(self.config), 400, 'not-editable-type')
+        self.assertWithheld(self.content(self.config))
+        # The permissions survive a restart, and each one leaves alone.
+        self.serve(Workspace(self.state))
+        self.assertGranted(self.claude, self.memory, self.codex)
+        self.assertEqual(self.disable(self.claude)[0], 200)
+        self.assertRefusal(self.save('# Depois\n', self.user), 403, 'edit-not-granted')
+        self.assertEqual(self.save('# Memoria de novo\n', self.index)[0], 200)
+
+    def test_a_permission_holds_only_for_the_kind_of_folder_it_was_given_to(self):
+        """A grant to the base of a list never opens the documents of the same folder opened as a project, and a
+        grant to a project never reaches the folder read as a list: the save itself checks it."""
+        self.assertEqual(self.enable(self.above)[0], 200)
+        self.assertTrue(json.loads(self.ws.state_file.read_text())['editing'][str(self.above)]['listed'])
+        self.assertEqual(self.save('# Acima 2\n', self.above_file)[0], 200)
+        other = self.write(self.above / 'outro.md', '# Outro\n')
+        self.assertEqual(self.call('/api/open', {'path': str(self.above)})[0], 200)
+        self.assertNotIn(str(self.above), self.bases())
+        self.assertEqual(self.snapshot()['editing'], {})
+        for path in (self.above_file, other):
+            with self.subTest(path=path):
+                before = path.read_bytes()
+                self.assertEqual(self.assertRefusal(self.save('# Herdado\n', path), 403, 'edit-not-granted'), editing.NOW_OPENED)
+                self.assertEqual(self.assertRefusal(self.read(path), 403, 'edit-not-granted'), editing.NOW_OPENED)
+                self.assertEqual(path.read_bytes(), before)
+        # Granted again, now as a project.
+        self.assertEqual(self.enable(self.above)[0], 200)
+        self.assertNotIn('listed', json.loads(self.ws.state_file.read_text())['editing'][str(self.above)])
+        self.assertEqual(self.save('# Outro 2\n', other)[0], 200)
+        # Closed, the folder is read as a list again: the project's grant does not reach it.
+        self.assertEqual(self.call('/api/close', {'path': str(self.above)})[0], 200)
+        self.assertIn(str(self.above), self.bases())
+        self.assertEqual(self.snapshot()['editing'], {})
+        before = self.above_file.read_bytes()
+        self.assertEqual(self.assertRefusal(self.save('# Herdado\n', self.above_file), 403, 'edit-not-granted'), editing.NOW_LISTED)
+        self.assertEqual(self.above_file.read_bytes(), before)
+        answer = self.save('# Herdado\n', self.above_file)
+        self.assertEqual(portuguese(answer[1]['error']), 'A edição foi ligada nesta pasta quando ela era um projeto aberto. Agora ela é lida '
+                                                         'como uma pasta fora dos projetos, que pede permissão própria: ligue a edição de novo.')
+
+    def test_a_protected_path_under_the_user_folder_refuses_editing_and_leaves_reading(self):
+        with patch.dict(os.environ, {ENVIRONMENT: str(self.claude / 'rules')}):
+            self.assertEqual(self.enable(self.claude)[0], 200)
+            self.assertEqual(self.content(self.rule), (200, {'text': '# Estilo\n', 'truncated': False}))
+            self.assertRefusal(self.read(self.rule), 403, 'protected')
+            self.assertRefusal(self.save('# Nao\n', self.rule), 403, 'protected')
+            self.assertEqual(self.read(self.user)[0], 200)
+        self.assertEqual(self.disable(self.claude)[0], 200)
+        with patch.dict(os.environ, {ENVIRONMENT: str(self.claude)}):
+            self.assertRefusal(self.enable(self.claude), 403, 'protected')
+            self.assertEqual(self.content(self.user), (200, {'text': '# Usuario\n', 'truncated': False}))
+        self.assertEqual(self.rule.read_text(), '# Estilo\n')
+
+    def test_the_content_under_a_base_that_is_no_node_is_refused_without_looking(self):
+        refusal = (400, {'error': 'This item is not an available local file.'})
+        paths = [self.unlisted, self.secret, self.claude / 'ausente.md', self.claude / 'projects', self.memory.parent / 'x.jsonl',
+                 self.claude, self.memory]
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(self.content(path), refusal)
+        touched = []
+
+        def spy(real):
+            def call(path, *args, **kwargs):
+                if isinstance(path, (str, bytes, os.PathLike)) and str(self.claude) in os.fsdecode(path):
+                    touched.append(os.fsdecode(path))
+                return real(path, *args, **kwargs)
+            return call
+        with patch.multiple(os, **{name: spy(getattr(os, name)) for name in ('stat', 'lstat', 'open', 'scandir', 'listdir')}), \
+                patch('builtins.open', spy(open)):
+            for path in paths:
+                with self.assertRaises(ValueError):
+                    self.ws.content(str(path))
+        self.assertEqual(touched, [])
+        self.assertEqual(self.content(self.index), (200, {'text': '# Memoria\n', 'truncated': False}))
+        # Of a configuration file outside the projects, the text comes only through editing.
+        self.assertWithheld(self.content(self.settings))
+
+    def test_a_system_folder_and_the_wide_ones_are_never_granted(self):
+        managed = self.write(self.base / 'etc' / 'claude-managed' / 'CLAUDE.md', '# Politica\n').parent
+        self.write(self.home / 'CLAUDE.md', '# Pessoal\n')
+        self.call('/api/refresh', {})
+        snapshot = self.snapshot()
+        self.assertIn(str(managed), [item['base'] for item in snapshot['stats']['conventions']['facts']['managed']])
+        self.assertNotIn(str(managed), self.bases())
+        state = self.ws.state_file.read_bytes()
+        for root in (managed, self.home, self.base, '/'):
+            with self.subTest(root=root):
+                self.assertRefusal(self.enable(root), 400, 'not-in-workspace')
+        self.assertRefusal(self.read(managed / 'CLAUDE.md'), 400, 'not-in-workspace')
+        self.assertEqual(self.ws.state_file.read_bytes(), state)
+
+    def test_forgetting_a_project_takes_the_permission_of_the_bases_no_open_project_links_to_but_not_the_user_folders(self):
+        for base in (self.memory, self.above, self.claude, self.codex):
+            self.assertEqual(self.enable(base)[0], 200)
+        self.assertGranted(self.memory, self.above, self.claude, self.codex)
+        self.assertEqual(self.call('/api/close', {'path': str(self.project)})[0], 200)
+        self.assertEqual(self.call('/api/forget', {'path': str(self.project)})[0], 200)
+        # The memory and the folder above were linked to that project alone; the user folders are no project's.
+        self.assertEqual(set(json.loads(self.ws.state_file.read_text())['editing']), {str(self.claude), str(self.codex)})
+
+    def test_a_saved_grant_keeps_its_kind_and_an_invalid_kind_is_dropped(self):
+        info = os.stat(self.claude)
+        valid = {'at': '2026-12-06T10:00:00-03:00', 'dev': info.st_dev, 'ino': info.st_ino}
+        state = json.loads(self.ws.state_file.read_text())
+        state['editing'] = {str(self.claude): {**valid, 'listed': True}, str(self.memory): {**valid, 'listed': False},
+                            str(self.codex): {**valid, 'listed': 'sim'}}
+        self.ws.state_file.write_text(json.dumps(state))
+        restored = Workspace(self.state)
+        self.assertIn('2 invalid editing permissions in the saved state were ignored.', restored.restore_errors)
+        self.assertEqual(restored.state['editing'], {str(self.claude): {**valid, 'listed': True}})
+        self.assertEqual(restored.snapshot()['editing'], {str(self.claude): {'at': valid['at']}})
 
 
 if __name__ == '__main__':

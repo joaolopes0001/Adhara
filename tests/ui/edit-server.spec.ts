@@ -5,7 +5,7 @@ import type { ChildProcess } from 'node:child_process';
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { selectFile, summaryTool, writeTree } from './helpers';
+import { ownServerEnv, selectFile, summaryTool, writeTree } from './helpers';
 import { editorText, outcome, permissionDialog, startEditing } from './edit-helpers';
 
 // Editing against a server of each test's own (`--port 0`, temporary state), so that it can be restarted
@@ -18,6 +18,7 @@ import { editorText, outcome, permissionDialog, startEditing } from './edit-help
 async function startServer(state: string, port = 0) {
   const child = spawn('python3', ['server/main.py', '--port', String(port), '--state-dir', state], {
     cwd: process.cwd(),
+    env: ownServerEnv(state),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const url = await new Promise<string>((resolve, reject) => {

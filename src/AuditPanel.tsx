@@ -8,7 +8,8 @@ import {
   FolderOpen,
   GitBranch,
 } from 'lucide-react';
-import type { Issue, Model, Root, Signal } from './types';
+import type { ExternalRoot, Issue, Model, Root, Signal } from './types';
+import { externalLabel, withheldText } from './context';
 import { scopeKinds, unresolvedReferenceCodes } from './types';
 import { unresolvedTargets } from './summary';
 import type { CodeInfo, Tone } from './observations';
@@ -120,23 +121,48 @@ function ofType(type: string, code: string) {
   );
 }
 
-type FileGroup = { key: string; node: string | null; root?: Root; items: (Issue | Signal)[] };
+type FileGroup = {
+  key: string;
+  node: string | null;
+  root?: Root;
+  /** The base outside the projects that lists the file (`model.external`). */
+  base?: ExternalRoot;
+  items: (Issue | Signal)[];
+};
 
 /**
- * Groups by project (the order of the opened roots; items outside them last), then by source file: the file with
- * most items first (signals: the file with the largest signal), each file in line order (signals: by kind, then
- * largest first). Items without a source file form the last group of their project.
+ * Groups by project (the order of the opened roots; then the bases outside them, in their order; items outside
+ * all of them last), then by source file: the file with most items first (signals: the file with the largest
+ * signal), each file in line order (signals: by kind, then largest first). Items without a source file form the
+ * last group of their project.
  */
-function fileGroups(items: (Issue | Signal)[], signalView: boolean, roots: Root[]) {
-  const rank = new Map(roots.map((root, index) => [root.path, index]));
+function fileGroups(
+  items: (Issue | Signal)[],
+  signalView: boolean,
+  roots: Root[],
+  baseOf: (path: string | null) => ExternalRoot | undefined = () => undefined,
+  bases: ExternalRoot[] = [],
+) {
+  const rank = new Map([
+    ...roots.map((root, index) => [root.path, index] as const),
+    ...bases.map((base, index) => [base.path, roots.length + index] as const),
+  ]);
+  const last = roots.length + bases.length;
   const groups = new Map<string, FileGroup>();
   for (const item of items) {
     const key = item.node ?? `\n${projectOf(roots, item.node)?.path ?? ''}`;
     const group = groups.get(key);
     if (group) group.items.push(item);
     else
-      groups.set(key, { key, node: item.node, root: projectOf(roots, item.node), items: [item] });
+      groups.set(key, {
+        key,
+        node: item.node,
+        root: projectOf(roots, item.node),
+        base: baseOf(item.node),
+        items: [item],
+      });
   }
+  const place = (group: FileGroup) => group.root?.path ?? group.base?.path ?? '';
   const largest = (group: FileGroup) =>
     Math.max(...group.items.map((item) => (item as Signal).count ?? 0));
   for (const group of groups.values())
@@ -149,8 +175,7 @@ function fileGroups(items: (Issue | Signal)[], signalView: boolean, roots: Root[
     );
   return [...groups.values()].sort(
     (a, b) =>
-      (rank.get(a.root?.path ?? '') ?? roots.length) -
-        (rank.get(b.root?.path ?? '') ?? roots.length) ||
+      (rank.get(place(a)) ?? last) - (rank.get(place(b)) ?? last) ||
       Number(!a.node) - Number(!b.node) ||
       (signalView ? largest(b) - largest(a) : b.items.length - a.items.length) ||
       (a.node ?? '').localeCompare(b.node ?? ''),
@@ -288,8 +313,16 @@ export default function AuditPanel({
   const only = several ? model.roots.find((root) => root.path === project) : undefined;
   // An item without a source (the relation cap) is of the whole scan: the project filter keeps it in every
   // project.
+  // A file outside the projects (`model.external`) belongs to the projects its base is linked to.
+  const baseOf = (path: string | null) => {
+    const listRoot = path ? nodes.get(path)?.listRoot : undefined;
+    return listRoot ? model.external?.find((base) => base.path === listRoot) : undefined;
+  };
   const inProject = (path: string | null | undefined) =>
-    !only || !path || projectOf(model.roots, path)?.path === only.path;
+    !only ||
+    !path ||
+    projectOf(model.roots, path)?.path === only.path ||
+    !!baseOf(path)?.linkedTo.includes(only.path);
   const issuesHere = useMemo(
     () => split.issues.filter((item) => inProject(item.node)),
     [split.issues, only],
@@ -373,8 +406,8 @@ export default function AuditPanel({
         : undefined;
   const meaning = single && groupMeaning(single, items as Issue[]);
   const groups = useMemo(
-    () => fileGroups(items, signalView, model.roots),
-    [items, signalView, model.roots],
+    () => fileGroups(items, signalView, model.roots, baseOf, model.external),
+    [items, signalView, model.roots, model.external],
   );
   // Open files, pages of files and of lines: back to the defaults (the first file open) when the selection changes.
   const viewKey = `${level}\n${view.type}\n${only?.path ?? ''}`;
@@ -488,7 +521,11 @@ export default function AuditPanel({
   const absorbed = patterns.filter((pattern) => absorbing.has(pattern.kind));
   const starting = patterns.filter((pattern) => !absorbing.has(pattern.kind));
   const unused = patterns.filter((pattern) => !pattern.references && !pattern.files).length;
-  const name = (id: string) => projectPath(model.roots, id);
+  // A file outside the projects by its path in its base, under the base's heading.
+  const name = (id: string) => {
+    const node = nodes.get(id);
+    return node?.listRoot ? node.relative : projectPath(model.roots, id);
+  };
   // The Summary counts distinct destinations, the Audit lists references, each with its line; both in the
   // project of the filter. Destinations whose references are all marked as expected leave the count, as in
   // the Summary.
@@ -701,7 +738,10 @@ export default function AuditPanel({
       <div className="audit-observations">
         {shown.map((group, index) => {
           const root = group.root ?? (group.node ? undefined : only);
-          const newProject = several && (index === 0 || root?.path !== shown[index - 1].root?.path);
+          const place = (item: (typeof shown)[number]) => item.root?.path ?? item.base?.path;
+          // A base outside the projects has its own heading, also with one project open.
+          const newProject =
+            (several || !!group.base) && (index === 0 || place(group) !== place(shown[index - 1]));
           const open = current.open.has(group.key);
           const limit = current.rows[group.key] ?? ROWS;
           return (
@@ -709,15 +749,23 @@ export default function AuditPanel({
               {newProject && (
                 <div
                   className="audit-project"
-                  title={root ? t('Project: {path}', { path: root.path }) : undefined}
+                  title={
+                    root
+                      ? t('Project: {path}', { path: root.path })
+                      : group.base
+                        ? group.base.path
+                        : undefined
+                  }
                 >
                   <FolderOpen size={13} aria-hidden="true" />
                   <strong>
                     {root
                       ? root.name
-                      : group.node
-                        ? t('Outside open projects', { context: 'audit' })
-                        : t('All projects')}
+                      : group.base
+                        ? externalLabel(group.base)
+                        : group.node
+                          ? t('Outside open projects', { context: 'audit' })
+                          : t('All projects')}
                   </strong>
                   {root && !only && (
                     <button onClick={() => setProject(root.path)}>{t('Only this project')}</button>
@@ -907,7 +955,11 @@ export default function AuditPanel({
                                       item as Issue,
                                       observationEdge(model, item),
                                     )}
-                                    source={item.node ?? undefined}
+                                    source={
+                                      item.node && !withheldText(nodes.get(item.node))
+                                        ? item.node
+                                        : undefined
+                                    }
                                     version={item.node ? nodes.get(item.node)?.sha256 : undefined}
                                     onSelect={onSelect}
                                     meaning={!single}
@@ -1173,7 +1225,9 @@ export default function AuditPanel({
                   <div className="audit-diagnosis">
                     <Diagnosis
                       diagnosis={diagnose(model, item as Issue, observationEdge(model, item))}
-                      source={item.node ?? undefined}
+                      source={
+                        item.node && !withheldText(nodes.get(item.node)) ? item.node : undefined
+                      }
                       version={item.node ? nodes.get(item.node)?.sha256 : undefined}
                       onSelect={onSelect}
                       meaning

@@ -1,14 +1,10 @@
-// The numbers of the Summary as pure functions (src/summary.ts): the scan, what each harness loads, the hooks
-// and the references of a project.
+// The numbers of the Summary as pure functions (src/summary.ts): the scan and the references of a project.
 import { expect, test } from '@playwright/test';
 import {
   everyProject,
   extensionOf,
   folderFacts,
-  hookFacts,
-  hookGroups,
   inventoryCut,
-  loadedGroups,
   placeOf,
   referenceFacts,
   scanFacts,
@@ -51,13 +47,13 @@ const edge = (
 const issue = (code: string, extra: Partial<Issue>): Issue =>
   ({ id: `${code}#${++line}`, code, message: code, line: null, ...extra }) as Issue;
 
-const rule = (harness: string, base: string, name: string, loads: string, files: string[]) => ({
+const rule = (harness: string, base: string, name: string, load: string, files: string[]) => ({
   harness,
-  table: `${harness}@1`,
+  table: `${harness}@2`,
   base,
   root: base,
   rule: name,
-  loads,
+  load,
   patterns: [],
   files,
 });
@@ -160,30 +156,6 @@ function fixture(): Model {
     restoreErrors: [],
     delta: null,
     editing: {},
-    alwaysLoaded: {
-      '/r': {
-        'claude-code': {
-          table: 'claude-code@1',
-          files: [
-            { node: '/r/CLAUDE.md', source: 'convention', rule: 'memory' },
-            { node: '/r/AGENTS.md', source: 'import', via: '/r/CLAUDE.md' },
-          ],
-          complete: true,
-        },
-        'agents-md': {
-          table: 'agents-md@1',
-          files: [{ node: '/r/AGENTS.md', source: 'convention', rule: 'instructions' }],
-          complete: true,
-        },
-      },
-      '/o': {
-        'agents-md': {
-          table: 'agents-md@1',
-          files: [{ node: '/o/AGENTS.md', source: 'convention', rule: 'instructions' }],
-          complete: true,
-        },
-      },
-    },
     stats: {
       files: 12,
       parsed: 6,
@@ -207,10 +179,10 @@ function fixture(): Model {
           { harness: 'claude-code', base: '/r', root: '/r' },
         ],
         rules: [
-          rule('claude-code', '/r', 'memory', 'always', ['/r/CLAUDE.md']),
-          rule('claude-code', '/r', 'skills', 'trigger', ['/r/.claude/skills/s/SKILL.md']),
-          rule('claude-code', '/r', 'agents', 'trigger', []),
-          rule('agents-md', '/r', 'instructions', 'always', ['/r/AGENTS.md']),
+          rule('claude-code', '/r', 'memory', 'start', ['/r/CLAUDE.md']),
+          rule('claude-code', '/r', 'skills', 'description', ['/r/.claude/skills/s/SKILL.md']),
+          rule('claude-code', '/r', 'agents', 'description', []),
+          rule('agents-md', '/r', 'instructions', 'start', ['/r/AGENTS.md']),
         ],
       },
     },
@@ -253,6 +225,29 @@ test('summary logic: every project together counts the files of both', () => {
   expect(facts.extensions.map((item) => item.extension)).toEqual(['.png', '', '.sh', '.ts']);
 });
 
+test('summary logic: files outside the projects are not counted in any view', () => {
+  const model = fixture();
+  const before = [scanFacts(model, everyProject), referenceFacts(model, everyProject, new Set())];
+  const home = '/home/u/.claude';
+  model.nodes.push(
+    node(`${home}/CLAUDE.md`, 'entry', {
+      analysis: 'parsed',
+      root: null,
+      roots: [],
+      listRoot: home,
+    }),
+    node(`${home}/agents/a.md`, 'file', {
+      analysis: 'parsed',
+      root: null,
+      roots: [],
+      listRoot: home,
+    }),
+  );
+  model.edges.push(edge(`${home}/CLAUDE.md`, '/r/a.md'));
+  const after = [scanFacts(model, everyProject), referenceFacts(model, everyProject, new Set())];
+  expect(after).toEqual(before);
+});
+
 test('summary logic: the items left out by the inventory limit, of one project or of all', () => {
   const model = fixture();
   // Five items of docs/ past the limit in r; nothing of o's first-level folders.
@@ -288,161 +283,6 @@ test('summary logic: the references written in a project, by syntax, and the dis
   // Every project, with o's missing target marked as expected: counted apart.
   const all = referenceFacts(model, everyProject, new Set(['/o/gone.md']));
   expect([all.written, all.notFound, all.expected]).toEqual([9, 2, 1]);
-});
-
-test('summary logic: the hooks with a script, with the event, the matcher and only their own observations', () => {
-  const hooks = hookFacts(fixture(), '/r');
-  expect(
-    hooks.map((hook) => [
-      hook.edge.origin.split('/').at(-1),
-      hook.edge.line,
-      hook.event,
-      hook.matcher,
-      hook.states.map((state) => state.code),
-    ]),
-  ).toEqual([
-    ['settings.json', 4, 'PreToolUse', 'Bash', ['hook-not-executable']],
-    ['settings.json', 10, 'SessionStart', '', ['broken']],
-    ['settings.local.json', 3, 'Stop', '', ['hook-local-only']],
-  ]);
-  expect(hookFacts(fixture(), '/o')).toEqual([]);
-});
-
-test('summary logic: three hooks on one line of settings.local.json each have their own states, once', () => {
-  const model = fixture();
-  const hooks: [string, string, string][] = [
-    ['Stop', 'sh scripts/a.sh', 'scripts/a.sh'],
-    ['Stop', 'sh scripts/b.sh', 'scripts/b.sh'],
-    ['PreToolUse[Bash]', './scripts/falta.sh', './scripts/falta.sh'],
-  ];
-  model.edges = model.edges.filter((item) => item.kind !== 'hook');
-  model.issues = [];
-  for (const [said, command, raw] of hooks) {
-    const evidence = `${said}: ${command}`;
-    model.edges.push(
-      edge(local, `/r/${raw.replace('./', '')}`, 'hook', { line: 1, raw, evidence }),
-    );
-    model.issues.push(
-      issue('hook-local-only', {
-        node: local,
-        line: 1,
-        target: command,
-        evidence,
-        event: said.split('[')[0],
-      }),
-    );
-  }
-  model.issues.push(issue('broken', { node: local, line: 1, target: './scripts/falta.sh' }));
-  expect(hookFacts(model, '/r').map((hook) => hook.states.map((state) => state.code))).toEqual([
-    ['hook-local-only'],
-    ['hook-local-only'],
-    ['broken', 'hook-local-only'],
-  ]);
-});
-
-test('summary logic: the hooks by the folder that declares them, the root first', () => {
-  const model = fixture();
-  model.edges = model.edges.filter((item) => item.kind !== 'hook');
-  model.issues = [];
-  const declared: [string, string[]][] = [
-    ['/r/B/.claude/settings.json', ['check', 'env']],
-    ['/r/.claude/settings.json', ['guard', 'start']],
-    ['/r/A/.claude/settings.json', ['lint', 'format', 'notify']],
-    ['/r/A/.claude/settings.local.json', ['local']],
-    ['/r/tools/kit/hooks/hooks.json', ['kit']],
-  ];
-  for (const [origin, scripts] of declared)
-    scripts.forEach((script, index) =>
-      model.edges.push(
-        edge(origin, `/r/${script}.sh`, 'hook', {
-          line: index + 2,
-          raw: `${script}.sh`,
-          evidence: `Stop: sh ${script}.sh`,
-        }),
-      ),
-    );
-  model.stats.conventions!.detected!.push({
-    harness: 'claude-plugin',
-    base: '/r/tools/kit',
-    root: '/r',
-  });
-  const groups = hookGroups(model, hookFacts(model, '/r'));
-  expect(
-    groups.map((group) => [
-      group.folder,
-      group.root,
-      group.files,
-      group.hooks.map((hook) => hook.edge.raw),
-    ]),
-  ).toEqual([
-    ['/r', true, ['/r/.claude/settings.json'], ['guard.sh', 'start.sh']],
-    [
-      '/r/A',
-      false,
-      ['/r/A/.claude/settings.json', '/r/A/.claude/settings.local.json'],
-      ['lint.sh', 'format.sh', 'notify.sh', 'local.sh'],
-    ],
-    ['/r/B', false, ['/r/B/.claude/settings.json'], ['check.sh', 'env.sh']],
-    ['/r/tools/kit', false, ['/r/tools/kit/hooks/hooks.json'], ['kit.sh']],
-  ]);
-  // The hooks of the fixture, all in the settings of the root: one group.
-  expect(hookGroups(fixture(), hookFacts(fixture(), '/r')).map((group) => group.folder)).toEqual([
-    '/r',
-  ]);
-});
-
-test('summary logic: what each harness loads, always with the sizes and on demand by rule', () => {
-  const model = fixture();
-  const groups = loadedGroups(model, '/r');
-  expect(groups.map((group) => [group.harness, group.base])).toEqual([
-    ['claude-code', '/r'],
-    ['agents-md', '/r'],
-  ]);
-  const [claude, agents] = groups;
-  expect(claude.always).toEqual({
-    files: [
-      { node: '/r/CLAUDE.md', rule: 'memory', via: undefined, bytes: 50 },
-      { node: '/r/AGENTS.md', rule: undefined, via: '/r/CLAUDE.md', bytes: 100 },
-    ],
-    bytes: 150,
-    complete: true,
-  });
-  // Only the trigger rules with files: the agents rule found none.
-  expect(claude.onDemand).toEqual([{ rule: 'skills', files: ['/r/.claude/skills/s/SKILL.md'] }]);
-  expect(agents.always?.bytes).toBe(100);
-  // Every project: o's AGENTS.md has no known size, so its sum is not complete.
-  const all = loadedGroups(model, everyProject);
-  expect(all.map((group) => `${group.harness} ${group.base}`)).toEqual([
-    'claude-code /r',
-    'agents-md /r',
-    'agents-md /o',
-  ]);
-  expect(all[2].always).toEqual({
-    files: [{ node: '/o/AGENTS.md', rule: 'instructions', via: undefined, bytes: null }],
-    bytes: 0,
-    complete: false,
-  });
-  // Conventions off: nothing loaded is said.
-  model.stats.conventions!.enabled = false;
-  expect(loadedGroups(model, '/r')).toEqual([]);
-});
-
-test('summary logic: what a harness loads on demand from a nested project is in that project, as in the Scan', () => {
-  const model = fixture();
-  model.roots.push({ ...model.roots[0], path: '/r/n', name: 'n', parent: '/r', level: 1 });
-  model.stats.conventions!.rules!.push(
-    rule('claude-code', '/r', 'nested-memory', 'trigger', ['/r/docs/CLAUDE.md', '/r/n/CLAUDE.md']),
-  );
-  const [claude] = loadedGroups(model, '/r');
-  expect(claude.onDemand).toEqual([
-    { rule: 'skills', files: ['/r/.claude/skills/s/SKILL.md'] },
-    { rule: 'nested-memory', files: ['/r/docs/CLAUDE.md'] },
-  ]);
-  // Also with every project shown: each block keeps the files of its own project.
-  expect(loadedGroups(model, everyProject)[0].onDemand.at(-1)).toEqual({
-    rule: 'nested-memory',
-    files: ['/r/docs/CLAUDE.md'],
-  });
 });
 
 test('summary logic: the items of a folder by kind', () => {

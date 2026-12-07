@@ -122,15 +122,7 @@ test('language: the explorer and the Structure view change language at once, wit
   await expect(explorer.getByRole('textbox', { name: 'Search files' })).toBeVisible();
   await expect(explorer.getByRole('button', { name: 'Files', exact: true })).toBeVisible();
   await expect(explorer.getByRole('button', { name: /^Skills/ })).toBeVisible();
-  await expect(classes.locator('option')).toHaveText([
-    'All · 3',
-    'Instructions · 1',
-    'Memory · 0',
-    'Skills · 0',
-    'Agents · 0',
-    'Manifests · 0',
-    'Other · 2',
-  ]);
+  await expect(classes.locator('option')).toHaveText(['All · 3', 'Instructions · 1', 'Other · 2']);
   await expect(explorer.getByRole('button', { name: /^With observations/ })).toBeVisible();
   await explorer.getByRole('button', { name: /^Back to project / }).click();
   const structure = page.getByRole('region', { name: /^Structure of / });
@@ -151,15 +143,7 @@ test('language: the explorer and the Structure view change language at once, wit
   await expect(explorer.getByRole('textbox', { name: 'Buscar arquivos' })).toBeVisible();
   await expect(
     explorer.getByRole('combobox', { name: 'Classe dos arquivos' }).locator('option'),
-  ).toHaveText([
-    'Todos · 3',
-    'Instruções · 1',
-    'Memória · 0',
-    'Skills · 0',
-    'Agentes · 0',
-    'Manifestos · 0',
-    'Outros · 2',
-  ]);
+  ).toHaveText(['Todos · 3', 'Instruções · 1', 'Outros · 2']);
   await expect(
     page.getByRole('region', { name: /^Estrutura de / }).locator('.structure-heading'),
   ).toHaveText(['Classe', 'Aponta para', 'Citado por', 'Observações']);

@@ -11,6 +11,7 @@ import {
   closeSummary,
   inBothThemes,
   openSummary,
+  ownServerEnv,
   selectFile,
   summaryRow,
   writeTree,
@@ -60,6 +61,7 @@ function fixture() {
 async function startServer(state: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),
+    env: ownServerEnv(state),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const url = await new Promise<string>((resolve, reject) => {

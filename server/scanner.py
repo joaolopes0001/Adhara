@@ -13,21 +13,21 @@ from bisect import bisect_left, bisect_right
 from collections import deque
 from contextlib import contextmanager
 from itertools import chain as chained
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from statistics import median_low
 from urllib.parse import unquote, urlsplit
 
 try:
     from . import harness
-    from .scope import Declaration, validate_scope
+    from .scope import Declaration, pattern_regex, validate_scope
     from .texts import number, of, say
 except ImportError:
     import harness
-    from scope import Declaration, validate_scope
+    from scope import Declaration, pattern_regex, validate_scope
     from texts import number, of, say
 
 EXCLUDED = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.cache', '.next', '.local-state', '.tmp-suites', '.pytest_cache', 'coverage'}
-TEXT = {'.md', '.markdown', '.txt', '.json', '.yaml', '.yml', '.toml'}
+TEXT = {'.md', '.markdown', '.mdc', '.txt', '.json', '.yaml', '.yml', '.toml'}
 SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 MAX_FILES = 20000
 # Opened roots per reading: the workspace, the CLI and imported reports share this limit.
@@ -38,6 +38,15 @@ MAX_LOOKUP = 200_000
 MAX_BYTES = 1024 * 1024
 MAX_TEXT_TOTAL = 32 * 1024 * 1024
 MAX_EDGES = 100_000
+# The files of the lists outside the opened projects (server/external.py): their own text budget and relations,
+# so that what the home folder holds never takes a byte or a relation from a project. Only their Markdown is read
+# and served: a JSON or TOML there (a settings.json, an mcp.json, a config.toml) often holds tokens, so of it the
+# model keeps the size and, of the settings of Claude Code and Codex's config.toml, the facts of allowed keys.
+LIST_TEXT = frozenset({'.md', '.mdc'})
+MAX_EXTERNAL_TEXT = 8 * 1024 * 1024
+MAX_EXTERNAL_EDGES = 20_000
+# The entry points that make a folder a project of its own and whose absence is `no-entry`; the class Instructions
+# is wider (harness.INSTRUCTION_NAMES).
 ENTRY = {'AGENTS.md', 'CLAUDE.md'}
 HIGH_FANOUT = 12
 DOCUMENTS = {'.md', '.markdown', '.txt'}
@@ -54,7 +63,7 @@ NAME_STEP = frozenset({'skill-basename', 'skill-suffix', 'basename', 'suffix'})
 # by the only file of that name elsewhere, and without a target it is ignored (`convention-name`).
 CONVENTION_NAMES = frozenset({'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'SKILL.md', 'README.md', 'settings.json', 'settings.local.json',
                               'plugin.json', 'hooks.json', '.mcp.json', 'agent-architecture.json', 'package.json'})
-MARKDOWN = {'.md', '.markdown'}
+MARKDOWN = {'.md', '.markdown', '.mdc'}
 # Frontmatter header bound, delimiters included: past it (or without a closing line) there is none.
 FRONTMATTER_MAX_LINES = 200
 FRONTMATTER_MAX_BYTES = 16 * 1024
@@ -367,6 +376,24 @@ def parsed_json(text):
     return data, locations, [match.start() for match in re.finditer('\n', text)]
 
 
+def plugin_patterns(plugin, nodes, texts):
+    """The plugin table's patterns at one plugin root, as its plugin.json sets them (harness.plugin_rules).
+    A manifest not read or not valid sets nothing. A `skills` link counts as the folder: where it points is
+    not known."""
+    parsed = parsed_json(texts.get(plugin + '/' + harness.PLUGIN_MANIFEST))
+    skills = nodes.get(plugin + '/skills')
+    folder = skills is not None and (skills['kind'] == 'symlink' or skills['kind'] == 'directory' and skills['status'] == 'resolved')
+    return harness.plugin_rules(parsed[0] if parsed else None, harness.plugin_fields(*parsed[:2]) if parsed else [], folder)
+
+
+def regular(entry):
+    """Whether a scandir entry is a regular file, without following a link."""
+    try:
+        return entry.is_file(follow_symlinks=False)
+    except OSError:
+        return False
+
+
 def executable(path):
     """Whether a regular file has its owner's execute bit, by lstat: metadata only, never content. The owner's
     bit is the one that counts for the user who runs the hook (`0654` does not run for its owner)."""
@@ -375,6 +402,24 @@ def executable(path):
     except OSError:
         return True  # not known: no finding
     return not stat.S_ISREG(mode) or bool(mode & stat.S_IXUSR)
+
+
+def line_count(text):
+    """The lines of a text as an editor and a harness count them: a final line break opens no line of its own."""
+    return text.count('\n') + (0 if not text or text.endswith('\n') else 1)
+
+
+def line_bytes(data, lines):
+    """{lines: bytes} of raw `data`, for each count of `lines` it has more lines than: where that line ends, its break included."""
+    wanted, found = sorted(lines), {}
+    if not wanted:
+        return found
+    for number, match in enumerate(re.finditer(rb'\r\n|\n|\r', data), 1):
+        if number in wanted:
+            found[str(number)] = match.end()
+            if number == wanted[-1]:
+                break
+    return found
 
 
 def within(path: Path, parent: Path) -> bool:
@@ -391,10 +436,15 @@ def identity(*parts):
     return hashlib.sha256('\0'.join(map(str, parts)).encode()).hexdigest()[:20]
 
 
+def is_entry(node):
+    """Whether a node is an entry point of its own (ENTRY): the other instruction files count by the tables alone."""
+    return node['kind'] == 'entry' and node['id'].rsplit('/', 1)[-1] in ENTRY
+
+
 def kind(path, parts=None):
     """Physical kind. `parts` are the components seen from the opened root (its own
     name included), so directories above the root never classify a copy differently."""
-    if path.name in ENTRY:
+    if path.name in harness.INSTRUCTION_NAMES:
         return 'entry'
     if path.name == 'SKILL.md':
         return 'skill'
@@ -551,6 +601,171 @@ def declared_name(text):
     keys = frontmatter(text)
     names = [None if continued else _scalar(value) for key, value, continued in keys or () if key == 'name']
     return names[0] if len(names) == 1 else None
+
+
+# The frontmatter keys a harness table reads, as the model names them (FileNode.frontmatter).
+FRONTMATTER_FIELDS = {'paths': 'paths', 'globs': 'globs', 'alwaysApply': 'alwaysApply', 'description': 'description',
+                      'trigger': 'trigger', 'name': 'name', 'disable-model-invocation': 'disableModelInvocation'}
+FRONTMATTER_LISTS = frozenset({'paths', 'globs'})
+FRONTMATTER_FLAGS = frozenset({'alwaysApply', 'disable-model-invocation'})
+MAX_FRONTMATTER_ITEMS = 50
+MAX_FRONTMATTER_ITEM = 300
+
+
+def _blocks(text):
+    """{key: [lines]}: the lines below each top-level key of a frontmatter, up to the next key (a block list or scalar)."""
+    head = text[:FRONTMATTER_MAX_BYTES + 1].lstrip('﻿')
+    blocks, current = {}, None
+    for line in head.split('\n', FRONTMATTER_MAX_LINES)[1:FRONTMATTER_MAX_LINES]:
+        if line.rstrip(' \t') == '---':
+            break
+        if line and line[0] not in ' \t#-':
+            colon = re.search(r':(?=[ \t]|$)', line)
+            current = line[:colon.start()] if colon else None
+            if current is not None:
+                blocks.setdefault(current, [])
+        elif current is not None and line.strip(' \t') and not line.lstrip(' \t').startswith('#'):
+            blocks[current].append(line)
+    return blocks
+
+
+def _item(text):
+    """One item of a list of patterns, unquoted; None when its quotes do not close."""
+    text = text.strip(' \t')
+    if text[:1] in {'"', "'"}:
+        if len(text) < 2 or text[-1] != text[0]:
+            return None
+        return text[1:-1].replace("''", "'") if text[0] == "'" else text[1:-1]
+    comment = re.search(r'[ \t]#', text)
+    return (text[:comment.start()] if comment else text).strip(' \t')
+
+
+def _items(value):
+    """The items of a one-line value: a flow list `[a, b]` or a text split by commas outside quotes and braces
+    (`src/*.{ts,tsx}` is one pattern), as a harness reads `globs:`. None when not read."""
+    if value.startswith('['):
+        _, depth, end = _advance(value, None, 0)
+        if end is None or depth or value[end:].strip(' \t')[:1] not in {'', '#'}:
+            return None
+        value = value[1:end - 1]
+    else:
+        comment = re.search(r'(?:^|[ \t])#', value)
+        value = value[:comment.start()] if comment else value
+    parts, current, quote, depth = [], '', None, 0
+    for char in value:
+        if quote is None and char == ',' and not depth:
+            parts.append(current)
+            current = ''
+            continue
+        if quote is None and char in '"\'':
+            quote = char
+        elif char == quote:
+            quote = None
+        elif quote is None and char in '{}':
+            depth += 1 if char == '{' else -1
+        current += char
+    if quote is not None or depth:
+        return None
+    items = [_item(part) for part in parts + [current]]
+    return None if any(item is None for item in items) else [item for item in items if item]
+
+
+def _patterns(value, continued, block):
+    if continued:
+        return None
+    if not block and (not value or value in YAML_NULL):
+        return []  # `globs:` with no value is a list left out, as Cursor's own rule template writes it
+    if value:
+        items = _items(value)
+    elif block and all(line.lstrip(' \t').startswith('- ') or line.strip(' \t') == '-' for line in block):
+        items = [_item(line.lstrip(' \t')[1:]) for line in block]
+        items = None if any(item is None for item in items) else [item for item in items if item]
+    else:
+        return None
+    if items is None or len(items) > MAX_FRONTMATTER_ITEMS or any(len(item) > MAX_FRONTMATTER_ITEM for item in items):
+        return None
+    return items
+
+
+def frontmatter_fields(text):
+    """FRONTMATTER_FIELDS of a Markdown frontmatter, bounded, or None without one or without any of them.
+
+    A key written twice, or with a value this reader does not take, is None; `description` says only whether
+    it has text. Not a YAML parser: a list of patterns is read as a harness reads `globs:` too, by commas.
+    """
+    keys = frontmatter(text)
+    if not keys:
+        return None
+    found = {}
+    for key, value, continued in keys:
+        if key in FRONTMATTER_FIELDS:
+            found.setdefault(key, []).append((value, continued))
+    if not found:
+        return None
+    blocks = _blocks(text)
+    result = {}
+    for key, name in FRONTMATTER_FIELDS.items():
+        if key not in found:
+            continue
+        if len(found[key]) > 1:
+            result[name] = None
+            continue
+        value, continued = found[key][0]
+        if key in FRONTMATTER_LISTS:
+            result[name] = _patterns(value, continued, blocks.get(key))
+        elif key in FRONTMATTER_FLAGS:
+            scalar = None if continued else _scalar(value)
+            result[name] = {'true': True, 'false': False}.get(scalar.lower()) if scalar else None
+        elif key == 'description':
+            empty = value in {'', '""', "''"} or value in YAML_NULL
+            result[name] = not empty or bool(blocks.get(key)) if value[:1] not in {'|', '>'} else bool(blocks.get(key))
+        else:
+            result[name] = None if continued else _scalar(value)
+    return result
+
+
+_frontmatter_rules = None
+
+
+def rule_frontmatter(path, text):
+    """frontmatter_fields of a Markdown file that some folder above it would see as a file a rule of
+    harness.TABLES names (the memory folder aside), else None. The leading `**/` of a pattern does not count."""
+    global _frontmatter_rules
+    if PurePosixPath(path).suffix.lower() not in MARKDOWN:
+        return None
+    fields = frontmatter_fields(text)
+    if fields is None:
+        return None
+    if _frontmatter_rules is None:
+        patterns = {pattern[3:] if pattern.startswith('**/') else pattern
+                    for table in harness.TABLES.values() for rule in table['rules'] if rule['anchor'] != 'memory'
+                    for pattern in rule['patterns'] if PurePosixPath(pattern).suffix in MARKDOWN}
+        patterns.update(pattern for items in _external().EXTRA_PATTERNS.values() for pattern in items)
+        _frontmatter_rules = re.compile('|'.join(f'(?:{pattern_regex(pattern)})' for pattern in sorted(patterns)))
+    parts = path.split('/')
+    return fields if any(_frontmatter_rules.fullmatch('/' + '/'.join(parts[index:])) for index in range(len(parts) - 1, 0, -1)) else None
+
+
+_sized_names = None
+
+
+def sized_names():
+    """The names of the files a harness table names outright (no wildcard) whose extension is no analyzed text."""
+    global _sized_names
+    if _sized_names is None:
+        names = {pattern.rsplit('/', 1)[-1] for table in harness.TABLES.values() for rule in table['rules']
+                 if rule['anchor'] in LABEL_ANCHORS for pattern in rule['patterns']}
+        _sized_names = frozenset(name for name in names if not re.search(r'[*?\[]', name) and PurePosixPath(name).suffix.lower() not in TEXT)
+    return _sized_names
+
+
+def _external():
+    """server/external.py, imported when first used: it imports this module."""
+    try:
+        from . import external
+    except ImportError:
+        import external
+    return external
 
 
 def references(text, suffix, manifest=True, ignored=None):
@@ -923,9 +1138,11 @@ class ReaderError(Exception):
         super().__init__(f'{self.kind} in {self.where}')
 
 
-def scan(root_strings, scope=None, conventions=True):
+def scan(root_strings, scope=None, conventions=True, external=False, state_dirs=()):
     """Scan roots. `scope` (a loaded JSON object, e.g. from --scope) replaces embedded declarations;
     `conventions` false leaves out the starting points of the harness tables (server/harness.py).
+    `external` adds what the harnesses read outside the roots (`with_external`; only the app's workspace asks for
+    it), never inside the app state folders `state_dirs`.
 
     A problem with what was asked raises InvalidInput (OSError for a root that cannot be resolved);
     any other failure during the reading is a defect of the reader, raised as ReaderError.
@@ -944,7 +1161,11 @@ def scan(root_strings, scope=None, conventions=True):
         if not Path(p).is_dir():
             raise InvalidInput(say('Not a folder: {path}', path=p))
     try:
-        return read(roots, scope, conventions)
+        model = read(roots, scope, conventions)
+        if not external:
+            return model
+        # Every list is linked to an opened project: with none open, nothing outside is read.
+        return with_external(model, _external().collect(roots, state_dirs) if roots else dict(NOTHING_LISTED))
     except Exception as exc:
         raise ReaderError(exc) from exc
 
@@ -954,6 +1175,7 @@ def read(roots, scope, conventions=True):
     root_paths = [Path(p) for p in roots]
     nodes, edges, issues, signals, texts, objects = {}, [], [], [], {}, []
     pending_text = []
+    pending_size = []
     total_bytes = 0
     edge_keys, cut_keys = set(), set()  # cut_keys: distinct relations left out by MAX_EDGES
     def issue(code, message, node=None, line=None, **details):
@@ -1001,6 +1223,7 @@ def read(roots, scope, conventions=True):
     # Folder key -> the flags of the names of its listing that are not valid UTF-8 (left out of the model).
     illegible = {}
     unlistable = set()  # folders whose listing failed (an `unreadable` observation on the folder)
+    git_entries = {}  # folder -> what its `.git` is (folder, file, link or other): the repositories of the walk
     truncated_roots = []
     lookup = {'count': 0, 'complete': True, 'size': 0}
     root_set = set(roots)
@@ -1109,6 +1332,8 @@ def read(roots, scope, conventions=True):
                             lookup['complete'] = False
                         bad.append(2 if link else 1 if is_dir else 0)
                         continue
+                    if name == '.git':
+                        git_entries[folder] = 'link' if link else 'folder' if is_dir else 'file' if regular(entry) else 'other'
                     if not (is_dir and name in EXCLUDED):
                         listing.append((name, 2 if link else 1 if is_dir else 0))
         except OSError as exc:
@@ -1177,6 +1402,8 @@ def read(roots, scope, conventions=True):
                             following.append(nodes[node_key])
                         elif p.suffix.lower() in TEXT:
                             pending_text.append(p)
+                        elif p.name in sized_names():
+                            pending_size.append(p)
                         continue
                     if seen:
                         if directory:
@@ -1333,6 +1560,13 @@ def read(roots, scope, conventions=True):
         relative = below(str(p), owner) or ''
         top = relative.split('/', 1)[0] if '/' in relative else '.'
         item['byTopLevel'][top] = item['byTopLevel'].get(top, 0) + 1
+    for p in pending_size:
+        # A file a table names that is no text the reader analyzes (.cursorrules): its size, by fstat, never its content.
+        try:
+            with open_regular_file(p) as stream:
+                nodes[str(p)]['bytes'] = os.fstat(stream.fileno()).st_size
+        except OSError:
+            pass
     for p in sorted(pending_text, key=lambda p: (priorities.get(nodes[str(p)]['kind'], 4 if p.suffix.lower() in MARKDOWN else 5), len(p.parts), str(p))):
         nodes[str(p)]['analysis'] = 'skipped'
         try:
@@ -1356,7 +1590,9 @@ def read(roots, scope, conventions=True):
             nodes[str(p)]['bytes'] = len(data)
             # Raw bytes as read: the same definition as the hashes of the inventory and the snapshot.
             nodes[str(p)]['sha256'] = hashlib.sha256(data).hexdigest()
-            nodes[str(p)]['lines'] = text.count('\n') + 1
+            nodes[str(p)]['lines'] = line_count(text)
+            if not text.strip():
+                nodes[str(p)]['blank'] = True
             heading = re.search(r'^#\s+(.+)', text, re.M)
             if heading:
                 nodes[str(p)]['title'] = heading[1][:160]
@@ -1375,6 +1611,10 @@ def read(roots, scope, conventions=True):
                                 'References and findings inside them are not in this scan; '
                                 'each one has analysis “skipped” and the full list is in the audit report.', count=item['count'], bytes=item['bytes']),
                   owner, **item)
+    for key, text in texts.items():
+        fields = rule_frontmatter(key, text)
+        if fields is not None:
+            nodes[key]['frontmatter'] = fields
     # Resolution appends missing/external nodes to the model. Those placeholders
     # must never become evidence that a later wiki destination exists.
     inventoried_paths = frozenset(nodes)
@@ -2187,13 +2427,12 @@ def read(roots, scope, conventions=True):
             folder = harness.plugin_folder(value) if field == 'hooks' else None
             if folder:
                 hook_files.setdefault(posixpath.join(root, folder), (root, root))
-        extra = [item for item in harness.plugin_rules(fields) if item[0] == 'agents']
-        if extra:
+        if any(field == 'agents' for field, _, _ in fields):
             # The agents a plugin manifest names outside `agents/` are of kind agent too.
-            rules = harness.Rules('claude-plugin', extra)
+            agents = plugin_patterns(root, nodes, texts)['agents']
             for key, record in nodes.items():
                 relative = below(key, root) if record['kind'] in {'file', 'memory'} and key.endswith('.md') else None
-                if relative and (rules.match(relative) or ('',))[0] == 'agents':
+                if relative and harness.matches(agents, relative):
                     record['kind'] = 'agent'
 
     def harness_reading(source, text):
@@ -2433,7 +2672,7 @@ def read(roots, scope, conventions=True):
                   hidden_names, wiki_index, name_index, suffix_index, lookup_dirs, lookup_names):
         table.clear()
     # Known conventions are labelled separately; they do not imply execution.
-    entries = [n for n in nodes if nodes[n]['kind'] == 'entry']
+    entries = [n for n in nodes if is_entry(nodes[n])]
     entries_by_directory = {}
     for entry in entries:
         entries_by_directory.setdefault(Path(entry).parent, []).append(entry)
@@ -2498,6 +2737,9 @@ def read(roots, scope, conventions=True):
     # Across modes: edges to a destination that exists on disk but was not read (`unscanned`),
     # among them those found past the inventory budget, which would otherwise look missing.
     resolution['unscanned'] = unscanned
+    if conventions_stats is not None:
+        conventions_stats['harnesses'] = context_harnesses(nodes, roots)
+        conventions_stats['facts'] = project_facts(nodes, texts, git_entries, homes, truncated_roots)
     return {'roots': root_info, 'nodes': list(nodes.values()), 'edges': edges, 'objects': objects,
             'issues': issues, 'signals': signals, 'scope': {'source': scope_source, 'patterns': scope_patterns},
             # files: inventoried files that exist (as `find -type f`): no directory, symlink or
@@ -2690,60 +2932,463 @@ def mirror_checks(linked, links, doubt, nodes, issue, written):
 def harness_conventions(nodes, texts, roots, plugin_roots):
     """The files the harness tables name (server/harness.py; docs/reading-model.md, "Harness conventions").
 
-    Returns ({file: {harness, rule, loads}}, stats). A file several tables name takes its label from the
-    first harness in harness.HARNESSES, at the innermost base. The stats list the tables, the detected
-    bases and, per base and rule, the files matched (`unread`: rules whose frontmatter was not read,
-    counted as loaded always).
+    Returns ({file: {harness, rule, load}}, stats): the labels are the starting points of the reading, one per
+    file, from the first detected harness (in harness.HARNESSES, then the innermost base) whose rule names the
+    file, loads it (`load` is not `never`) and has `reach`; a table that was not detected still makes a file a starting
+    point, after the detected ones. A rule that never loads a file from this folder but has `reach` (one below it,
+    which a session started in its folder loads) makes it a starting point with no label ({}). The rules are those of a working folder at the
+    opened root (or of the plugin folder); a rule that needs the file's frontmatter is told apart by it, and
+    the others conditions are not evaluated here (they are `context.resolve`'s). The stats list the tables,
+    the detected bases and, per base and rule, the files matched (`unread`: files of a rule that depends on a
+    frontmatter that was not read, which the first of its rules names), and `covers`: per file, the tabs of the
+    Context view whose first rule that names it, detected or not, loads it in a session started at some folder.
     """
-    files = sorted(n for n, record in nodes.items() if record['status'] == 'resolved' and record['kind'] not in {'directory', 'symlink', 'unresolved'})
+    files = sorted(n for n, record in nodes.items() if record['status'] == 'resolved' and record['kind'] not in NOT_FILES)
 
     def under(base):
         return files[bisect_left(files, base + '/'):bisect_left(files, base + '0')]  # '0' follows '/'
-
-    def present(base, relative):
-        record = nodes.get(posixpath.join(base, relative))
-        return record is not None and record['status'] == 'resolved' and record['kind'] not in {'directory', 'symlink', 'unresolved'}
-    bases = []
+    bases, undetected = [], set()
     for root in roots:
-        record = nodes.get(posixpath.join(root, '.claude'))
-        if present(root, 'AGENTS.md'):
-            bases.append(('agents-md', root, root, ()))
-        if present(root, 'CLAUDE.md') or present(root, 'CLAUDE.local.md') or record is not None and record['kind'] == 'directory':
-            bases.append(('claude-code', root, root, ()))
+        for name in harness.HARNESSES:
+            if harness.TABLES[name]['detect']['at'] == 'root':
+                found = detects(nodes, root, harness.TABLES[name])
+                bases.append((name, root, root, None))
+                if not found:
+                    undetected.add((name, root))
     for plugin in plugin_roots:
-        manifest = plugin + '/' + harness.PLUGIN_MANIFEST
-        parsed = parsed_json(texts.get(manifest))
-        extra = harness.plugin_rules(harness.plugin_fields(*parsed[:2])) if parsed else ()
-        bases.append(('claude-plugin', plugin, nodes[manifest]['root'], extra))
-    matched, best = {}, {}
-    for name, base, root, extra in bases:
-        rules = harness.Rules(name, extra)
-        memory = any(present(base, relative) for relative in harness.CLAUDE_MEMORY)
-        rank = (harness.HARNESSES.index(name), -len(base))
+        bases.append(('claude-plugin', plugin, nodes[plugin + '/' + harness.PLUGIN_MANIFEST]['root'], plugin_patterns(plugin, nodes, texts)))
+    matched, best, plain, covers = {}, {}, set(), {}
+    for name, base, root, patterns in bases:
+        quiet = (name, base) in undetected
+        rules = [(rule, tuple(patterns.get(rule['id'], rule['patterns']) if patterns else rule['patterns']))
+                 for rule in harness.TABLES[name]['rules'] if rule['anchor'] in LABEL_ANCHORS]
+        rank = (quiet, harness.HARNESSES.index(name), -len(base))
         for n in under(base):
             relative = below(n, base)
-            paths = None
-            rule_file = name == 'claude-code' and relative.startswith('.claude/rules/')
-            if rule_file:
-                text = texts.get(n)
-                paths = None if text is None else any(key == 'paths' for key, _, _ in frontmatter(text) or ())
-            match = rules.match(relative, paths, memory)
-            if match is None:
-                continue
-            rule, loads, _ = match
-            item = matched.setdefault((name, base, rule, loads), {'harness': name, 'table': harness.table(name), 'base': base, 'root': root, 'rule': rule,
-                                                                  'loads': loads, 'patterns': rules.patterns(rule), 'files': [], 'unread': []})
-            item['files'].append(n)
-            if rule_file and paths is None:
-                item['unread'].append(n)
-            if n not in best or rank < best[n][0]:
-                best[n] = (rank, {'harness': name, 'rule': rule, 'loads': loads})
-    order = {name: [rule[0] for rule in harness.TABLES[name]['rules']] for name in harness.HARNESSES}
+            record = nodes[n]
+            fields = record.get('frontmatter') or {} if record.get('analysis') == 'parsed' else None
+            for rule, rule_patterns in rules:
+                if rule['anchor'] in {'below', 'below-root'} and '/' not in relative or not harness.matches(rule_patterns, relative):
+                    continue
+                selectors = [harness.SELECTORS[code] for code in rule['condition'] if code in harness.SELECTORS]
+                if fields is not None and not all(test(fields) for test in selectors):
+                    continue
+                if rule['reach'] and rule['load'] == 'never':
+                    plain.add(n)
+                if rule['reach'] or rule['load'] != 'never':
+                    # A plugin's files are Claude Code's.
+                    covers.setdefault(n, set()).add('claude-code' if name == 'claude-plugin' else name)
+                if quiet:
+                    if rule['reach'] and rule['load'] != 'never' and (n not in best or rank < best[n][0]):
+                        best[n] = (rank, {'harness': name, 'rule': rule['id'], 'load': rule['load']})
+                    break
+                item = matched.setdefault((name, base, rule['id']), {'harness': name, 'table': harness.table(name), 'base': base, 'root': root,
+                                                                     'rule': rule['id'], 'load': rule['load'], 'patterns': list(rule_patterns),
+                                                                     'files': [], 'unread': []})
+                item['files'].append(n)
+                if fields is None and selectors:
+                    item['unread'].append(n)
+                if rule['reach'] and rule['load'] != 'never' and (n not in best or rank < best[n][0]):
+                    best[n] = (rank, {'harness': name, 'rule': rule['id'], 'load': rule['load']})
+                break
+    order = {name: [rule['id'] for rule in harness.TABLES[name]['rules']] for name in harness.HARNESSES}
     listed = sorted(matched.values(), key=lambda item: (harness.HARNESSES.index(item['harness']), item['base'], order[item['harness']].index(item['rule'])))
     stats = {'enabled': True, 'tables': [harness.table(name) for name in harness.HARNESSES],
-             'detected': [{'harness': name, 'base': base, 'root': root} for name, base, root, _ in bases],
-             'rules': [{key: value for key, value in item.items() if key != 'unread' or value} for item in listed]}
-    return {n: value for n, (_, value) in best.items()}, stats
+             'detected': [{'harness': name, 'base': base, 'root': root} for name, base, root, _ in bases if (name, base) not in undetected],
+             'rules': [{key: value for key, value in item.items() if key != 'unread' or value} for item in listed],
+             'covers': {n: [name for name in HARNESS_TABS if name in found] for n, found in sorted(covers.items())}}
+    return {**dict.fromkeys(plain, {}), **{n: value for n, (_, value) in best.items()}}, stats
+
+
+def detects(nodes, root, table):
+    """Whether the `detect` of a table holds at an opened root: one of its paths exists (a folder when it ends in '/')."""
+    for item in table['detect']['any']:
+        record = nodes.get(posixpath.join(root, item.rstrip('/')))
+        if record is not None and record['kind'] != 'unresolved' and (record['kind'] == 'symlink' or (record['kind'] == 'directory') == item.endswith('/')):
+            return True
+    return False
+
+
+# The tabs of the Context view, in their order, and the folder of the user whose presence says a harness is installed.
+HARNESS_TABS = ('claude-code', 'codex', 'cursor', 'antigravity', 'agents-md')
+INSTALLED_BY = {'claude-code': 'claude', 'codex': 'codex', 'cursor': 'cursor', 'antigravity': 'gemini', 'agents-md': None}
+CODEX_CONFIG = '/.codex/config.toml'
+NOT_FILES = frozenset({'directory', 'symlink', 'unresolved'})
+# The facts of `stats.conventions.facts` that come from the opened roots alone; the others need `external`.
+PROJECT_FACTS = ('repositories', 'truncated', 'settings', 'codex')
+# The anchors of harness.TABLES that a folder above a project stands for: those of a working folder.
+PROJECT_ANCHORS = frozenset({'cwd', 'repo', 'repo-cwd', 'disk-cwd', 'below', 'root', 'below-root'})
+LABEL_ANCHORS = PROJECT_ANCHORS | {'plugin'}
+LIST_ROLES = ('memory', 'above', 'user')
+NOTHING_LISTED = {'lists': [], 'facts': {}, 'repositories': {}, 'refused': [], 'merged': [], 'unknown': []}
+
+
+def context_harnesses(nodes, roots, installed=None):
+    """`stats.conventions.harnesses`: per tab, the opened roots where the `detect` of its table holds, and whether
+    the folder of the user of the harness is there (`installed`: the names of the bases; None without them)."""
+    result = []
+    for name in HARNESS_TABS:
+        table = harness.TABLES[name]
+        detected = [root for root in roots if detects(nodes, root, table)]
+        result.append({'id': name, 'label': table['label'], 'detected': detected,
+                       'installed': None if installed is None else INSTALLED_BY[name] in installed})
+    return result
+
+
+def config_facts(record, text):
+    """The facts of a configuration file of a project the reading listed: a JSON file of `external.JSON_FACTS`,
+    whose hooks keep their command, or a config.toml of Codex (server/external.py)."""
+    found = _external()
+    codex = record['id'].endswith(CODEX_CONFIG)
+    if text is None:
+        state = 'too-large' if record.get('skippedBy') == 'size' else 'unreadable'
+    else:
+        state = 'too-large' if codex and record['bytes'] > found.TOML_BYTES else 'read'
+    return found.codex_text(text, state) if codex else found.json_text(record['id'], text, state, whole=True)
+
+
+def fact_file(path):
+    """Whether the facts of `path` are read: a JSON file of `external.JSON_FACTS` or a config.toml of Codex."""
+    return path.endswith(CODEX_CONFIG) or _external().json_kind(path) is not None
+
+
+def project_facts(nodes, texts, git_entries, homes, truncated_roots):
+    """`stats.conventions.facts` of the opened roots alone: the folders with `.git` the walk saw (never a home
+    folder nor one above it), the roots whose inventory was cut, and the facts of the settings of Claude Code and
+    of Codex's config.toml that the walk listed, and of the JSON files of MCP servers and of Cursor's hooks."""
+    repositories = [{'path': folder, 'git': found} for folder, found in sorted(git_entries.items())
+                    if not any(folder == home or below(home, folder) is not None for home in homes)]
+    settings, codex = {}, {}
+    for key in sorted(key for key in nodes if fact_file(key)):
+        record = nodes[key]
+        if record['kind'] not in NOT_FILES and record['root'] is not None:
+            (codex if key.endswith(CODEX_CONFIG) else settings)[key] = config_facts(record, texts.get(key))
+    return {'repositories': repositories, 'truncated': list(dict.fromkeys(truncated_roots)), 'settings': settings, 'codex': codex}
+
+
+def lexical(source, raw, typ, linked=()):
+    """Where a reference of a file of a list points by its text alone: (candidates, form) or None for text that
+    names no file. candidates: [(path, mode)], the first the place of a marker; mode `file` (from the file's
+    folder, absolute or `~/`) or `root` (joined to one of `linked`). A wikilink, or a link without an extension,
+    names the `.md` file. No call to the disk: no cascade, name step, probe nor placeholder status."""
+    raw = raw.strip()
+    if not raw or too_long(raw) or not utf8(raw) or typ in {'markdown', 'markdown-reference'} and raw.startswith('//'):
+        return None
+    named = TEST_ID.match(raw) if '::' in raw else None
+    address = named[1] if named else raw
+    lined = LINE_SUFFIX.fullmatch(address) if ':' in address else None
+    address = lined[1] if lined and line_address(lined[2]) else address
+    elided = ELISION_START.match(address)
+    address = address[elided.end():] if elided else address
+    if not address or address.startswith('#') or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', address) and not address.startswith('file:'):
+        return None
+    try:
+        clean = unquote(urlsplit(address).path) if address.startswith('file:') else unquote(address.split('#')[0].split('?')[0])
+    except ValueError:
+        return None
+    if not clean or '\x00' in clean or not utf8(clean) or any(char in clean for char in '*{}<>'):
+        return None
+    anchored = raw.startswith('file:') or clean.startswith(('/', './', '../', '~'))
+    form = 'path' if anchored or '/' in clean else 'name' if EXTENSION.search(clean) else 'word'
+    if clean == '~' or clean.startswith('~/'):
+        clean = str(Path.home()) + clean[1:]
+    elif clean.startswith('~'):
+        return None  # another user's folder
+    name = posixpath.basename(clean.rstrip('/'))
+    if typ == 'wiki' and name and not EXTENSION.search(name):
+        names = [clean + '.md']
+    elif typ in {'markdown', 'markdown-reference'} and name and '.' not in name:
+        names = [clean, clean + '.md']
+    else:
+        names = [clean]
+    starts = [(None, 'file')] if posixpath.isabs(clean) else [(posixpath.dirname(source), 'file'), *((root, 'root') for root in linked)]
+    candidates = []
+    for folder, mode in starts:
+        for written in names:
+            path = posixpath.normpath(written if folder is None else posixpath.join(folder, written))
+            if (path, mode) not in candidates:
+                candidates.append((path, mode))
+    return candidates, form
+
+
+def with_external(model, collected):
+    """`model` (of `read`) with what `external.collect` listed outside the opened roots.
+
+    The files of the lists of the user, of the memory and of the folders above become nodes with `listRoot`, never
+    in a root; their text is read within MAX_EXTERNAL_TEXT; their references resolve by their text alone
+    (`lexical`), and each list has its own reachability. The nodes, relations and findings of the projects are
+    those of `read`, computed before: `opened_only` gives that model back. A managed list gives facts only.
+    """
+    found = _external()
+    roots = [item['path'] for item in model['roots']]
+    stats = model['stats']
+    counts = {'nodes': len(model['nodes']), 'edges': len(model['edges']), 'issues': len(model['issues']), 'signals': len(model['signals'])}
+    node_list = list(model['nodes'])
+    position = {record['id']: index for index, record in enumerate(node_list)}
+    nodes = {record['id']: record for record in node_list}
+    replaced, added, edges, issues, texts = [], [], [], [], {}
+    budget = {'bytes': 0, 'skipped': 0}
+    relations = {'keys': set(), 'omitted': 0}
+
+    def issue(code, message, node, line=None, **details):
+        issues.append({'id': identity(code, message, node, line), 'code': code, 'message': message, 'node': node, 'line': line, **details})
+
+    def inside(path):
+        return any(path == root or below(path, root) is not None for root in roots)
+
+    def put(record):
+        key = record['id']
+        if key in position:  # a placeholder of a project's reference: `opened_only` brings it back
+            replaced.append(node_list[position[key]])
+            node_list[position[key]] = record
+        else:
+            added.append(record)
+        nodes[key] = record
+
+    def left_out(record, size):
+        if size > MAX_BYTES:
+            record['skippedBy'] = 'size'
+            issue('limit', say('File listed, but not analyzed: text size limit.'), record['id'])
+        else:
+            record['skippedBy'] = 'budget'
+            budget['skipped'] += 1
+
+    def read_text(record):
+        path, suffix = record['id'], PurePosixPath(record['id']).suffix.lower()
+        record['analysis'] = 'skipped'
+        try:
+            with open_regular_file(path) as stream:
+                available = MAX_EXTERNAL_TEXT - budget['bytes']
+                size = os.fstat(stream.fileno()).st_size
+                if size > MAX_BYTES or size > available:
+                    record['bytes'] = size
+                    left_out(record, size)
+                    return
+                data = stream.read(min(MAX_BYTES, available) + 1)
+            if len(data) > min(MAX_BYTES, available):
+                left_out(record, len(data))
+                return
+            text = data.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+        except (OSError, UnicodeError, ValueError) as exc:
+            record['skippedBy'] = 'unreadable'
+            issue('unreadable', say('Could not analyze: {reason}', reason=of(exc)), path)
+            return
+        budget['bytes'] += len(data)
+        texts[path] = text
+        record.update(analysis='parsed', bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), lines=line_count(text))
+        if not text.strip():
+            record['blank'] = True
+        if suffix in MARKDOWN:
+            # Where a harness's cut by lines falls in bytes, so the session counts what comes in.
+            cuts = line_bytes(data, [value for value in harness.START_LINE_CUTS if record['lines'] > value])
+            if cuts:
+                record['lineBytes'] = cuts
+            heading = re.search(r'^#\s+(.+)', text, re.M)
+            if heading:
+                record['title'] = heading[1][:160]
+            name = declared_name(text)
+            if name is not None:
+                record['declaredName'] = name
+            fields = rule_frontmatter(path, text)
+            if fields is not None:
+                record['frontmatter'] = fields
+
+    def add_edge(source, target, typ, line, evidence, raw, mode, placeholder=None):
+        """The relation, and the node of its target when it is one of a text alone (`placeholder`): past
+        MAX_EXTERNAL_EDGES neither, counted in `omitted`, so a list never adds a node without its relation."""
+        key = (source, target, typ, line, source, '')
+        if key in relations['keys']:
+            return
+        if len(edges) >= MAX_EXTERNAL_EDGES:
+            relations['omitted'] += 1
+            return
+        if placeholder is not None:
+            put(placeholder)
+        relations['keys'].add(key)
+        edges.append({'id': identity(*key), 'source': source, 'target': target, 'kind': typ, 'line': line, 'evidence': evidence,
+                      'raw': raw, 'origin': source, 'confidence': 'deterministic', 'resolvedBy': mode})
+
+    lists = sorted((item for item in collected['lists'] if item['role'] in LIST_ROLES), key=lambda item: LIST_ROLES.index(item['role']))
+    members, patterns = {}, {}
+    for item in lists:
+        base, own = item['base'], members.setdefault(item['base'], [])
+        for listed in item['files']:
+            path = listed['path']
+            if inside(path) or path in nodes and nodes[path]['kind'] != 'unresolved':
+                continue  # a project's node, or a file an earlier list holds
+            link = listed['kind'] == 'symlink'
+            relative = listed['relative']
+            record = {'id': path, 'path': path, 'name': posixpath.basename(path), 'relative': relative,
+                      'kind': 'symlink' if link else 'memory' if item['role'] == 'memory' and path.endswith('.md')
+                      else kind(Path(path), (posixpath.basename(base), *relative.split('/'))),
+                      'status': 'skipped' if link else 'resolved', 'root': None, 'roots': [], 'listRoot': base}
+            put(record)
+            own.append(path)
+            patterns[path] = listed['pattern']
+            if link:
+                issue('symlink', say('Symbolic link listed without following its target.'), path)
+            elif PurePosixPath(path).suffix.lower() in LIST_TEXT:
+                read_text(record)
+            if 'bytes' not in record and listed['size'] is not None and not link:
+                record['bytes'] = listed['size']
+
+    user = [(item['name'], item['base']) for item in collected['lists'] if item['role'] in {'user', 'managed'}]
+
+    def forbidden(path):
+        """A name a harness keeps for itself (external.denied), or a place a marker may not be."""
+        if inside(path):
+            return True
+        for name, base in user:
+            relative = below(path, base)
+            if relative is not None:
+                return found.denied(name, relative)
+        return found.denied(None, path.lstrip('/'))
+
+    def linked_roots(item):
+        return list(roots) if item['linkedTo'] == 'all' else [root for root in roots if root in item['linkedTo']]
+
+    for item in lists:
+        linked = []
+        if item['role'] == 'memory':
+            repositories = [(collected['repositories'].get(root) or {}).get('root') for root in linked_roots(item)]
+            linked = list(dict.fromkeys(folder for folder in (*linked_roots(item), *repositories, item.get('source')) if folder))
+        for source in members[item['base']]:
+            suffix = PurePosixPath(source).suffix.lower()
+            if source not in texts or suffix not in MARKDOWN:
+                continue
+            for raw, typ, line, evidence, fence, code in extract(texts[source], suffix, False, {}):
+                written = lexical(source, raw, typ, linked)
+                if written is None:
+                    continue
+                candidates, form = written
+                target, mode = next(((path, mode) for path, mode in candidates if path in nodes), (None, None))
+                placeholder = None
+                if target is None:
+                    if soft_reason(raw.strip(), fence, form, code) or typ == 'path' and raw.strip() in CONVENTION_NAMES:
+                        continue
+                    target = candidates[0][0]
+                    if forbidden(target):
+                        continue
+                    placeholder = {'id': target, 'path': target, 'name': posixpath.basename(target) or target, 'relative': target,
+                                   'kind': 'unresolved', 'status': 'external', 'root': None, 'roots': []}
+                elif nodes[target]['kind'] == 'unresolved':
+                    mode = None
+                add_edge(source, target, typ, line, evidence, raw, mode, placeholder)
+
+    reach = {}
+    for table in harness.TABLES.values():
+        for rule in table['rules']:
+            if rule['reach']:
+                reach.setdefault(rule['anchor'], set()).update(rule['patterns'])
+    external_roots = []
+    for item in lists:
+        base, own = item['base'], members[item['base']]
+        if not own and not item['truncated']:
+            continue
+        anchors = {'memory'} if item['role'] == 'memory' else PROJECT_ANCHORS if item['role'] == 'above' else {'user:' + item['name']}
+        allowed = set().union(*(reach.get(anchor, ()) for anchor in anchors), found.EXTRA_PATTERNS.get(item['name'], ()) if item['role'] == 'user' else ())
+        mine = set(own)
+        starts = [path for path in own if nodes[path]['kind'] == 'entry' or patterns[path] in allowed]
+        adjacency, inbound = {}, {}
+        for edge in edges:
+            if edge['source'] in mine and edge['target'] in mine and edge['resolvedBy']:
+                adjacency.setdefault(edge['source'], []).append(edge['target'])
+                if edge['source'] != edge['target']:
+                    inbound.setdefault(edge['target'], set()).add(edge['source'])
+        hops = dict.fromkeys(starts, 0)
+        queue = deque(hops)
+        while queue:
+            current = queue.popleft()
+            for target in adjacency.get(current, ()):
+                if target not in hops and nodes[target]['status'] == 'resolved':
+                    hops[target] = hops[current] + 1
+                    queue.append(target)
+        for path, count in hops.items():
+            nodes[path]['hops'] = count
+        partial = item['truncated'] or relations['omitted'] or any(nodes[path].get('analysis') == 'skipped' for path in own)
+        for path in own:
+            record = nodes[path]
+            if path in hops or record['status'] != 'resolved' or PurePosixPath(path).suffix.lower() not in DOCUMENTS:
+                continue
+            message, details = unreached_finding(len(inbound.get(path, ())))
+            if partial:
+                details['conclusive'] = False
+                message = partial_finding(message)
+            issue('unreachable', message, path, None, **details)
+        external_roots.append({'path': base, 'name': posixpath.basename(base), 'role': item['role'],
+                               'harness': [name for name in item['harness'] if name in HARNESS_TABS], 'linkedTo': linked_roots(item),
+                               **({'truncated': True} if item['truncated'] else {})})
+
+    conventions = stats['conventions']
+    if conventions.get('enabled'):
+        bases = {item['name']: item['base'] for item in collected['lists'] if item['role'] in {'user', 'managed'}}
+        bases.update((item['name'], item['path']) for item in collected['merged'] if item['role'] in {'user', 'managed'})
+        bases = {name: bases[name] for name in (*harness.USER_BASES, *harness.MANAGED_BASES) if name in bases}
+        conventions['harnesses'] = [{**item, 'installed': INSTALLED_BY[item['id']] in bases} for item in conventions['harnesses']]
+        facts = conventions['facts']
+        outside = dict(collected['facts'])
+        for path in members.values():
+            for key in path:
+                if key not in outside and fact_file(key) and nodes[key]['kind'] not in NOT_FILES:
+                    # Read here for its facts alone: the text is not kept.
+                    outside[key] = found.codex_config(key) if key.endswith(CODEX_CONFIG) else found.json_facts(key)
+        for key in sorted(outside):
+            (facts['codex'] if key.endswith('.toml') else facts['settings'])[key] = outside[key]
+        facts['repository'] = {root: collected['repositories'][root] for root in roots if root in collected['repositories']}
+        facts['bases'] = bases
+        facts['memory'] = [{'folder': item['base'], 'linkedTo': linked_roots(item), 'source': item.get('source'), 'slug': item.get('slug'),
+                            'via': item.get('via'), 'grade': item.get('grade')} for item in collected['lists'] if item['role'] == 'memory']
+        facts['managed'] = [{'name': item['name'], 'base': item['base'], 'harness': [name for name in item['harness'] if name in HARNESS_TABS],
+                             'files': [{key: listed[key] for key in ('path', 'relative', 'kind', 'size')} for listed in item['files']],
+                             'truncated': item['truncated']} for item in collected['lists'] if item['role'] == 'managed']
+        facts['aboveUnread'] = next((list(item['paths']) for item in collected['unknown'] if item['code'] == 'above-unread'), [])
+        facts['unknown'] = collected['unknown']
+    stats['external'] = {'project': counts, 'replaced': replaced, 'refused': collected['refused'], 'merged': collected['merged'],
+                         'truncated': [item['base'] for item in collected['lists'] if item['truncated']],
+                         'text': {'bytes': budget['bytes'], 'max': MAX_EXTERNAL_TEXT, 'skipped': budget['skipped']},
+                         'relations': {'complete': not relations['omitted'], 'omitted': relations['omitted'], 'max': MAX_EXTERNAL_EDGES}}
+    return {**model, 'nodes': node_list + added, 'edges': model['edges'] + edges, 'issues': model['issues'] + issues,
+            'external': external_roots}
+
+
+def opened_only(model):
+    """The model `scan(..., external=False)` gives for the same roots: `model` without what `with_external` added.
+    Equal to it in JSON (tests/test_external_roots.py); the delta, the marks and `always_loaded` read this one."""
+    if 'external' not in model:
+        return model
+    stats = model['stats']
+    counts = stats['external']['project']
+    replaced = {record['id']: record for record in stats['external']['replaced']}
+    roots = [item['path'] for item in model['roots']]
+    projected = {key: value for key, value in stats.items() if key != 'external'}
+    conventions = projected['conventions']
+    if conventions.get('enabled'):
+        facts = {key: conventions['facts'][key] for key in PROJECT_FACTS}
+        for key in ('settings', 'codex'):
+            facts[key] = {path: value for path, value in facts[key].items() if any(path == root or below(path, root) is not None for root in roots)}
+        projected['conventions'] = {**conventions, 'harnesses': [{**item, 'installed': None} for item in conventions['harnesses']], 'facts': facts}
+    result = {**model, 'nodes': [replaced.get(record['id'], record) for record in model['nodes'][:counts['nodes']]],
+              'edges': model['edges'][:counts['edges']], 'issues': model['issues'][:counts['issues']],
+              'signals': model['signals'][:counts['signals']], 'stats': projected}
+    del result['external']
+    return result
+
+
+def unreached_finding(inbound):
+    """(message, details) of `unreachable` for a document that `inbound` files reference, none of them reached."""
+    if inbound:
+        return (say('No path by explicit reference from the entries considered: referenced only by files that have no path either: {inbound}. '
+                    'Candidate for review: the file can still be found by search, and the tool does not observe execution.', inbound=inbound),
+                {'class': 'island', 'inbound': inbound})
+    return (say('No path by explicit reference from the entries considered: no other file references it. '
+                'Candidate for review: the file can still be found by search, and the tool does not observe execution.'),
+            {'class': 'orphan', 'inbound': 0})
+
+
+def partial_finding(message):
+    """`unreachable` in a root read in part. `partial` is a fact for the interface: which reading leaves the finding open."""
+    return say('{finding} Not conclusive: the scan of this root is partial (inventory cut, text not analyzed or relations cut).',
+               finding=message, partial='root')
 
 
 def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue, partial_roots=frozenset(), convention_starts=None):
@@ -2751,10 +3396,10 @@ def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue
 
     Annotates `hops` on reached nodes and reports unreached documents (docs/reading-model.md, section
     "Reachability"). With any root in `partial_roots`, each `unreachable` carries `conclusive: false`.
-    `convention_starts`: the files a harness table names (harness, rule, loads), starting points too.
+    `convention_starts`: the files a harness table loads (harness, rule, load), starting points too.
     """
     convention_starts = convention_starts or {}
-    starts = {n: 'convention' for n in sorted(inventoried) if nodes[n]['kind'] == 'entry' and nodes[n]['status'] == 'resolved'}
+    starts = {n: 'convention' for n in sorted(inventoried) if is_entry(nodes[n]) and nodes[n]['status'] == 'resolved'}
     for n in sorted(convention_starts):
         starts.setdefault(n, 'convention')
     for n in sorted(declared_starts):
@@ -2795,15 +3440,9 @@ def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue
     orphans = islands = 0
     for n in unreached:
         sources = inbound.get(n, ())
-        details = {'class': 'island' if sources else 'orphan', 'inbound': len(sources)}
-        if sources:
-            islands += 1
-            message = say('No path by explicit reference from the entries considered: referenced only by files that have no path either: {inbound}. '
-                           'Candidate for review: the file can still be found by search, and the tool does not observe execution.', inbound=len(sources))
-        else:
-            orphans += 1
-            message = say('No path by explicit reference from the entries considered: no other file references it. '
-                           'Candidate for review: the file can still be found by search, and the tool does not observe execution.')
+        message, details = unreached_finding(len(sources))
+        islands += bool(sources)
+        orphans += not sources
         # Lexical walk up to the outermost containing root; ids are normalized absolute paths.
         outer, current = min(nodes[n]['roots'], key=len), os.path.dirname(n)
         while current not in referenced_directories and current != outer and len(current) > len(outer):
@@ -2812,9 +3451,7 @@ def reachability(nodes, edges, inventoried, declared_starts, exempt_files, issue
             details['referencedAncestor'] = current
         if partial_roots.intersection(nodes[n]['roots']):
             details['conclusive'] = False
-            # `partial` is a fact for the interface: which reading leaves the finding open.
-            message = say('{finding} Not conclusive: the scan of this root is partial (inventory cut, text not analyzed or relations cut).',
-                           finding=message, partial='root')
+            message = partial_finding(message)
         elif partial_roots:
             # A file of a root read in part may cite it across roots (`../A/x.md`).
             details['conclusive'] = False

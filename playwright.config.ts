@@ -31,6 +31,10 @@ const state = join(run, 'state');
 // as server/protected.py reads them (checked, with `~` expanded), are copied into the state of the
 // run, and the protection stays in force (as .claude/skills/run-isolated/start.sh does).
 const home = join(run, 'home');
+// The test backend inherits this environment: the variables that move the folders of a harness
+// (ENV_VARS in server/external.py) would point it at the caller's.
+for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_CODE_PROJECT_DIR_NAME'])
+  delete process.env[name];
 if (process.env.TEST_WORKER_INDEX === undefined) {
   mkdirSync(home, { recursive: true });
   mkdirSync(state, { recursive: true });

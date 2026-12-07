@@ -1,14 +1,23 @@
-import type { Model } from './types';
+import { useState } from 'react';
+import type { ContextHarness, ContextNotice, Model } from './types';
+import { readContext } from './api';
+import { CONTEXT_HARNESSES, harnessName } from './context';
 import { Modal } from './Dialogs';
 import { useI18n } from './i18n';
+import { serverText } from './serverText';
 import { version } from '../package.json';
 
-/** The Help dialog: how to use each part of the window, and the limits of the reading in force. */
+/**
+ * The Help dialog: how to use each part of the window, and the limits of the reading in force. `folder`, a
+ * folder of an open project, lets it ask the server what each harness never shows the app.
+ */
 export function HelpDialog({
   policy,
+  folder,
   onClose,
 }: {
   policy: Model['policy'] | undefined;
+  folder: string | undefined;
   onClose: () => void;
 }) {
   const { t, rich } = useI18n();
@@ -65,13 +74,13 @@ export function HelpDialog({
           <summary>{t('Inspector')}</summary>
           <p>
             {rich(
-              'Shows the text and observations of the selected file; “Loaded by …” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
+              'Shows the text and observations of the selected file; under its name, the harnesses whose conventions name it. Tabs: File, Relations, Evidence and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
           <p>
             {rich(
-              '<b>Edit</b> makes a Markdown file editable, after turning editing on in the project. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.',
+              '<b>Edit</b> makes a Markdown or JSON settings file editable, after turning editing on in the project; in JSON, Esc then Tab leaves the text. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -80,7 +89,7 @@ export function HelpDialog({
           <summary>{t('Summary')}</summary>
           <p>
             {rich(
-              '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.',
+              '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b> and <b>References</b>. What each harness loads is in the <b>Context</b> view.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -125,7 +134,7 @@ export function HelpDialog({
           <summary>{t('Filters')}</summary>
           <p>
             {rich(
-              'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab, beside Files, lists the skills, the sub-agents and the objects declared in agent-architecture.json.',
+              'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab lists the skills, the sub-agents and the objects declared in agent-architecture.json.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -153,6 +162,7 @@ export function HelpDialog({
             )}
           </p>
         </details>
+        {folder && <NotSeen folder={folder} />}
         <details>
           <summary>{t('Scan limits')}</summary>
           <p>
@@ -174,5 +184,40 @@ export function HelpDialog({
         </details>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * What the app never sees of each harness, whatever the project: the fixed notes of its table, as the
+ * server writes them for any session (`notes` of /api/context), asked for when the section opens.
+ */
+function NotSeen({ folder }: { folder: string }) {
+  const { t } = useI18n();
+  const [notes, setNotes] = useState<[ContextHarness, ContextNotice[]][] | null>(null);
+  const read = () => {
+    if (notes) return;
+    Promise.all(
+      CONTEXT_HARNESSES.map((id) =>
+        readContext(id, folder).then(
+          (context): [ContextHarness, ContextNotice[]] => [id, context.notes],
+          (): [ContextHarness, ContextNotice[]] => [id, []],
+        ),
+      ),
+    ).then(setNotes);
+  };
+  return (
+    <details onToggle={(event) => event.currentTarget.open && read()}>
+      <summary>{t('What is not seen')}</summary>
+      {notes
+        ? notes
+            .filter(([, items]) => items.length)
+            .map(([id, items]) => (
+              <p key={id}>
+                <strong>{harnessName(id)}.</strong>{' '}
+                {items.map((note) => serverText(note.message, note.messagePhrase)).join(' ')}
+              </p>
+            ))
+        : null}
+    </details>
   );
 }

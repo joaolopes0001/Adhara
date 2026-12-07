@@ -12,11 +12,11 @@ import unicodedata
 from pathlib import Path
 
 from creation_texts import DEFAULT_LANGUAGE, LANGUAGES, TEXTS
-from scanner import DIRECTORY_FLAGS, MAX_ROOTS, extract, kind as file_kind, open_regular_file, pinned_directory, scan, within
+from scanner import DIRECTORY_FLAGS, LIST_TEXT, MAX_ROOTS, extract, kind as file_kind, open_regular_file, opened_only, pinned_directory, scan, within
+import context as sessions
 import delta as readings
 import editing
 import expected as marks
-import harness
 from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, legacy_state_dir, protected_paths
 from texts import is_text, of, plural, restored, say, unwire, wire
 
@@ -26,8 +26,10 @@ TYPES = {'agent', 'memory', 'tool', 'policy', 'workflow', 'document'}
 ENTRIES_OMITTED_SHOWN = 20
 # Field of workspace.json with the last refused update of a saved reference per root (see `Workspace._persist`).
 REFUSALS = 'referenceRefusals'
-# Field of workspace.json with the roots where the user enabled editing: {root: {at, dev, ino}}.
+# Field of workspace.json with the roots where the user enabled editing: {root: {at, dev, ino, listed?}}.
 EDITING = 'editing'
+# Answers of /api/context kept per scan: a tab or a folder visited again is not computed again.
+CONTEXT_CACHE = 32
 
 
 def _inside(path, root):
@@ -42,18 +44,6 @@ def interface_stats(stats):
         return stats
     inventory = {**stats['inventory'], 'entriesOmitted': {**omitted, 'paths': omitted['paths'][:ENTRIES_OMITTED_SHOWN]}}
     return {**stats, 'inventory': inventory}
-
-
-def always_loaded_by_root(model):
-    """{root: {harness: {table, files, complete}}}: what each harness loads always in a session started at one
-    opened root (`harness.always_loaded` on the model seen from that root alone). A root where no harness loads
-    anything is left out. Only the API sends it: the reader's model and the CLI's output stay as they are."""
-    result = {}
-    for root in model['roots']:
-        loaded = harness.always_loaded({**model, 'roots': [root]})
-        if loaded:
-            result[root['path']] = loaded
-    return result
 
 
 def state_problem(directory, exc):
@@ -78,7 +68,8 @@ def _refusals(value):
 
 
 def _grants(value):
-    """(valid grants, how many were dropped) of `editing` in a loaded state: {root: {'at': text, 'dev': int, 'ino': int}}.
+    """(valid grants, how many were dropped) of `editing` in a loaded state:
+    {root: {'at': text, 'dev': int, 'ino': int, 'listed'?: True}}, `listed` for the base of a list outside the projects.
 
     A grant is never repaired: a root that is not absolute and canonical, or a field of the wrong type, drops it.
     """
@@ -90,8 +81,9 @@ def _grants(value):
     for root, item in value.items():
         if (isinstance(root, str) and '\x00' not in root and os.path.isabs(root) and os.path.normpath(root) == root
                 and isinstance(item, dict) and isinstance(item.get('at'), str) and len(item['at']) <= 64
-                and all(type(item.get(field)) is int and item[field] >= 0 for field in ('dev', 'ino'))):
-            valid[root] = {'at': item['at'], 'dev': item['dev'], 'ino': item['ino']}
+                and all(type(item.get(field)) is int and item[field] >= 0 for field in ('dev', 'ino'))
+                and item.get('listed', True) is True):
+            valid[root] = {'at': item['at'], 'dev': item['dev'], 'ino': item['ino'], **({'listed': True} if 'listed' in item else {})}
     return valid, len(value) - len(valid)
 
 
@@ -109,6 +101,15 @@ class StateWriteError(OSError):
 
 
 SERVER_LOCK = 'server.lock'
+
+
+class ContentRefused(ValueError):
+    """A file whose text the content route does not serve, with the code the interface reads: `external-config`, a
+    file of a list outside the projects that is not Markdown."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
 
 
 def guard_state(state_dir):
@@ -178,7 +179,7 @@ class Workspace:
         valid, errors = self._available_roots(roots)
         self.restore_errors.extend(errors)
         self.state['roots'] = valid
-        self.model = scan(valid)
+        self.model = self._scan(valid)
         # References per root are saved in the state directory: restored cases compare with them already.
         self.store = readings.ReferenceStore(self.state_dir)
         self.references, self.current, self.delta, self.reference_status = {}, {}, None, {}
@@ -246,23 +247,54 @@ class Workspace:
         except OSError as exc:
             raise StateWriteError(self.state_dir, exc) from exc
 
+    def _scan(self, roots):
+        """The reading of the opened `roots`, with what the harnesses read outside them (`model.external`)."""
+        return scan(roots, external=True, state_dirs=self._state_dirs())
+
     def _annotated(self):
-        """(issues, signals, facts) of the current model with stable keys; computed once per model."""
+        """(issues, signals, facts) of the current model with stable keys; computed once per model.
+
+        The marks are of the projects alone (`opened_only`); the findings of the files outside them follow,
+        without a key: no project keeps a mark of them."""
         if getattr(self, '_annotation', (None,))[0] is not self.model:
-            self._annotation = (self.model, *marks.annotate(self.model))
+            issues, signals, facts = marks.annotate(opened_only(self.model))
+            outside = self.model['stats'].get('external')
+            if outside:
+                issues = issues + self.model['issues'][outside['project']['issues']:]
+            self._annotation = (self.model, issues, signals, facts)
         return self._annotation[1:]
 
-    def _always_loaded(self):
-        """`always_loaded_by_root` of the current model; computed once per model."""
-        if getattr(self, '_loaded', (None,))[0] is not self.model:
-            self._loaded = (self.model, always_loaded_by_root(self.model))
-        return self._loaded[1]
+    def context(self, harness_id, folder):
+        """What the harness `harness_id` loads in a session started at the folder `folder` of an opened project
+        (`context.resolve` of the current model); raises `context.Refused` with the code of the API.
+
+        The last CONTEXT_CACHE answers are kept, by (model, harness, folder): a new scan is a new model, which
+        empties them. Takes the workspace lock itself, only to read the model and the answers kept: the caller must
+        not hold it. The calculation runs outside it, so a long one holds up no other route; no route changes a
+        model, which a scan replaces whole, and an answer for a model replaced meanwhile is given but not kept.
+        The caller does not change what it gets.
+        """
+        key = (harness_id, folder)
+        with self.lock:
+            model = self.model
+            if getattr(self, '_contexts', (None,))[0] is not model:
+                self._contexts = (model, {})
+            answers = self._contexts[1]
+            if key in answers:
+                answers[key] = answers.pop(key)  # The most recent last: the oldest leaves first.
+                return answers[key]
+        answer = sessions.resolve(model, harness_id, folder)
+        with self.lock:
+            if self._contexts[0] is model:
+                answers[key] = answer
+                if len(answers) > CONTEXT_CACHE:
+                    del answers[next(iter(answers))]
+        return answer
 
     def snapshot(self):
         issues, signals, _ = self._annotated()
         opened = [root['path'] for root in self.model['roots']]
         return {**self.model, 'issues': issues, 'signals': signals, 'stats': interface_stats(self.model['stats']),
-                'alwaysLoaded': self._always_loaded(),
                 'notes': self.state.get('notes', {}), 'restoreErrors': self.restore_errors,
                 'savedCases': [{'path': path, 'name': Path(path).name or path, 'available': self._available(path),
                                 'notes': sum(1 for key in self._own_notes(path) if self.state['notes'][key])}
@@ -281,7 +313,7 @@ class Workspace:
         return {root: stored[root] for root in opened if stored.get(root)}
 
     def _editing(self):
-        """The grants of the opened roots whose editing is not refused now: {root: {at}}."""
+        """The grants of the opened roots and list bases whose editing is not refused now: {root: {at}}."""
         return editing.honored(self.model, self.state.get(EDITING, {}), self._state_dirs())
 
     def _state_dirs(self):
@@ -290,9 +322,11 @@ class Workspace:
         return [self.state_dir, default_state_dir()] + ([legacy] if os.path.isdir(legacy) else [])
 
     def enable_editing(self, root):
-        """Enable editing on the opened `root` until it is disabled or the project forgotten; returns {editing}.
+        """Enable editing on the opened `root`, or on the base of a list outside the projects (`model.external`),
+        until it is disabled or the project forgotten; returns {editing}.
 
-        Only the app state changes. Enabling again replaces the grant, with the identity of the folder there now.
+        Only the app state changes. Enabling again replaces the grant, with the identity of the folder there now
+        and the kind of folder it is (`listed`). A base is no project: no project's forgetting takes its grant.
         """
         record = editing.grant(self.model, root, self._state_dirs())
         state = {**self.state, EDITING: {**self.state.get(EDITING, {}), root: {'at': readings.now(), **record}}}
@@ -351,6 +385,7 @@ class Workspace:
         reopening the root keeps it. Only `adopt_reference` advances it.
         `fresh` holds the store status of the roots whose reference was set here.
         """
+        model = opened_only(model)  # the delta compares the projects alone: the home folder never changes it
         current = readings.read(model, readings.now())
         references, fresh = dict(self.references), {}
         for root, compact in current.items():
@@ -446,7 +481,7 @@ class Workspace:
         if not self.current:
             raise ValueError(say('Open a folder before saving the scan.'))
         references = {**self.references, **{root: {**compact, 'origin': 'user'} for root, compact in self.current.items()}}
-        self.references, self.delta = references, readings.compare(references, self.current, self.model)
+        self.references, self.delta = references, readings.compare(references, self.current, opened_only(self.model))
         # A new reference replaces the warnings about the one it replaces.
         self.reference_status.update({root: {'saved': None, 'warnings': []} for root in self.current})
         self._persist(list(self.current), update=True)
@@ -472,7 +507,7 @@ class Workspace:
         path = self._path(path, strict=True)
         previous, errors = self._available_roots([] if replace else [r['path'] for r in self.model['roots']])
         roots = list(dict.fromkeys(previous + [path]))
-        model = scan(roots)
+        model = self._scan(roots)
         saved = list(dict.fromkeys(self.state['savedCases'] + [path]))
         return self._commit(model, saved, errors)
 
@@ -480,7 +515,7 @@ class Workspace:
         path = self._path(path)
         roots = [r['path'] for r in self.model['roots'] if r['path'] != path]
         roots, errors = self._available_roots(roots)
-        return self._commit(scan(roots), self.state['savedCases'], errors)
+        return self._commit(self._scan(roots), self.state['savedCases'], errors)
 
     def forget(self, path, notes=False, close=False):
         """Take a saved project out of the app: off the saved list, with its Changes baseline, its marks of
@@ -501,7 +536,7 @@ class Workspace:
             if not close:
                 raise ValueError(say('Close the project before removing it from the saved list.'))
             roots, errors = self._available_roots([root for root in opened if root != path])
-            model = scan(roots)
+            model = self._scan(roots)
         expected = {root: entries for root, entries in self.state.get('expected', {}).items() if root != path}
         changes = {'expected': expected}
         if notes:
@@ -511,8 +546,20 @@ class Workspace:
         if path in self.state.get(REFUSALS, {}):
             changes[REFUSALS] = {root: item for root, item in self.state[REFUSALS].items() if root != path}
         # Forgetting also disables editing in the project; closing keeps it enabled.
-        if path in self.state.get(EDITING, {}):
-            changes[EDITING] = {root: item for root, item in self.state[EDITING].items() if root != path}
+        # The bases of memory and of a folder above that no open project links to any more lose their permission
+        # too; those of the user (`~/.claude`, `~/.codex`…) stay.
+        linked = {item['path'] for item in model.get('external', ()) if item['role'] in {'memory', 'above'} and item['linkedTo']}
+        held = {item['path'] for item in self.model.get('external', ()) if item['role'] in {'memory', 'above'}}
+        if any(root != path for root in self.state.get(EDITING, {})):
+            # A closed project has no bases in the model: read what it links to, alone.
+            try:
+                held |= {item['path'] for item in self._scan([path]).get('external', ()) if item['role'] in {'memory', 'above'}}
+            except (OSError, ValueError):
+                pass
+        stale = held - linked
+        grants = {root: item for root, item in self.state.get(EDITING, {}).items() if root != path and root not in stale}
+        if grants != self.state.get(EDITING, {}):
+            changes[EDITING] = grants
         snapshot = self._commit(model, [saved for saved in self.state['savedCases'] if saved != path], errors, changes)
         self.references.pop(path, None)
         self.reference_status.pop(path, None)
@@ -525,7 +572,7 @@ class Workspace:
 
     def refresh(self):
         roots, errors = self._available_roots([r['path'] for r in self.model['roots']])
-        return self._commit(scan(roots), self.state['savedCases'], errors)
+        return self._commit(self._scan(roots), self.state['savedCases'], errors)
 
     def reorder(self, order):
         """Persist the new order of the opened roots; only an exact permutation of the opened ones is accepted.
@@ -552,10 +599,12 @@ class Workspace:
         if order == current:
             return self.snapshot()
         roots, errors = self._available_roots(order)
-        return self._commit(scan(roots), self.state['savedCases'], errors)
+        return self._commit(self._scan(roots), self.state['savedCases'], errors)
 
     def note(self, node, body):
-        if node not in {n['id'] for n in self.model['nodes']}:
+        # Only a node of the projects' own reading: a path that only a file outside them named (a placeholder of
+        # the memory) is never kept in the state.
+        if node not in {n['id'] for n in opened_only(self.model)['nodes']}:
             raise ValueError(say('File outside the workspace.'))
         if not isinstance(body, str) or len(body) > 20000:
             raise ValueError(say('A note must have up to 20,000 characters.'))
@@ -601,8 +650,14 @@ class Workspace:
         if not record or record['status'] != 'resolved' or record['kind'] == 'directory':
             raise ValueError(say('This item is not an available local file.'))
         path = Path(node)
+        listed = record.get('listRoot')
+        # A file of a list outside the projects: only Markdown. The text of a JSON comes through editing alone,
+        # with the permission of its base; that of a TOML, never.
+        if listed is not None and path.suffix.lower() not in LIST_TEXT:
+            raise ContentRefused('external-config', say('Outside the open projects, only the text of Markdown files is shown.'))
         resolved = path.resolve(strict=True)
-        if resolved != path or not any(within(resolved, Path(r['path'])) for r in self.model['roots']):
+        places = [listed] if listed is not None else [r['path'] for r in self.model['roots']]
+        if resolved != path or not any(within(resolved, Path(place)) for place in places):
             raise ValueError(say('Target changed or outside the workspace. Rescan the folder.'))
         with open_regular_file(path) as stream:
             data = stream.read(1024 * 1024 + 1)

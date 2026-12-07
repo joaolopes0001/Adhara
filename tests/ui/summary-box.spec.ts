@@ -46,7 +46,7 @@ test('Summary: the button of the top bar opens the box under it, with the tabs a
   await expect(box).toBeVisible();
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   await expect(box.getByRole('tab', { name: 'Leitura', exact: true })).toBeFocused();
-  await expect(box.getByRole('tab')).toHaveText(['Leitura', 'Carregado', 'Referências']);
+  await expect(box.getByRole('tab')).toHaveText(['Leitura', 'Referências']);
   // Under the button, aligned to its right edge, inside the window.
   const [frame, anchor] = [(await box.boundingBox())!, (await button.boundingBox())!];
   expect(frame.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
@@ -128,19 +128,36 @@ test('Summary: a press inside the box, on a heading, a number, the title, the ed
   await close();
 });
 
-test('Summary: a link of a file closes the box and selects the file; the focus going to another control closes it, and back to the button it stays', async ({
-  page,
-}) => {
-  const { root, close, button, box } = await open(page);
+test('Summary: a link of a file closes the box and selects the file', async ({ page }) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-link-')), 'ligado');
+  writeTree(root, {
+    'CLAUDE.md': '# Ligado\n[x](x/f0.md)\n',
+    'x/f0.md': '# F0\n[y](../y/alvo.md)\n',
+    'y/alvo.md': '# Alvo\n',
+  });
+  const close = await openOnly(page, [root]);
+  await page.goto('/');
+  await enterProject(page, 'ligado');
+  await page.locator('.structure-open', { hasText: /^x$/ }).first().click();
+  const button = page.locator('.app-header').getByRole('button', { name: 'Resumo', exact: true });
+  const box = page.getByRole('dialog', { name: 'Resumo · ligado' });
   // The file of a list: the box closes, the file is selected.
   await button.click();
-  await box.getByRole('tab', { name: 'Carregado', exact: true }).click();
-  await box.getByRole('button', { name: 'AGENTS.md', exact: true }).click();
+  await box.getByRole('tab', { name: 'Referências', exact: true }).click();
+  await summaryRow(page, 'leave').getByRole('button').click();
+  await box.locator('[data-row^="edge-"]').first().getByRole('button').first().click();
   await expect(box).toHaveCount(0);
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveAttribute(
     'title',
-    join(root, 'AGENTS.md'),
+    join(root, 'x/f0.md'),
   );
+  await close();
+});
+
+test('Summary: the focus going to another control closes the box, and back to the button it stays', async ({
+  page,
+}) => {
+  const { close, button, box } = await open(page);
   await button.click();
   await box.getByRole('tab', { name: 'Referências', exact: true }).click();
   const link = summaryRow(page, 'unresolved').getByRole('button');
@@ -234,7 +251,7 @@ const cutTexts = (page: Page) =>
       }),
   );
 
-test('Summary: what the box cuts (the extensions read, the places a folder is referenced from, the path of a hook) ends in an ellipsis and is whole in its tooltip', async ({
+test('Summary: what the box cuts (the extensions read, the places a folder is referenced from) ends in an ellipsis and is whole in its tooltip', async ({
   page,
 }) => {
   const base = mkdtempSync(join(tmpdir(), 'aae-summary-cut-'));
@@ -270,7 +287,7 @@ test('Summary: what the box cuts (the extensions read, the places a folder is re
   const box = page.getByRole('dialog', { name: 'Resumo · corte' });
   await button.click();
   const seen: string[] = [];
-  for (const tab of ['Leitura', 'Carregado', 'Referências']) {
+  for (const tab of ['Leitura', 'Referências']) {
     await box.getByRole('tab', { name: tab, exact: true }).click();
     for (const cut of await cutTexts(page)) {
       expect(cut.ellipsis, `${tab}: ${cut.text}`).toBe(true);
@@ -281,7 +298,6 @@ test('Summary: what the box cuts (the extensions read, the places a folder is re
   // The texts that were cut without a tooltip must be among them.
   expect(seen.some((text) => text.startsWith('.md .markdown'))).toBe(true);
   expect(seen.some((text) => text.startsWith('escritas em outros arquivos'))).toBe(true);
-  expect(seen.some((text) => text.includes('um-script-que-nao-existe-aqui.sh'))).toBe(true);
   await close();
 });
 
@@ -312,24 +328,25 @@ test.describe('at 749×396', () => {
   }) => {
     const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-long-')), 'longo');
     const files = Object.fromEntries(
-      Array.from({ length: 12 }, (_, index) => [`docs/d${index}.md`, `# D${index}\n`]),
+      Array.from({ length: 12 }, (_, index) => [
+        `x/d${index}.md`,
+        `# D${index}\n[y](../y/alvo.md)\n`,
+      ]),
     );
-    writeTree(root, {
-      'CLAUDE.md': `# Longo\n${Object.keys(files)
-        .map((path) => `@${path}`)
-        .join('\n')}\n`,
-      ...files,
-    });
+    writeTree(root, { 'CLAUDE.md': '# Longo\n[x](x/d0.md)\n', 'y/alvo.md': '# Alvo\n', ...files });
     const close = await openOnly(page, [root]);
     await page.goto('/');
     await enterProject(page, 'longo');
+    await page.locator('.structure-open', { hasText: /^x$/ }).first().click();
     const button = page.locator('.app-header').getByRole('button', { name: 'Resumo', exact: true });
     const box = page.getByRole('dialog', { name: 'Resumo · longo' });
     await button.click();
-    await box.getByRole('tab', { name: 'Carregado', exact: true }).click();
-    await expect(box.locator('.summary-row')).toHaveCount(13);
+    await box.getByRole('tab', { name: 'Referências', exact: true }).click();
+    await summaryRow(page, 'leave').getByRole('button').click();
+    const rows = box.locator('[data-row^="edge-"]');
+    await expect(rows).toHaveCount(12);
     expect(await box.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-    const last = box.locator('.summary-row').last();
+    const last = rows.last();
     await last.scrollIntoViewIfNeeded();
     const [frame, row] = [(await box.boundingBox())!, (await last.boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(frame.y);

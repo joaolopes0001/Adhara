@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { setLanguage } from '../../src/i18n';
+import { getLanguage, setLanguage } from '../../src/i18n';
 import { ptBR, ptBRServer } from '../../src/i18n/pt-BR';
 import { shortText } from '../../src/observations';
 import { messageText, serverFact, serverText, wordPhrase } from '../../src/serverText';
@@ -104,13 +104,14 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
   expect(serverFact(item, 'toString')).toBeUndefined();
 });
 
-/** `action` with the interface in `language`, then back in English. */
+/** `action` with the interface in `language`, then back in the language it was in. */
 function inLanguage<T>(language: 'en' | 'pt', action: () => T): T {
+  const before = getLanguage();
   setLanguage(language);
   try {
     return action();
   } finally {
-    setLanguage('en');
+    setLanguage(before);
   }
 }
 const placeholders = (phrase: string) =>

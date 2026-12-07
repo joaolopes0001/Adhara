@@ -20,9 +20,10 @@ import {
   hunks,
   lineColumn,
   notEditable,
+  editRoot,
   observationKey,
-  ownerRoot,
   placeAt,
+  placeName,
   previousText,
   settleUnknown,
   shouldReread,
@@ -34,6 +35,9 @@ import { issueInfo, projectPath } from './observations';
 import type { Tone } from './observations';
 import type { EditText, FileNode, Issue, Model } from './types';
 import { Modal } from './Dialogs';
+import { codeLanguage, codeSpans, jsonError, jsonLine } from './codeText';
+import type { JsonError } from './codeText';
+import { codeKey } from './codeKeys';
 import './editor.css';
 
 /** What the state line of the editor says after a save, an undo or a failed attempt. */
@@ -356,7 +360,7 @@ export function useEditing(context: EditingContext) {
   /** Starts editing: the permission first when the project has none; then the editor, at the line shown. */
   async function start(path: string) {
     const model = ctx.current.model;
-    const root = model && ownerRoot(model.roots, path);
+    const root = model && editRoot(model, path);
     if (!model || !root) return;
     focusing.current.add(path);
     setRefusals(({ [path]: _, ...rest }) => rest);
@@ -727,7 +731,7 @@ export function useEditing(context: EditingContext) {
 
   async function disable(root: string) {
     const left = pendingIn([root]);
-    const name = ctx.current.model?.roots.find((item) => item.path === root)?.name ?? root;
+    const name = placeName(ctx.current.model, root);
     if (
       left.length &&
       !(await ask(
@@ -756,7 +760,7 @@ export function useEditing(context: EditingContext) {
     if (!left.length) return true;
     const model = ctx.current.model;
     const names = [...new Set(left.map((draft) => draft.root))]
-      .map((root) => model?.roots.find((item) => item.path === root)?.name ?? root)
+      .map((root) => placeName(model, root))
       .join(', ');
     return ask(
       action === 'remove' ? t('Close the project?') : t('Switch projects?'),
@@ -1051,11 +1055,16 @@ export function EditButton({
   const reason = !why
     ? ''
     : why.reason === 'type'
-      ? why.extension
-        ? t('{extension} is not editable here: the app edits Markdown', {
-            extension: why.extension,
+      ? why.extension === '.json'
+        ? t('{name} is not editable here: of the JSON files, the app edits {names}', {
+            name: node.name,
+            names: (limits.names ?? []).join(', '),
           })
-        : t('A file without extension is not editable here: the app edits Markdown')
+        : why.extension
+          ? t('{extension} is not editable here: the app edits Markdown and some JSON', {
+              extension: why.extension,
+            })
+          : t('A file without extension is not editable here: the app edits Markdown and some JSON')
       : why.reason === 'size'
         ? t('Larger than {size}: not editable here', { size: sizeText(why.maxBytes) })
         : why.reason === 'symlink'
@@ -1178,7 +1187,9 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
             'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Editing respects that list too.',
           );
     case 'not-editable-type':
-      return t('The app edits only Markdown documents (.md and .markdown).');
+    case 'invalid-json':
+      // The server's sentence names the files, or the line and column.
+      return server || t('The server refused the save.');
     case 'not-regular':
       return t(
         'On disk, this path is not a regular file or goes through a symbolic link. Rescan the projects.',
@@ -1247,6 +1258,8 @@ let held:
   | undefined;
 /** The space above the first line of the editor's text (its padding), as in the read-only text. */
 const TEXT_TOP = 8;
+/** How long typing pauses before a new JSON error is marked (a fixed one leaves at once). */
+const SYNTAX_PAUSE = 400;
 /** Called before the text turns into its changes or back: the editor of each path notes the line in view. */
 const markHolds = new Map<string, () => void>();
 /** Called before the editor closes: it notes the line in view before the read-only text is drawn. */
@@ -1640,7 +1653,9 @@ function shortRefusal({ code }: Refused, t: Translate): { text: string; fix?: 'r
     case 'protected':
       return { text: t('Protected path') };
     case 'not-editable-type':
-      return { text: t('Only Markdown is editable') };
+      return { text: t('Not an editable type') };
+    case 'invalid-json':
+      return { text: t('Invalid JSON; nothing saved') };
     case 'not-regular':
       return { text: t('Not a regular file on disk'), fix: 'rescan' };
     case 'hardlink':
@@ -1675,6 +1690,10 @@ function shortRefusal({ code }: Refused, t: Translate): { text: string; fix?: 'r
       return { text: t('The server refused the save') };
   }
 }
+
+/** Where a JSON text stops being valid, as the state line says it. */
+const syntaxText = ({ line, column }: JsonError, t: Translate) =>
+  t('Invalid JSON: line {line}, column {column}', { line: String(line), column: String(column) });
 
 /** One part of the state line after its first sentence: more of the sentence, or an action. */
 type Piece = {
@@ -1715,6 +1734,8 @@ const EditorStatus = memo(function EditorStatus({
   onMotive,
   menu,
   changes,
+  syntax,
+  unchecked,
 }: {
   editing: Editing;
   draft: Draft;
@@ -1725,6 +1746,10 @@ const EditorStatus = memo(function EditorStatus({
   menu: MenuRender;
   /** The changes the text shows, whose count the sentence says. */
   changes?: Diff;
+  /** Where the text stops being JSON, in a file that was strict JSON on disk. */
+  syntax?: JsonError | null;
+  /** A JSON file that was not strict JSON on disk: saved without a check. */
+  unchecked?: boolean;
 }) {
   const { t, plural } = useI18n();
   const { copy, copied, failed } = useCopy();
@@ -1735,7 +1760,13 @@ const EditorStatus = memo(function EditorStatus({
   let lead: ReactNode = null;
   let leadTitle = '';
   const pieces: Piece[] = [];
-  const text = (key: string, priority: number, label: string, title?: string, partOf?: 'warning') =>
+  const text = (
+    key: string,
+    priority: number,
+    label: string,
+    title?: string,
+    partOf?: 'warning' | 'problem',
+  ) =>
     pieces.push({
       key,
       kind: 'text',
@@ -1827,6 +1858,12 @@ const EditorStatus = memo(function EditorStatus({
   } else if (draft.nothing || !outcome) {
     // Save with nothing new: said in place of the last outcome, whose undo stays.
     if (draft.nothing) lead = t('Nothing new to save');
+    else if (unchecked) {
+      lead = t('Not strict JSON: saved without a check');
+      leadTitle = t(
+        'The file on disk is not strict JSON (a comment or a trailing comma, say), so the app saves it without checking its syntax.',
+      );
+    }
     saveActions();
   } else if (outcome.kind === 'saved' && draft.dirty) {
     // Text typed after the save (or while it ran): never "saved" over text newer than the disk.
@@ -2014,6 +2051,16 @@ const EditorStatus = memo(function EditorStatus({
         tone = 'problem';
         const short = shortRefusal(outcome.refused, t);
         lead = short.text;
+        // The place the server refused, as the editor finds it in the same text.
+        const found =
+          outcome.refused.code === 'invalid-json' && codeLanguage(draft.name) === 'json'
+            ? jsonError(draft.text)
+            : null;
+        if (found) {
+          lead = t('Not saved');
+          text('syntax', 9.5, syntaxText(found, t), undefined, 'problem');
+          partTone = true;
+        }
         leadTitle = refusedText(outcome.refused, t);
         if (short.fix === 'rescan')
           action('reread', 10, t('Rescan'), RefreshCw, () => void editing.rescan());
@@ -2021,6 +2068,15 @@ const EditorStatus = memo(function EditorStatus({
         break;
       }
     }
+  // Where the text stops being JSON, next to what the line says (alone, when it says nothing).
+  if (syntax && !draft.busy && !draft.conflict && !pieces.some((piece) => piece.key === 'syntax')) {
+    tone = 'problem';
+    if (lead === null) lead = syntaxText(syntax, t);
+    else {
+      partTone = true;
+      text('syntax', 9.5, syntaxText(syntax, t), undefined, 'problem');
+    }
+  }
   // With the changes in view, the count is always that of their signs, whatever the sentence.
   if (changes && !pieces.some((piece) => piece.key === 'count'))
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
@@ -2301,6 +2357,27 @@ function DraftEditor({
   text.current = draft.text;
   const [numbered, setNumbered] = useState({ from: 0, to: 0, version: 0 });
   const [cursorLine, setCursorLine] = useState(-1);
+  // A JSON file: its text drawn in a layer behind the field, and where it stops being JSON. The check
+  // follows the server's rule: only a file that was strict JSON on disk must stay so.
+  const code = codeLanguage(draft.name) === 'json';
+  const unchecked = useMemo(
+    () => code && jsonError(draft.baseText) !== null,
+    [code, draft.baseText],
+  );
+  const [invalid, setInvalid] = useState<JsonError | null>(() =>
+    code && !unchecked ? jsonError(draft.text) : null,
+  );
+  useEffect(() => {
+    const found = code && !unchecked ? jsonError(draft.text) : null;
+    // A fixed text clears the mark at once; a new error shows after a pause in typing.
+    if (!found) return void setInvalid(null);
+    const timer = setTimeout(() => setInvalid(found), SYNTAX_PAUSE);
+    return () => clearTimeout(timer);
+  }, [code, unchecked, draft.text]);
+  const keys = useRef({ escaped: false });
+  const codeOn = useRef(code);
+  codeOn.current = code;
+  const [coded, setCoded] = useState({ from: 0, to: 0 });
   // The text with its changes, drawn in rows (only those around the view).
   const marks = !!draft.marks;
   // While a save or an undo runs, the text keeps showing what it showed (the pair changes once it ends).
@@ -2390,6 +2467,16 @@ function DraftEditor({
         ? previous
         : { from, to, version: previous.version + 1 },
     );
+    if (codeOn.current)
+      // The text of a JSON file, as the rows of the changes: three views, drawn again near their edge.
+      setCoded((previous) =>
+        !changed && previous.from <= from && previous.to >= to
+          ? previous
+          : {
+              from: map.current.lineAt(place.top - origin - room),
+              to: map.current.lineAt(place.bottom - origin + room) + 1,
+            },
+      );
     setCursorLine(map.current.lineOf(selection.current.start));
   }, []);
   // After each change of the text (a key, an undo) and each switch, before the screen is drawn.
@@ -2660,7 +2747,7 @@ function DraftEditor({
       aria-label={t('Editor of {name}', { name: draft.name })}
     >
       <div
-        className="editor-lines"
+        className={`editor-lines${code && !marks ? ' is-coded' : ''}`}
         style={{ '--line-digits': String(draft.text.split('\n').length).length } as CSSProperties}
       >
         {/* The numbers of the lines in view, at the top of each line as the map measured it (a line
@@ -2672,11 +2759,36 @@ function DraftEditor({
               return (
                 <span
                   key={index}
-                  className={index === cursorLine ? 'is-current' : undefined}
+                  className={
+                    invalid?.line === index + 1
+                      ? 'is-error'
+                      : index === cursorLine
+                        ? 'is-current'
+                        : undefined
+                  }
                   style={{ top: map.current.tops[index] }}
                 >
                   {index + 1}
                 </span>
+              );
+            })}
+          </div>
+        )}
+        {/* The text of a JSON file, in the same letter and wrapping as the field, whose own letters are
+            transparent: the field draws only the caret and the selection. Only the lines around the view. */}
+        {code && !marks && (
+          <div className="editor-code" aria-hidden="true">
+            {Array.from({ length: Math.max(0, coded.to - coded.from) }, (_, offset) => {
+              const index = coded.from + offset;
+              const line = map.current.lines[index] ?? '';
+              return (
+                <div key={index} style={{ top: map.current.tops[index] }}>
+                  {codeSpans(
+                    line,
+                    jsonLine(line),
+                    invalid?.line === index + 1 ? invalid.column - 1 : undefined,
+                  )}
+                </div>
               );
             })}
           </div>
@@ -2694,7 +2806,7 @@ function DraftEditor({
         )}
         <textarea
           ref={area}
-          className={`editor-text${marks ? ' is-behind' : ''}`}
+          className={`editor-text${marks ? ' is-behind' : code ? ' is-coded' : ''}`}
           aria-hidden={marks || undefined}
           tabIndex={marks ? -1 : undefined}
           readOnly={marks}
@@ -2711,6 +2823,10 @@ function DraftEditor({
             }));
             setTypedOver(draft.outcome);
             track();
+          }}
+          onKeyDown={(event) => {
+            if (code && !marks && codeKey(event, event.currentTarget, keys.current))
+              event.preventDefault();
           }}
           onSelect={track}
           onKeyUp={track}
@@ -2729,6 +2845,8 @@ function DraftEditor({
             onMotive={toMotive}
             menu={menu}
             changes={marks ? diff : undefined}
+            syntax={invalid}
+            unchecked={unchecked}
           />,
           foot,
         )}
@@ -2912,7 +3030,7 @@ function ConflictDialog({ editing, draft }: { editing: Editing; draft: Draft }) 
 
 /** The dialogs of editing, all with the app's `Modal`: the safe button focused, Esc cancels. */
 export function EditingDialogs({ editing }: { editing: Editing }) {
-  const { t, plural } = useI18n();
+  const { t, plural, rich } = useI18n();
   const resolving = useSyncExternalStore(editing.store.subscribe, editing.store.resolveKey);
   const conflict = useSyncExternalStore(editing.store.subscribe, () =>
     resolving ? editing.store.get(resolving.split('\n')[0]) : undefined,
@@ -2931,13 +3049,24 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
   const limits = editLimits();
   const model = editing.model;
   const pending = editing.store.list().filter((draft) => draft.dirty);
+  // Outside the projects, only the editor shows the whole text of a JSON file, where a harness may keep a token.
+  const credentials =
+    !!permission &&
+    !!model &&
+    !!limits &&
+    !model.roots.some((root) => root.path === permission.root) &&
+    model.nodes.some(
+      (node) =>
+        node.listRoot === permission.root &&
+        node.name.toLowerCase().endsWith('.json') &&
+        !notEditable(node, limits),
+    );
   return (
     <>
       {permission && model && limits && (
         <Modal
           title={t('Allow the app to save the documents of {project}?', {
-            project:
-              model.roots.find((root) => root.path === permission.root)?.name ?? permission.root,
+            project: placeName(model, permission.root),
           })}
           onClose={editing.dialogs.cancelPermission}
         >
@@ -2945,14 +3074,24 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
             <p>
               {plural(
                 editableCount(model.roots, model.nodes, permission.root, limits),
-                'Up to {count} Markdown file, which may hold instructions, commands or skills: what is saved in it applies to the agents and can make them run commands.',
-                'Up to {count} Markdown files, and some are instructions, commands or skills: what is saved in them applies to the agents and can make them run commands.',
+                'Up to {count} Markdown or JSON file, which may hold instructions, commands, skills or hooks: what is saved in it applies to the agents and can make them run commands.',
+                'Up to {count} Markdown or JSON files, and some are instructions, commands, skills or hooks: what is saved in them applies to the agents and can make them run commands.',
               )}
             </p>
             <p>
-              {t(
-                'Editing stays on in this project until you turn it off in the bottom bar; the app keeps no earlier versions, so use Git for history.',
-              )}
+              {model.roots.some((root) => root.path === permission.root)
+                ? t(
+                    'Editing stays on in this project until you turn it off in the bottom bar; the app keeps no earlier versions, so use Git for history.',
+                  )
+                : rich(
+                    'Editing stays on in <path>{folder}</path> until you turn it off in the bottom bar; the app keeps no earlier versions.',
+                    {
+                      folder: permission.root,
+                      path: (chunks) => <code className="edit-dialog-path">{chunks}</code>,
+                    },
+                  )}
+              {credentials &&
+                ` ${t('JSON files here can hold credentials, and the editor shows their whole text.')}`}
             </p>
             {permission.refused && <RefusalNote refused={permission.refused} />}
           </div>
@@ -3049,6 +3188,8 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
 
 /** The projects with editing on and the unsaved count, as the bottom bar says them. */
 export function editingStatus(editing: Editing, model: Model | undefined) {
-  const on = (model?.roots ?? []).filter((root) => model?.editing[root.path]);
+  const on = [...(model?.roots ?? []), ...(model?.external ?? [])]
+    .filter((root) => model?.editing[root.path])
+    .map((root) => ({ path: root.path, name: placeName(model, root.path) }));
   return { on, pending: editing.pending.length };
 }

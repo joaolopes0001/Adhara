@@ -3,7 +3,11 @@
 `read_for_edit` and `save` follow one numbered sequence (the step numbers in the
 comments). Before touching the disk: the path must be a resolved file node of the
 current reading, strictly below an opened root and outside the folders that root does
-not read; a file named like the protection list is never editable; only Markdown is.
+not read, or a listed file of a base outside the projects (`model.external`: a user
+folder of a harness, a project's memory, a folder above a project), which the walk of
+that list alone gave; a file named like the protection list is never editable; only
+Markdown and the JSON files named in `JSON_NAMES` are. A save never makes a JSON file worse: when the text on disk is
+strict JSON, the new one must be too.
 Protection is checked by path and by identity: `(st_dev, st_ino)` of every folder
 pinned from `/` and of the file are compared with the protected entries and the state
 directories, so a bind mount of a protected entry itself, or of a state directory, is
@@ -42,13 +46,16 @@ the name, in the meantime). Otherwise, after a rename that is known to have happ
 nothing is a refusal: a failed fsync of the folder, or a rename that happened but
 reported an error, becomes `durable: False`.
 
-`read_for_edit` and `save` take `root`, the opened root under which the caller says
-editing applies, and check only its containment. The permission is decided around
-them: `grant` checks a root before editing is enabled on it and returns the identity
-the grant records; `granting_root` chooses, for a path, the root whose grant applies
-(the most specific opened root that contains it, which needs a grant of its own, for the
-same folder that was there when the grant was given, never `/`, the home folder or a
-folder above it); `honored` says which grants of the opened roots are not refused now.
+`read_for_edit` and `save` take `root`, the opened root or list base under which the
+caller says editing applies, and check only its containment. The permission is decided
+around them: `grant` checks a root before editing is enabled on it and returns the
+identity the grant records, and whether it was given to a list base (`listed`);
+`granting_root` chooses, for a path, the root whose grant applies (the most specific
+opened root or list base that contains it, which needs a grant of its own, for the same
+folder that was there when the grant was given and of the same kind, never `/`, the home
+folder or a folder above it); `honored` says which grants of the opened roots and list
+bases are not refused now. A system folder (managed policy) is never a list base, so it
+is never editable.
 `state_dirs` are the app state directories (configured, default and, when it is there, that of 1.0.0). Callers hold the
 workspace lock. The reader modules are imported, never changed.
 """
@@ -57,6 +64,7 @@ from __future__ import annotations
 import errno
 import fcntl
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -74,7 +82,10 @@ except ImportError:
     from scanner import EXCLUDED, account_home, below, within
     from texts import of, say
 
-EDITABLE = frozenset({'.md', '.markdown'})  # Editable types: the one product choice in the core.
+EDITABLE = frozenset({'.md', '.markdown', '.mdc'})  # Editable types: the one product choice in the core.
+# Editable JSON, by exact name. To become the JSON files a harness table names (server/harness.py).
+JSON_NAMES = frozenset({'settings.json', 'settings.local.json', '.mcp.json', 'mcp.json', 'hooks.json',
+                        'mcp_config.json', 'permissions.json', 'sandbox.json'})
 MAX_BYTES = 256 * 1024
 # Never editable, in any folder and whatever EDITABLE holds; compared without case.
 RESERVED_NAMES = frozenset({STATE_FILE.casefold()})
@@ -110,12 +121,18 @@ WIDE = say('Editing cannot be turned on in the system root, the home folder or a
            'the documents and agent settings of every project. Open the project folder and turn editing on there.')
 CHANGED = say('The folder at this path is not the same as when editing was turned on in it. If this is the right project, '
               'turn editing on again.')
+# A grant names the kind of folder it was given to: opening a list base as a project, or the reverse, never carries it.
+NOW_LISTED = say('Editing was turned on in this folder when it was an open project. It is now read as a folder outside '
+                 'the projects, which needs its own permission: turn editing on again.')
+NOW_OPENED = say('Editing was turned on in this folder when it was read as a folder outside the projects. It is now an '
+                 'open project, which needs its own permission: turn editing on again.')
 MESSAGES = {
     'edit-not-granted': say('Editing is not on in the open project that contains this file.'),
     'not-in-workspace': say('This path is not a file of the current scan of this project. Rescan the projects.'),
     'app-state': say('Files of the app state are not editable.'),
     'protected': say('{protected} Editing respects that list too.', protected=PROTECTED_MESSAGE),
-    'not-editable-type': say('The app edits only Markdown documents (.md and .markdown).'),
+    'not-editable-type': say('The app edits only Markdown documents (.md, .markdown and .mdc) and these JSON files: {names}.',
+                             names=', '.join(sorted(JSON_NAMES))),
     'not-regular': say('On disk, this path is not a regular file or goes through a symbolic link. Rescan the projects.'),
     'hardlink': say('The file has more than one name (a hard link); saving would split the names.'),
     'other-owner': say('The file belongs to another user.'),
@@ -180,30 +197,75 @@ def _available(root):
         return False
 
 
-def _opened(model, root):
-    return isinstance(root, str) and root in {item['path'] for item in model['roots']}
+def _bases(model):
+    """The bases of the lists outside the projects; never an opened root (`scanner.with_external`)."""
+    return [item['path'] for item in model.get('external') or ()]
+
+
+def _listed(model, root):
+    """True for a list base, False for an opened root, None for any other value."""
+    if not isinstance(root, str):
+        return None
+    if root in {item['path'] for item in model['roots']}:
+        return False
+    return True if root in _bases(model) else None
 
 
 def _target(model, root, path):
-    """Steps 1 to 7, without touching the disk: an editable file node strictly below an opened root."""
+    """Steps 1 to 7, without touching the disk: an editable file node strictly below an opened root, or a listed
+    file of a list base."""
     if not isinstance(path, str) or not os.path.isabs(path) or '\x00' in path or os.path.normpath(path) != path:  # 1
         raise Refusal('not-in-workspace')
-    if not _opened(model, root):  # 2
+    listed = _listed(model, root)
+    if listed is None:  # 2
         raise Refusal('not-in-workspace', say('The project is not open. Rescan the projects.'))
     relative = below(path, root)  # 3
     if relative is None:
         raise Refusal('not-in-workspace')
+    # Under a base, only what its list gave is a file: a name the walk never looked at is not one, whatever the disk holds.
+    owner = root if listed else None
     if not any(node['id'] == path and node['status'] == 'resolved' and node['kind'] not in NOT_FILES
-               for node in model['nodes']):  # 4
+               and node.get('listRoot') == owner for node in model['nodes']):  # 4
         raise Refusal('not-in-workspace')
     if any(part in EXCLUDED for part in relative.split('/')):  # 5
         raise Refusal('not-in-workspace', say('The file is in a folder this project does not read.'))
     name = os.path.basename(path)
     if name.casefold() in RESERVED_NAMES:  # 6: before the type, so it holds whatever EDITABLE is
         raise Refusal('app-state', say('A file named {file} is never editable by the app, in any folder.', file=STATE_FILE))
-    if Path(name).suffix.lower() not in EDITABLE:  # 7
+    if Path(name).suffix.lower() not in EDITABLE and name not in JSON_NAMES:  # 7
         raise Refusal('not-editable-type')
     return name
+
+
+class _Constant(ValueError):
+    """NaN, Infinity or -Infinity, which Python reads and JSON does not have."""
+
+
+def _reject_constant(name):
+    raise _Constant(name)
+
+
+# A string, or one of those constants outside a string: the text before the constant is valid JSON.
+_CONSTANT = re.compile(r'"(?:[^"\\]|\\.)*"|(-?Infinity|NaN)')
+
+
+def json_error(text):
+    """Where `text` stops being strict JSON (RFC 8259, without NaN and Infinity): `(line, column)`, else None.
+
+    The column counts UTF-16 units, as the editor's cursor position does.
+    """
+    try:
+        # Numbers are not converted: a long integer is JSON, past Python's limit of digits too.
+        json.loads(text, parse_constant=_reject_constant, parse_int=len, parse_float=len)
+        return None
+    except json.JSONDecodeError as exc:
+        at = exc.pos
+    except _Constant:
+        at = next(match.start(1) for match in _CONSTANT.finditer(text) if match.group(1))
+    except RecursionError:
+        at = 0
+    start = text.rfind('\n', 0, at) + 1
+    return text.count('\n', 0, at) + 1, len(text[start:at].encode('utf-16-le')) // 2 + 1
 
 
 def _check_text(base_sha256, text):
@@ -564,6 +626,11 @@ def save(model, root, path, base_sha256, text, state_dirs):
         if new == data:  # Nothing to write; `durable` still says whether the folder is on disk.
             return {'path': path, 'sha256': previous, 'bytes': len(data), 'previousSha256': previous,
                     'unchanged': True, 'durable': _synced(parent_fd)}
+        if name in JSON_NAMES and json_error(current) is None:
+            error = json_error(text)
+            if error is not None:  # Never worse: a file that was strict JSON stays so; others are not checked.
+                raise Refusal('invalid-json', say('The text is not valid JSON: line {line}, column {column}. Nothing was saved.',
+                                                  line=str(error[0]), column=str(error[1])))
         candidate = f'.aae-edit-{secrets.token_hex(8)}.tmp'  # 18: short, so a 255-byte name still fits
         try:
             fd = os.open(candidate, TEMPORARY, 0o600, dir_fd=parent_fd)
@@ -738,7 +805,7 @@ def _too_wide(root, identity):
 
 def _checked_root(model, root, state_dirs):
     """`check_root`, returning the identity of the root as pinned from `/`."""
-    if not _opened(model, root) or not _available(root):
+    if _listed(model, root) is None or not _available(root):
         raise Refusal('not-in-workspace', say('The project is not open or not available. Rescan the projects.'))
     if _too_wide(root, _identity(root)):
         raise Refusal('edit-not-granted', WIDE)
@@ -749,7 +816,8 @@ def _checked_root(model, root, state_dirs):
 
 
 def check_root(model, root, state_dirs):
-    """Whether editing may be granted on `root`: opened, available, not too wide, not protected and not app state.
+    """Whether editing may be granted on `root`: an opened root or a list base, available, not too wide, not
+    protected and not app state.
 
     Too wide is `/`, the home folder or a folder above it. Every folder of its path, the
     root included, is compared by identity too. A root that only contains a protected
@@ -760,7 +828,8 @@ def check_root(model, root, state_dirs):
 
 
 def grant(model, root, state_dirs):
-    """What enabling editing on `root` records, `{dev, ino}`: `check_root`, then the identity of the folder checked.
+    """What enabling editing on `root` records, `{dev, ino}` and `listed: True` for a list base: `check_root`, then
+    the identity of the folder checked.
 
     A refusal because the root itself is protected also says what taking it off the list would allow.
     """
@@ -770,14 +839,18 @@ def grant(model, root, state_dirs):
         if exc.code == 'protected' and str(exc) == MESSAGES['protected']:
             raise Refusal('protected', say('{refusal} {trade}', refusal=of(exc), trade=PROTECTED_TRADE)) from None
         raise
-    return {'dev': dev, 'ino': ino}
+    return {'dev': dev, 'ino': ino, **({'listed': True} if _listed(model, root) else {})}
 
 
-def _grant_problem(root, record):
-    """None while the grant `record` of `root` holds; else why it does not."""
+def _grant_problem(root, record, listed):
+    """None while the grant `record` of `root`, now a list base when `listed`, holds; else why it does not."""
     identity = _identity(root)
     if identity is None:
         return say('The folder of this project no longer exists at this path. Rescan the projects.')
+    # Here, not only in `honored`: this decides the save. A permission given to the few listed files of a folder
+    # never opens all its documents once it is a project, and one given to a project never reaches a list.
+    if record.get('listed', False) != listed:
+        return NOW_LISTED if listed else NOW_OPENED
     if identity != (record['dev'], record['ino']):
         return CHANGED  # Another folder at the same path (a new clone, say) never inherits the grant.
     if _too_wide(root, identity):
@@ -786,54 +859,61 @@ def _grant_problem(root, record):
 
 
 def granting_root(model, editing, path):
-    """The opened root whose grant in `editing` ({root: {at, dev, ino}}) applies to `path`; else `edit-not-granted`.
+    """The opened root or list base whose grant in `editing` ({root: {at, dev, ino, listed?}}) applies to `path`;
+    else `edit-not-granted`.
 
-    The most specific opened root that contains `path` decides, and it needs a grant of
-    its own: the grant of an outer root never reaches a project opened inside it. The
-    containment is lexical; the core checks the rest with this root. A path that cannot be
-    a file of an opened root (not absolute and normalized, with `//` at the start, an
-    opened root itself, or under no opened root) is `not-in-workspace`, never an offer
-    to enable editing.
+    The most specific opened root or list base that contains `path` decides, and it needs a
+    grant of its own: the grant of an outer root never reaches a project opened inside it,
+    nor that of `~/.claude` the memory of a project below it. The containment is lexical;
+    the core checks the rest with this root (under a base, only its listed files). A path
+    that cannot be such a file (not absolute and normalized, with `//` at the start, a root
+    or base itself, or under none) is `not-in-workspace`, never an offer to enable editing.
     """
     if (not isinstance(path, str) or not os.path.isabs(path) or '\x00' in path or path.startswith('//')
             or os.path.normpath(path) != path):
         raise Refusal('not-in-workspace')
-    if any(item['path'] == path for item in model['roots']):
+    places = [item['path'] for item in model['roots']] + _bases(model)
+    if path in places:
         raise Refusal('not-in-workspace')
-    containing = [item['path'] for item in model['roots'] if below(path, item['path']) is not None]
+    containing = [place for place in places if below(path, place) is not None]
     if not containing:
         raise Refusal('not-in-workspace')
     root = max(containing, key=len)
+    listed = bool(_listed(model, root))
     if root not in editing:
         outer = [item for item in containing if item != root and item in editing]
         message = None
-        if outer:
+        if listed:
+            message = say('Editing is not on in {folder}, the folder outside the projects that holds this file.', folder=root)
+        elif outer:
             message = say('This file belongs to the open project {root}, which does not have editing on; editing turned on in '
                           '{outer} does not apply to a project opened inside it.', root=root, outer=max(outer, key=len))
         raise Refusal('edit-not-granted', message)
-    problem = _grant_problem(root, editing[root])
+    problem = _grant_problem(root, editing[root], listed)
     if problem:
         raise Refusal('edit-not-granted', problem)
     return root
 
 
 def honored(model, editing, state_dirs):
-    """The grants of the opened roots whose editing is not refused now: `{root: {at}}`.
+    """The grants of the opened roots and list bases whose editing is not refused now: `{root: {at}}`.
 
     A grant shows only while its root would still be granted (`check_root`: available, not
     too wide, not protected by path or identity, not app state, with a protection list that
-    is not broken) and is still the same folder. A root that only contains a protected
-    folder still shows; those files are refused one by one.
+    is not broken), is still the same folder and was given to the same kind of folder (a
+    project, or a list base). A root that only contains a protected folder still shows;
+    those files are refused one by one.
     """
     shown = {}
-    for item in model['roots']:
-        record = editing.get(item['path'])
-        if record is None:
+    places = [(item['path'], False) for item in model['roots']] + [(base, True) for base in _bases(model)]
+    for root, listed in places:
+        record = editing.get(root)
+        if record is None or record.get('listed', False) != listed:
             continue
         try:
-            identity = _checked_root(model, item['path'], state_dirs)
+            identity = _checked_root(model, root, state_dirs)
         except Refusal:
             continue
         if identity == (record['dev'], record['ino']):
-            shown[item['path']] = {'at': record['at']}
+            shown[root] = {'at': record['at']}
     return shown

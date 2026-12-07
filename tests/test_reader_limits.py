@@ -861,7 +861,7 @@ class GatesAndComparison(ReaderCase):
     """`--fail-on broken` keeps outside-root; an old report against a new one shows reclassified findings."""
 
     # The aae audit of this tree by the reader before the limit and syntax rules: `memoria/x.md` was broken.
-    OLD = {'version': 2, 'kind': 'audit', 'status': 'pass', 'roots': [{'path': '/antes/pacote', 'name': 'pacote'}],
+    OLD = {'version': 3, 'kind': 'audit', 'status': 'pass', 'roots': [{'path': '/antes/pacote', 'name': 'pacote'}],
            'metrics': {'partial': False}, 'scopeHash': None, 'suiteHash': None, 'contractHash': None,
            'findings': [{'id': 'a9d7a89da67b6f38', 'code': 'broken', 'severity': 'warning', 'message': 'Destino não encontrado: memoria/x.md',
                          'path': 'AGENTS.md', 'line': 2, 'target': 'memoria/x.md'},

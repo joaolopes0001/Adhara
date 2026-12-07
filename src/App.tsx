@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   Filter,
   Maximize2,
@@ -54,7 +64,7 @@ import {
   useWindowHeight,
   useWindowWidth,
 } from './layout';
-import { api, connect, loadModel, onReconnect, setExpected } from './api';
+import { ApiError, api, connect, editLimits, loadModel, onReconnect, setExpected } from './api';
 import { applyTheme, readTheme } from './theme';
 import type { Theme } from './theme';
 import { LANGUAGES, useI18n } from './i18n';
@@ -79,7 +89,9 @@ import { readFilters, writeFilters } from './mapFilters';
 import type { MapFilter } from './mapFilters';
 import {
   activeMode,
+  contextFolder,
   dirname,
+  shownView,
   viewFolder,
   viewFor,
   viewMode,
@@ -97,7 +109,9 @@ import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
 import HomeList from './HomeList';
 import { HelpDialog } from './Help';
 import { Tour, useTour } from './Tour';
-import { observationKey, targetRanges } from './editing';
+import { notEditable, observationKey, targetRanges } from './editing';
+import { codeLanguage, codeSpans, jsonLine, tomlLines } from './codeText';
+import { configFacts, conventionsText, cutLines, shownContext, withheldText } from './context';
 import {
   EditButton,
   EditingDialogs,
@@ -220,9 +234,41 @@ function markedText(text: string, ranges: [number, number][]) {
   return parts;
 }
 /**
+ * The inspector's text of a configuration file outside the projects: only the facts the scan read. Its
+ * text comes with the editor, after the permission of its base (`editable`).
+ */
+function ListedFacts({
+  facts,
+  editable,
+}: {
+  facts: ReturnType<typeof configFacts>;
+  editable: boolean;
+}) {
+  const { t } = useI18n();
+  if (!facts?.state && !facts?.lines.length)
+    return (
+      <div className="panel-empty" role="status">
+        <Code2 size={22} />
+        <span>{editable ? t('Text shown when editing') : t('No settings read')}</span>
+      </div>
+    );
+  return (
+    <ul className="listed-facts" aria-label={t('Facts read')}>
+      {facts.state && <li className="is-loss">{facts.state}</li>}
+      {facts.lines.map((line) => (
+        <li key={line}>
+          <code>{line}</code>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Read-only text of the inspector with numbered lines. Mounts the first 400 lines of a long text (up to
  * 1 MiB) and 400 more per request; a highlighted line beyond them is shown with the lines around it. The
- * destination written by the reference (`target`, in its `syntax`) is marked on that line. Memoized.
+ * destination written by the reference (`target`, in its `syntax`) is marked on that line. `cut`: the
+ * lines the harness of the Context view leaves out, after a 1 px line that says so. Memoized.
  */
 const SourcePreview = memo(function SourcePreview({
   path,
@@ -230,18 +276,23 @@ const SourcePreview = memo(function SourcePreview({
   line,
   target = '',
   syntax = '',
+  cut = null,
 }: {
   path: string;
   text: string;
   line: number;
   target?: string;
   syntax?: string;
+  cut?: { from: number; to: number } | null;
 }) {
   const { t } = useI18n();
   const partialPreview = t(
     'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.',
   );
   const lines = useMemo(() => text.split('\n'), [text]);
+  // JSON and TOML in two tones; a TOML string may span lines, so its tokens are read whole.
+  const language = codeLanguage(path);
+  const toml = useMemo(() => (language === 'toml' ? tomlLines(text) : undefined), [language, text]);
   // The editor takes this text's place and gives it back with the line in view at the same top.
   const code = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => {
@@ -258,7 +309,8 @@ const SourcePreview = memo(function SourcePreview({
   useEffect(() => {
     if (line !== firstLine.current) setAround(0);
   }, [line]);
-  const focus = around || line;
+  // With no line to show, the cut is what is shown: its lines are mounted.
+  const focus = around || line || (cut?.from ?? 0);
   // A line beyond the end: the file changed on disk after the reading that gave the evidence.
   const missing = line > lines.length;
   const far = focus > shown.top && focus <= lines.length;
@@ -293,17 +345,38 @@ const SourcePreview = memo(function SourcePreview({
         style={{ '--line-digits': String(lines.length).length } as CSSProperties}
       >
         {lines.slice(start, end).map((text, index) => {
-          const highlighted = line === start + index + 1;
+          const number = start + index + 1;
+          const highlighted = line === number;
           const ranges = highlighted ? targetRanges(text, target, syntax) : [];
+          const left = !!cut && number >= cut.from && number <= cut.to;
           return (
-            <div
-              data-line={start + index + 1}
-              className={highlighted ? 'highlight-line' : ''}
-              key={start + index}
-            >
-              <span>{start + index + 1}</span>
-              <code>{ranges.length ? markedText(text, ranges) : text || ' '}</code>
-            </div>
+            <Fragment key={number}>
+              {cut?.from === number && (
+                <div className="source-cut" role="note">
+                  {t('Lines {from} to {to}: do not enter', {
+                    from: String(cut.from),
+                    to: String(cut.to),
+                  })}
+                </div>
+              )}
+              <div
+                data-line={number}
+                className={
+                  [highlighted && 'highlight-line', left && 'is-left-out']
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+              >
+                <span>{number}</span>
+                <code>
+                  {ranges.length
+                    ? markedText(text, ranges)
+                    : language && text
+                      ? codeSpans(text, toml ? toml[number - 1] : jsonLine(text))
+                      : text || ' '}
+                </code>
+              </div>
+            </Fragment>
           );
         })}
       </pre>
@@ -473,7 +546,7 @@ export default function App() {
     index: 0,
   });
   const { entries: history, index: historyIndex } = navigation;
-  const { selected, views } = history[historyIndex];
+  const { selected, views, held } = history[historyIndex];
   // The history entry on the screen now, for a reading that ends after the user went elsewhere.
   const onScreen = useRef(navigation.entries[navigation.index]);
   onScreen.current = navigation.entries[navigation.index];
@@ -571,6 +644,8 @@ export default function App() {
   const confirmedNotes = useRef(new Map<string, { version: number; value: string }>());
   const [content, setContent] = useState<{ path: string; text: string; truncated: boolean }>();
   const [contentError, setContentError] = useState('');
+  // The server keeps the text of a configuration file outside the projects (`external-config`).
+  const [contentWithheld, setContentWithheld] = useState(false);
   const [contentLoading, setContentLoading] = useState(false);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -777,7 +852,10 @@ export default function App() {
     const item = model?.nodes.find((node) => node.id === id);
     if (item?.kind === 'directory') return overview(id, inherit);
     const view = viewFor(id, visit(model, history[historyIndex], id, inherit).views);
-    const structure = !!model && !!view && viewMode(model, view) === 'structure';
+    // A file outside every project has no view: the centre stays, and the inspector opens it.
+    const structure =
+      !!model &&
+      (!!item?.listRoot || (view ? viewMode(model, view) !== 'map' : inherit === 'context'));
     // A file left without a card on the map of its folder has no click there: chosen here, it shows its
     // own map, and Back gives the folder map again.
     const fileContext =
@@ -795,7 +873,13 @@ export default function App() {
       ...previous,
       entries: previous.entries.map((entry, index) => {
         if (index !== previous.index) return entry;
-        const next = withMode(entry, path, mode);
+        const open = entry.views.find((item) => item.path === path);
+        const next = withMode(
+          entry,
+          path,
+          mode,
+          mode === 'context' && model && open ? viewFolder(model, open) : undefined,
+        );
         const view = next.views.find((item) => item.path === path);
         return mode === 'map' && model && view && cardless(model, view)
           ? withFileContext(next, path)
@@ -1027,6 +1111,13 @@ export default function App() {
       ? { text: observation.target ?? '', syntax: observation.syntax }
       : undefined;
   const sourcePath = activeEdge ? activeEdge.origin : isDirectory ? '' : selected;
+  // While the Context view is on the screen, the lines its harness leaves out of the file shown.
+  const sessionShown = useSyncExternalStore(shownContext.subscribe, shownContext.get);
+  const cutEntry = sessionShown?.start.find((entry) => entry.node === sourcePath && entry.cut);
+  const sourceCut = useMemo(
+    () => (cutEntry && content?.path === sourcePath ? cutLines(cutEntry, content.text) : null),
+    [cutEntry, content, sourcePath],
+  );
   const editingFile = !!node && !isDirectory && editing.isOpen(sourcePath);
   // The buttons that appeared under the pointer do not look hovered until the pointer moves.
   const [freshRow, setFreshRow] = useState(false);
@@ -1132,8 +1223,11 @@ export default function App() {
   useEffect(() => {
     setContent(undefined);
     setContentError('');
+    setContentWithheld(false);
     setContentLoading(false);
     if (!sourcePath || !model) return;
+    // Only what the scan read of it: the text is not asked for.
+    if (withheldText(model.nodes.find((item) => item.id === sourcePath))) return;
     let cancelled = false;
     setContentLoading(true);
     api<{ text: string; truncated: boolean }>(`content?path=${encodeURIComponent(sourcePath)}`)
@@ -1141,7 +1235,9 @@ export default function App() {
         if (!cancelled) setContent({ ...data, path: sourcePath });
       })
       .catch((e) => {
-        if (!cancelled) setContentError(e.message);
+        if (cancelled) return;
+        if (e instanceof ApiError && e.code === 'external-config') setContentWithheld(true);
+        else setContentError(e.message);
       })
       .finally(() => {
         if (!cancelled) setContentLoading(false);
@@ -1179,6 +1275,25 @@ export default function App() {
     lineShown.current = shown;
     row.scrollIntoView({ block: 'center' });
   }, [highlightedLine, content, inspectorTab, isOpen('inspector'), lineJump, editingFile]);
+  // Without a highlighted line, where the harness of the Context view cuts the file comes to the middle
+  // once, when the file or its cut is shown.
+  const cutShown = useRef('');
+  useEffect(() => {
+    if (!sourceCut || highlightedLine || inspectorTab !== 'source' || editingFile) {
+      if (!sourceCut) cutShown.current = '';
+      return;
+    }
+    const shown = `${content?.path}\n${sourceCut.from}\n${isOpen('inspector')}`;
+    if (shown === cutShown.current) return;
+    const box = contentRef.current;
+    const mark = box?.querySelector('.source-cut');
+    if (!box || !mark) return;
+    cutShown.current = shown;
+    // Only the text scrolls: the inspector may still be sliding in, and scrollIntoView would move the
+    // window sideways to reach it.
+    const at = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollTop += at - box.clientHeight / 2;
+  }, [sourceCut, highlightedLine, content, inspectorTab, isOpen('inspector'), editingFile]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (dialog) return;
@@ -1635,6 +1750,7 @@ export default function App() {
         focus={occurrenceFocus}
         diagnoseItem={(item) => diagnose(model, item, observationEdge(model, item))}
         version={nodeMap.get(id)?.sha256}
+        withheld={withheldText(nodeMap.get(id))}
         onSelect={selectAny}
         onLine={openObservation}
         resolved={view?.resolved}
@@ -2053,13 +2169,17 @@ export default function App() {
         ) : null,
       ];
     const named = !compact && on.length === 1;
+    // A base outside the projects (a memory, a user folder) is not a project: the count is of folders.
+    const bases = on.some((item) => !model?.roots.some((root) => root.path === item.path));
     const label = [
       compact
         ? t('Editing on')
         : named
           ? t('Editing on: {project}', { project: on[0].name })
           : // Several: the count, so the bar never grows with the names (each one is in the menu).
-            i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
+            bases
+            ? i18nPlural(on.length, 'Editing on: {count} folder', 'Editing on: {count} folders')
+            : i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
       unsaved,
     ]
       .filter(Boolean)
@@ -2073,7 +2193,9 @@ export default function App() {
         {unsaved && ` · ${unsaved}`}
       </>
     ) : undefined;
-    const explained = t('Editing is on: the editor saves to the files of these projects');
+    const explained = bases
+      ? t('Editing is on: the editor saves to the files of these folders')
+      : t('Editing is on: the editor saves to the files of these projects');
     const actions = [
       ...on.map((root) => ({
         label: t('Turn off editing in {project}', { project: root.name }),
@@ -2168,17 +2290,27 @@ export default function App() {
       document.fonts?.removeEventListener('loadingdone', fonts);
     };
   }, [fitStatus]);
+  // With the Context view on the screen, the path stays on the folder the session starts at, whatever file
+  // is open in the inspector, also after Back and Forward.
+  const overlaid = !!((bottomOpen && bottom === 'trace' && trace) || activeFilter || openFilter);
+  const crumbNode = useMemo(() => {
+    const view = shownView({ selected, views, held });
+    if (!model || !view || overlaid || viewMode(model, view) !== 'context') return node;
+    const folder = contextFolder(model, view);
+    return model.nodes.find((item) => item.id === folder) ?? node;
+  }, [model, node, selected, views, held, overlaid]);
   const crumbParts = useMemo(
     () =>
-      node
+      crumbNode
         ? (model?.nodes ?? [])
             .filter(
               (part) =>
-                (part.kind === 'directory' && within(node.path, part.path)) || part.id === node.id,
+                (part.kind === 'directory' && within(crumbNode.path, part.path)) ||
+                part.id === crumbNode.id,
             )
             .sort((a, b) => a.path.length - b.path.length)
         : [],
-    [model, node],
+    [model, crumbNode],
   );
   const headerRef = useRef<HTMLElement>(null);
   const crumbsRef = useRef<HTMLElement>(null);
@@ -2355,7 +2487,7 @@ export default function App() {
             >
               <Home size={16} />
             </button>
-            {node && (
+            {crumbNode && (
               <div className="breadcrumb-segments">
                 {(() => {
                   const parts = crumbParts;
@@ -2363,9 +2495,9 @@ export default function App() {
                     <span className="breadcrumb-segments" key={part.id}>
                       <ChevronRight size={13} />
                       <button
-                        className={part.path === node.root ? 'breadcrumb-root' : undefined}
+                        className={part.path === crumbNode.root ? 'breadcrumb-root' : undefined}
                         title={part.path}
-                        aria-current={part.id === selected ? 'location' : undefined}
+                        aria-current={part.id === crumbNode.id ? 'location' : undefined}
                         onClick={() => pick(part.id)}
                       >
                         {part.name}
@@ -2405,7 +2537,7 @@ export default function App() {
                 })()}
               </div>
             )}
-            {!node && <strong>{t('Home')}</strong>}
+            {!crumbNode && <strong>{t('Home')}</strong>}
           </nav>
           <div id="top-view-mode" className="top-view-mode" />
           <span className="bar-space" />
@@ -2691,6 +2823,7 @@ export default function App() {
                 <MapWorkspace
                   model={model}
                   views={views}
+                  held={held}
                   selected={selected}
                   theme={theme}
                   trace={bottomOpen && bottom === 'trace' ? trace : null}
@@ -3056,26 +3189,14 @@ export default function App() {
                             </p>
                           )}
                         {(() => {
-                          // A file a harness loads by itself: a starting point by its convention, not by a link.
-                          const start = model?.stats.reachability?.starts.find(
-                            (item) => item.node === node.id && item.harness,
-                          );
-                          return start ? (
-                            <p
-                              className="convention-start"
-                              title={
-                                start.loads === 'always'
-                                  ? t('Loaded at the start of every session')
-                                  : t('Loaded when invoked or when a file it covers is read')
-                              }
-                            >
-                              {start.harness === 'agents-md'
-                                ? start.loads === 'always'
-                                  ? t('Loaded under the AGENTS.md convention · always')
-                                  : t('Loaded under the AGENTS.md convention · on demand')
-                                : start.loads === 'always'
-                                  ? t('Loaded by Claude Code · always')
-                                  : t('Loaded by Claude Code · on demand')}
+                          // Outside the Context view, the tabs whose table names the file, without how: that
+                          // takes the folder, the masks and the settings, which only the view answers. In the
+                          // view, its row already says it.
+                          if (sessionShown !== undefined) return null;
+                          const conventions = conventionsText(model, node.id);
+                          return conventions ? (
+                            <p className="convention-start" title={conventions}>
+                              {conventions}
                             </p>
                           ) : null;
                         })()}
@@ -3340,6 +3461,17 @@ export default function App() {
                                   line={highlightedLine}
                                   target={lineTarget?.text}
                                   syntax={lineTarget?.syntax}
+                                  cut={sourceCut}
+                                />
+                              ) : model &&
+                                (contentWithheld || withheldText(nodeMap.get(sourcePath))) ? (
+                                <ListedFacts
+                                  facts={configFacts(model, sourcePath)}
+                                  editable={(() => {
+                                    const file = nodeMap.get(sourcePath);
+                                    const limits = editLimits();
+                                    return !!file && !!limits && !notEditable(file, limits);
+                                  })()}
                                 />
                               ) : (
                                 <div
@@ -3672,7 +3804,9 @@ export default function App() {
             }}
           />
         )}
-        {dialog === 'help' && <HelpDialog policy={model?.policy} onClose={closeDialog} />}
+        {dialog === 'help' && (
+          <HelpDialog policy={model?.policy} folder={model?.roots[0]?.path} onClose={closeDialog} />
+        )}
         <EditingDialogs editing={editing} />
       </div>
     </WindowContexts>

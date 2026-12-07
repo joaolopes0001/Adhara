@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
 import { FileSymlink, FileText, Folder, X } from 'lucide-react';
-import type { FileNode, Relation } from './types';
+import type { ExternalRoot, FileNode, Relation } from './types';
+import { externalLabel } from './context';
 import { relations as relationKinds } from './types';
 import type {
   FolderArrow,
@@ -87,8 +88,10 @@ export function arrowSentence(plural: Plural, count: number, source: FileNode, t
 }
 
 /** What each group of the box "outside this folder" is. */
-export function outsideWord(t: T, kind: OutsideKind, projects: string[] = []) {
+export function outsideWord(t: T, kind: OutsideKind, projects: string[] = [], base?: ExternalRoot) {
   switch (kind) {
+    case 'listed':
+      return base ? externalLabel(base) : t('Outside open projects', { context: 'map' });
     case 'self':
       return t('This folder (.)');
     case 'project':
@@ -233,10 +236,10 @@ export function OutsideCard(data: OutsideData) {
       </div>
       {data.groups.map((group) => {
         const sources = group.sources.map((id) => data.names.get(id) ?? id);
-        const label = outsideWord(t, group.kind, group.projects);
+        const label = outsideWord(t, group.kind, group.projects, group.base);
         return (
           <button
-            key={group.kind}
+            key={`${group.kind}:${group.base?.path ?? ''}`}
             className="outside-group nodrag"
             data-kind={group.kind}
             title={`${label}: ${plural(group.relations.length, '{count} reference', '{count} references')}\n${group.targets.map((target) => target.label).join('\n')}`}

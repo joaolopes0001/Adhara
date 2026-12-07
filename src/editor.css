@@ -182,12 +182,16 @@ html[data-theme] .editor-text {
   border-radius: 0;
   overflow: hidden;
   resize: none;
+  color: var(--text);
+  background: var(--brand-paper);
+}
+/* The letter of the field and of the layer that draws the text of a JSON file: one rule, so that both lay
+   out every line alike. */
+html[data-theme] :is(.editor-text, .editor-code > div) {
   font: var(--fs-meta) / 1.8 var(--font-mono);
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text);
-  background: var(--brand-paper);
 }
 html[data-theme='dark'] .editor-text {
   background: var(--dark-raised);
@@ -195,6 +199,51 @@ html[data-theme='dark'] .editor-text {
 html[data-theme] .editor-text:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* A JSON file: the field keeps the caret, the selection and the focus, with transparent letters; the layer
+   behind it draws the text, each line at the top the line map gives its number; the field background moves
+   to the container. */
+html[data-theme] .editor-lines.is-coded {
+  background: var(--brand-paper);
+}
+html[data-theme='dark'] .editor-lines.is-coded {
+  background: var(--dark-raised);
+}
+html[data-theme] .editor-text.is-coded {
+  position: relative;
+  color: transparent;
+  caret-color: var(--text);
+  background: transparent;
+}
+html .editor-code {
+  position: absolute;
+  top: 8px;
+  left: var(--gutter);
+  right: 12px;
+  pointer-events: none;
+  user-select: none;
+  color: var(--text);
+}
+html .editor-code > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+html .editor-gutter > span.is-error {
+  color: var(--tone-problem);
+}
+/* Two tones in JSON and TOML, in the editor and in the read-only text: the structure (brackets, commas,
+   quotes, comments) muted; a TOML table name in the second weight. Where the text stops being JSON, the
+   problem tone underlines it. */
+html .code-quiet {
+  color: var(--muted);
+}
+html .code-header {
+  font-weight: 600;
+}
+html .code-error {
+  text-decoration: underline 2px var(--tone-problem);
+  text-underline-offset: 3px;
 }
 
 /* The state line: 28 px at the foot of the inspector while the editor is open, under the area that
@@ -243,7 +292,8 @@ html .editor-status .editor-status-tone.tone-warning,
 html .editor-status-text > .editor-status-slot > .editor-status-part.tone-warning {
   color: var(--tone-warning);
 }
-html .editor-status .editor-status-tone.tone-problem {
+html .editor-status .editor-status-tone.tone-problem,
+html .editor-status-text > .editor-status-slot > .editor-status-part.tone-problem {
   color: var(--tone-problem);
 }
 html .editor-status-measure {
@@ -609,11 +659,17 @@ html .marks-removed u {
 
 /* What is written is what is shown: no ligatures nor contextual alternates (`<=`, `!=`, `->`, `../`).
    Last in the file: the `font` shorthand above resets both properties. */
-html[data-theme] :is(.editor-text, .editor-marks, .diff-list, .diff-list code, .pending-text) {
+html[data-theme]
+  :is(.editor-text, .editor-code > div, .editor-marks, .diff-list, .diff-list code, .pending-text) {
   font-variant-ligatures: none;
   font-feature-settings:
     'liga' 0,
     'clig' 0,
     'calt' 0,
     'dlig' 0;
+}
+/* The folder outside the projects that a permission names, whole: a path. */
+html .edit-dialog-body code.edit-dialog-path {
+  font: var(--fs-meta) var(--font-mono);
+  overflow-wrap: anywhere;
 }

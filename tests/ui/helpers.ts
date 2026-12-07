@@ -1,8 +1,20 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runMoreAction } from './more-menu';
+
+/**
+ * The environment of a server a spec starts by itself. HOME is the run's (playwright.config.ts), or `home`:
+ * the folders of a harness that the server reads outside the projects are synthetic, never the caller's.
+ * The machine's protection lists, which the server would not find under that HOME, are added to the list
+ * of its state, as the suite's server has them.
+ */
+export function ownServerEnv(state: string, home = join(process.env.AAE_UI_RUN_DIR!, 'home')) {
+  const lists = join(process.env.AAE_UI_RUN_DIR!, 'state', 'protected-paths.txt');
+  if (existsSync(lists)) appendFileSync(join(state, 'protected-paths.txt'), readFileSync(lists));
+  return { ...process.env, HOME: home };
+}
 
 /**
  * The first-run tour marked as seen. The tour opens by itself on the first view of a project in a profile
@@ -274,7 +286,7 @@ export const partialStatus = (page: Page) => page.locator('.status-bar .status-p
 /** The Summary's tabs and lists, in the box under its button. */
 export const summaryContent = (page: Page) => page.locator('.summary-content');
 /** Opens the Summary (if it is not open yet) on a tab and returns its content. */
-export async function openSummary(page: Page, tab: 'scan' | 'loaded' | 'references' = 'scan') {
+export async function openSummary(page: Page, tab: 'scan' | 'references' = 'scan') {
   const content = summaryContent(page);
   if (!(await content.isVisible())) await summaryTool(page).click();
   await expect(content).toBeVisible();
@@ -294,18 +306,18 @@ export async function closeSummary(page: Page) {
  */
 export const summaryRow = (page: Page, key: string) =>
   page.locator(`.summary-content [data-row="${key}"]`);
-/** The number of a block's heading: `files` (the files listed), `claude-code-always`, `hooks`... */
+/** The number of a block's heading: `files` (the files listed), `files`... */
 export const summaryTotal = (page: Page, block: string) =>
   page.locator(`.summary-content [data-block="${block}"] .summary-heading [data-number]`);
 /** Opens the Summary on a tab and clicks the link of one of its rows. */
-export async function clickSummary(page: Page, tab: 'scan' | 'loaded' | 'references', key: string) {
+export async function clickSummary(page: Page, tab: 'scan' | 'references', key: string) {
   await openSummary(page, tab);
   await summaryRow(page, key).getByRole('button').first().click();
 }
 /** Checks the number of a row of the Summary, then closes it. */
 export async function expectSummaryRow(
   page: Page,
-  tab: 'scan' | 'loaded' | 'references',
+  tab: 'scan' | 'references',
   key: string,
   number: string | RegExp,
 ) {

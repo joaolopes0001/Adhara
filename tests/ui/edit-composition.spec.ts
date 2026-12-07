@@ -593,6 +593,7 @@ for (const size of WINDOWS) {
           'not-utf8',
           'mixed-eol',
           'invalid-text',
+          'invalid-json',
           'too-large',
           'folder-changed',
           'write-failed',

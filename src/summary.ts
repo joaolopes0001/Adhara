@@ -1,6 +1,6 @@
 /**
  * The numbers of the Summary (SummaryPanel.tsx), from the model already loaded: what the scan listed and read,
- * what each harness loads from the project's files, and the references of a project and of a folder. Pure.
+ * and the references of a project and of a folder. Pure.
  *
  * `project` is an opened root, or '' for every open project. A file belongs to the most specific opened root
  * that holds it (`projectOf`), as in the Audit's project filter, so a nested project's files are not counted
@@ -9,15 +9,24 @@
 import { folderSums } from './folderMap';
 import type { FolderSums } from './folderMap';
 import { nodeIndex, projectOf } from './observations';
-import type { AlwaysLoaded, FileNode, Harness, Issue, Model, Relation } from './types';
+import type { FileNode, Model } from './types';
 import { isCountedFile, isFile, outsideInventory } from './types';
 
 /** Value of the project choice that keeps every open project. */
 export const everyProject = '';
 
+/**
+ * Whether a path counts for a project. The files read outside the projects (`listRoot`) never do, and for
+ * every project a path counts only when some opened project holds it.
+ */
 function member(model: Model, project: string) {
-  return (path: string | null | undefined) =>
-    !project || (!!path && projectOf(model.roots, path)?.path === project);
+  const outside = new Set<string>();
+  for (const node of model.nodes) if (node.listRoot) outside.add(node.id);
+  return (path: string | null | undefined) => {
+    if (!path || outside.has(path)) return false;
+    const holder = projectOf(model.roots, path);
+    return project ? holder?.path === project : !!holder;
+  };
 }
 
 /** The extension as the Summary groups files by it: from the last dot, in lower case; '' for none (`Makefile`, `.env`). */
@@ -216,212 +225,6 @@ export function folderFacts(model: Model, folder: string): FolderFacts {
     else if (item.node.kind === 'symlink') symlinks++;
     else files++;
   return { sums, folders, files, symlinks };
-}
-
-/** What makes a hook's script worth a word: the observation of the reader about that hook. */
-export type HookState = { code: string; issue: Issue };
-export type HookFact = {
-  edge: Relation;
-  /** From the evidence (`Event[matcher]: command`); '' when the evidence was cut before them. */
-  event: string;
-  matcher: string;
-  states: HookState[];
-};
-
-const HOOK_EVIDENCE = /^(\w+)(?:\[(.*?)\])?: /;
-const HOOK_CODES = ['broken', 'hook-not-executable', 'hook-local-only', 'hook-external'];
-
-/**
- * The hooks of a project that run a script (a `hook` relation), in the order of their file and line, with
- * the event and the matcher, and the observations about each one. A hook whose command names no file (a
- * program on the PATH, inline code) is not a relation, and is not here.
- */
-export function hookFacts(model: Model, project = everyProject): HookFact[] {
-  const inside = member(model, project);
-  const observations = new Map<string, Issue[]>();
-  for (const issue of model.issues) {
-    if (!HOOK_CODES.includes(issue.code) || !issue.node) continue;
-    const key = `${issue.node}\n${issue.line}`;
-    observations.set(key, [...(observations.get(key) ?? []), issue]);
-  }
-  const hooks = model.edges.filter((edge) => edge.kind === 'hook' && inside(edge.origin));
-  const perLine = new Map<string, number>();
-  for (const edge of hooks) {
-    const key = `${edge.origin}\n${edge.line}`;
-    perLine.set(key, (perLine.get(key) ?? 0) + 1);
-  }
-  return hooks
-    .sort((a, b) => a.origin.localeCompare(b.origin) || a.line - b.line)
-    .map((edge) => {
-      const said = HOOK_EVIDENCE.exec(edge.evidence);
-      const found = observations.get(`${edge.origin}\n${edge.line}`) ?? [];
-      // Several hooks may share a line (a settings file written on one line). The local-only observation
-      // is about the whole command: it has the hook's evidence, or names the command its evidence ends
-      // with; alone on its line, it is the hook's. The others name the script as written. One state per
-      // code.
-      const command = said ? edge.evidence.slice(said[0].length) : '';
-      const alone = perLine.get(`${edge.origin}\n${edge.line}`) === 1;
-      const states = found
-        .filter((issue) =>
-          issue.code !== 'hook-local-only'
-            ? issue.target === edge.raw
-            : issue.evidence
-              ? issue.evidence === edge.evidence
-              : command
-                ? issue.target === command
-                : alone,
-        )
-        .filter(
-          (issue, index, all) => all.findIndex((other) => other.code === issue.code) === index,
-        )
-        .sort((a, b) => HOOK_CODES.indexOf(a.code) - HOOK_CODES.indexOf(b.code))
-        .map((issue) => ({ code: issue.code, issue }));
-      const event = said?.[1] ?? found.find((issue) => issue.event)?.event ?? '';
-      return { edge, event, matcher: said?.[2] ?? '', states };
-    });
-}
-
-/** The hooks declared by the settings of one folder, or by the files of one plugin. */
-export type HookGroup = {
-  /** The folder that holds the `.claude/` of the settings, or the folder of the plugin. */
-  folder: string;
-  /** The folder is an opened root. */
-  root: boolean;
-  /** The files that declare them, in the order of `hooks`. */
-  files: string[];
-  hooks: HookFact[];
-};
-
-const SETTINGS = ['/.claude/settings.json', '/.claude/settings.local.json'];
-
-/**
- * The hooks grouped by where they are declared, the root of the project first, then the other folders by
- * path. Only where each one is written: whether a session started elsewhere runs the settings of a folder is
- * not something the reader checks.
- */
-export function hookGroups(model: Model, hooks: HookFact[]): HookGroup[] {
-  const plugins = (model.stats.conventions?.detected ?? [])
-    .filter((item) => item.harness === 'claude-plugin')
-    .map((item) => item.base)
-    .sort((a, b) => b.length - a.length);
-  const folderOf = (origin: string) => {
-    const setting = SETTINGS.find((suffix) => origin.endsWith(suffix));
-    if (setting) return origin.slice(0, -setting.length);
-    return (
-      plugins.find((base) => origin.startsWith(base + '/')) ??
-      origin.slice(0, origin.lastIndexOf('/'))
-    );
-  };
-  const roots = new Set(model.roots.map((root) => root.path));
-  const groups = new Map<string, HookGroup>();
-  for (const hook of hooks) {
-    const folder = folderOf(hook.edge.origin);
-    const group = groups.get(folder) ?? { folder, root: roots.has(folder), files: [], hooks: [] };
-    if (!group.files.includes(hook.edge.origin)) group.files.push(hook.edge.origin);
-    group.hooks.push(hook);
-    groups.set(folder, group);
-  }
-  return [...groups.values()].sort(
-    (a, b) => Number(b.root) - Number(a.root) || a.folder.localeCompare(b.folder),
-  );
-}
-
-export type LoadedFile = { node: string; rule?: string; via?: string; bytes: number | null };
-export type LoadedGroup = {
-  harness: Harness;
-  /** The detected base: an opened root, or the folder of a plugin. */
-  base: string;
-  /** What it loads at the start of every session; null for a plugin, which loads only on demand. */
-  always: { files: LoadedFile[]; bytes: number; complete: boolean } | null;
-  /** What it loads when invoked or when a file it covers is read, by rule of its table. */
-  onDemand: { rule: string; files: string[] }[];
-};
-
-const HARNESS_ORDER: Harness[] = ['claude-code', 'claude-plugin', 'agents-md'];
-
-/**
- * One group per harness detected in the project: what it loads always (from the API, `alwaysLoaded`) with the
- * size of each file, and what it loads on demand (the trigger rules of `stats.conventions`). Only the files of
- * the open projects: what a harness loads from the user's home folder is not read.
- */
-export function loadedGroups(model: Model, project = everyProject): LoadedGroup[] {
-  const conventions = model.stats.conventions;
-  if (!conventions?.enabled) return [];
-  const inside = member(model, project);
-  const nodes = nodeIndex(model);
-  const roots = model.roots.map((root) => root.path);
-  const detected = (conventions.detected ?? [])
-    .filter((item) => inside(item.base))
-    .sort(
-      (a, b) =>
-        roots.indexOf(a.root) - roots.indexOf(b.root) ||
-        HARNESS_ORDER.indexOf(a.harness) - HARNESS_ORDER.indexOf(b.harness) ||
-        a.base.localeCompare(b.base),
-    );
-  return detected.map(({ harness, base }) => {
-    const home = projectOf(model.roots, base)?.path;
-    const loaded: AlwaysLoaded | undefined = model.alwaysLoaded?.[base]?.[harness];
-    const files = (loaded?.files ?? []).map((item) => ({
-      node: item.node,
-      rule: item.rule,
-      via: item.via,
-      bytes: nodes.get(item.node)?.bytes ?? null,
-    }));
-    return {
-      harness,
-      base,
-      always:
-        harness === 'claude-plugin'
-          ? null
-          : {
-              files,
-              bytes: files.reduce((sum, item) => sum + (item.bytes ?? 0), 0),
-              complete: (loaded?.complete ?? true) && files.every((item) => item.bytes !== null),
-            },
-      // Only the files of the harness's project, as the Scan counts them: a nested project's are in its own.
-      onDemand: (conventions.rules ?? [])
-        .filter(
-          (rule) => rule.harness === harness && rule.base === base && rule.loads === 'trigger',
-        )
-        .map((rule) => ({
-          rule: rule.rule,
-          files: rule.files.filter((file) => projectOf(model.roots, file)?.path === home),
-        }))
-        .filter((rule) => rule.files.length > 0),
-    };
-  });
-}
-
-const OWN_FILES = ['CLAUDE.md', 'AGENTS.md'];
-
-/**
- * The folders of a project below its root that hold their own `CLAUDE.md`, `AGENTS.md` or `.claude` folder,
- * with what each holds, in the order of their paths. What is inside a `.claude` folder is part of it.
- */
-export function ownInstructions(model: Model, project = everyProject) {
-  const inside = member(model, project);
-  const roots = new Set(model.roots.map((root) => root.path));
-  const found = new Map<string, string[]>();
-  for (const node of model.nodes) {
-    const own =
-      node.kind === 'directory'
-        ? node.name === '.claude'
-        : isCountedFile(node) && OWN_FILES.includes(node.name);
-    if (!own || outsideInventory.has(node.status) || !inside(node.id)) continue;
-    const root = projectOf(model.roots, node.id);
-    const below = root ? node.id.slice(root.path.length + 1).split('/') : [];
-    if (below.slice(0, -1).includes('.claude')) continue;
-    const folder = node.id.slice(0, node.id.lastIndexOf('/'));
-    if (roots.has(folder)) continue;
-    found.set(folder, [...(found.get(folder) ?? []), node.name]);
-  }
-  const order = [...OWN_FILES, '.claude'];
-  return [...found]
-    .map(([folder, names]) => ({
-      folder,
-      names: names.sort((a, b) => order.indexOf(a) - order.indexOf(b)),
-    }))
-    .sort((a, b) => a.folder.localeCompare(b.folder));
 }
 
 /** A file's path as the Summary writes it: from its project, with the project's name when it is another one. */

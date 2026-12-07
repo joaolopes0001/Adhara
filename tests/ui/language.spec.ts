@@ -530,7 +530,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await enterProject(page, 'demo');
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
   await noPortuguese(page, 'Structure, with a partial scan');
-  for (const tab of ['scan', 'loaded', 'references'] as const) {
+  for (const tab of ['scan', 'references'] as const) {
     await openSummary(page, tab);
     await noPortuguese(page, `The Summary of a partial scan, ${tab}`);
   }

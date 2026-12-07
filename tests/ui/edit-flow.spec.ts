@@ -52,13 +52,13 @@ test('edit: the permission once per project, the editor at the observation, a di
     await expectSummaryMode(page, / · somente leitura$/);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
-    // A file that is not Markdown: Editar is unavailable, with the reason.
+    // A JSON file that no harness names: Editar is unavailable, with the names it takes.
     await selectFile(page, join(root, 'config.json'));
     const edit = page.locator('.inspector .edit-button');
     await expect(edit).toHaveAttribute('aria-disabled', 'true');
     await expect(edit).toHaveAttribute(
       'title',
-      '.json ainda não é editável aqui: o app edita Markdown',
+      'config.json não é editável aqui: dos arquivos JSON, o app edita .mcp.json, hooks.json, mcp.json, mcp_config.json, permissions.json, sandbox.json, settings.json, settings.local.json',
     );
     // Unavailable (aria-disabled, so the tooltip stays): a click does nothing.
     await edit.click({ force: true });
@@ -79,7 +79,7 @@ test('edit: the permission once per project, the editor at the observation, a di
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(
       // What is known, never a promise: the server may still refuse some of them.
-      'Até 3 arquivos Markdown, e alguns são instruções, comandos ou skills: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
+      'Até 3 arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
     );
     await expect(dialog).toContainText(
       'A permissão fica ligada neste projeto até você desligar na barra inferior; o app não guarda versões anteriores, então use o Git para ter histórico.',
@@ -208,7 +208,7 @@ test('edit limits: Markdown up to the size the server gives opens and saves; one
     const edit = page.locator('.inspector .edit-button');
     for (const [name, title] of [
       ['grande.md', 'Arquivo acima de 256 KiB: não é editável aqui'],
-      ['notas.txt', '.txt ainda não é editável aqui: o app edita Markdown'],
+      ['notas.txt', '.txt ainda não é editável aqui: o app edita Markdown e alguns JSON'],
       ['atalho.md', 'Link simbólico: não é editável aqui'],
     ]) {
       await selectFile(page, join(root, name));

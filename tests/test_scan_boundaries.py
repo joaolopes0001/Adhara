@@ -49,7 +49,8 @@ class ReadBoundaryTests(unittest.TestCase):
         model = scan([str(self.root)])
         self.assertEqual([edge['line'] for edge in model['edges']], [2, 3])
         node = next(node for node in model['nodes'] if node['id'] == str(self.entry))
-        self.assertEqual(node['lines'], 4)
+        # The final line break opens no line of its own, as in an editor.
+        self.assertEqual(node['lines'], 3)
 
     def test_preview_rejects_regular_file_replaced_with_fifo(self):
         output = self.run_isolated(f'''

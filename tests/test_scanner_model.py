@@ -313,7 +313,7 @@ class ScannerModelTests(unittest.TestCase):
             self.assertIn('No path by explicit reference', item['message'])
             self.assertNotIn('inaccess', item['message'])
         self.assertEqual(model['stats']['reachability'], {
-            'starts': [{'node': entry, 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'loads': 'always'}],
+            'starts': [{'node': entry, 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'load': 'start'}],
             'documents': 5, 'reachable': 3, 'unreachable': 2,
             'orphans': 1, 'islands': 1, 'exempt': 1, 'hops': {'max': 2, 'median': 1}})
         # Without the directory reference there is no referenced ancestor.
@@ -334,12 +334,12 @@ class ScannerModelTests(unittest.TestCase):
         # With the harness tables, `.claude/` makes it a Claude Code project: the sub-agent starts the reading by
         # convention (on a trigger), there is an entry, and the skill outside `.claude/skills/` is a candidate.
         model = scan([str(self.root)])
-        self.assertEqual(model['stats']['reachability']['starts'], [{'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'loads': 'trigger'}])
+        self.assertEqual(model['stats']['reachability']['starts'], [{'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'load': 'description'}])
         self.assertFalse(self.codes(model, 'no-entry'))
         self.assertEqual({i['node'] for i in self.codes(model, 'unreachable')}, {skill, ref})
         model = scan([str(self.root)], {'version': 1, 'entries': ['.claude/agents/*.md'], 'implicitLoads': ['**/SKILL.md']})
         self.assertEqual(model['stats']['reachability']['starts'], [
-            {'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'loads': 'trigger', 'declared': 'declared-entry'},
+            {'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'load': 'description', 'declared': 'declared-entry'},
             {'node': skill, 'source': 'implicit-load'}])
         self.assertFalse(self.codes(model, 'unreachable'))
         nodes = {n['id']: n for n in model['nodes']}
@@ -359,6 +359,34 @@ class ScannerModelTests(unittest.TestCase):
         self.assertEqual(nodes[str(self.root / 'AGENTS.md')]['bytes'], os.path.getsize(self.root / 'AGENTS.md'))
         self.assertEqual((nodes[big]['analysis'], nodes[big]['bytes']), ('skipped', 64))
         self.assertNotIn('bytes', nodes[str(self.root / 'image.png')])
+
+    def test_lines_are_counted_as_an_editor_counts_them_and_a_blank_file_says_so(self):
+        texts = {'one.md': '# One\n', 'open.md': '# One\ntwo', 'two.md': '# One\n\n', 'empty.md': '', 'spaces.md': ' \n\t\n'}
+        for name, text in texts.items():
+            self.write(name, text)
+        nodes = {os.path.basename(n['id']): n for n in scan([str(self.root)])['nodes']}
+        self.assertEqual({name: (nodes[name]['lines'], nodes[name].get('blank')) for name in texts},
+                         {'one.md': (1, None), 'open.md': (2, None), 'two.md': (2, None), 'empty.md': (0, True), 'spaces.md': (2, True)})
+
+    def test_the_instruction_files_of_every_table_are_entries_and_starting_points(self):
+        # Codex loads the AGENTS.override.md of a folder in a session started there, and Antigravity its GEMINI.md.
+        for name in ('AGENTS.md', 'CLAUDE.local.md', 'packages/api/AGENTS.override.md', 'packages/web/GEMINI.md'):
+            self.write(name, '# Instructions\n')
+        self.write('notes/x.md', '# Notes\n')
+        model = scan([str(self.root)])
+        nodes = {n['id']: n for n in model['nodes']}
+        relative = lambda path: os.path.relpath(path, self.root)
+        self.assertEqual({relative(n['id']) for n in model['nodes'] if n['kind'] == 'entry'},
+                         {'AGENTS.md', 'CLAUDE.local.md', 'packages/api/AGENTS.override.md', 'packages/web/GEMINI.md'})
+        self.assertEqual([relative(i['node']) for i in self.codes(model, 'unreachable')], ['notes/x.md'])
+        starts = {relative(start['node']): start for start in model['stats']['reachability']['starts']}
+        # A file loaded only from its own folder names no rule of this session: its start has no label.
+        self.assertEqual(starts['packages/api/AGENTS.override.md'], {'node': str(self.root / 'packages/api/AGENTS.override.md'), 'source': 'convention'})
+        self.assertEqual(nodes[str(self.root / 'packages/web/GEMINI.md')]['hops'], 0)
+        # Without the tables only AGENTS.md and CLAUDE.md start the reading; the class stays.
+        plain = scan([str(self.root)], conventions=False)
+        self.assertEqual([relative(start['node']) for start in plain['stats']['reachability']['starts']], ['AGENTS.md'])
+        self.assertEqual({n['kind'] for n in plain['nodes'] if n['id'].endswith('GEMINI.md')}, {'entry'})
 
     def test_nested_roots_still_deduplicate_with_new_fields(self):
         self.write('AGENTS.md', '[Child](team/AGENTS.md)\n')

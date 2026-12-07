@@ -3,6 +3,7 @@ import type { Locator } from '@playwright/test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getLanguage, setLanguage } from '../../src/i18n';
 import { codeTitle, issueInfo, observationCodes } from '../../src/observations';
 import {
   auditFiles,
@@ -63,49 +64,58 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('D.1 dictionary: every observation code of the reader and of the compared audit has a Portuguese title, a one-sentence meaning and a tone', () => {
-  // Codes the scanner emits as model issues, read from its source so a new code cannot be forgotten.
-  const scanner = readFileSync(join(process.cwd(), 'server/scanner.py'), 'utf8');
-  const emitted = new Set([...scanner.matchAll(/\bissue\('([a-z-]+)'/g)].map((match) => match[1]));
-  expect(emitted.size).toBeGreaterThanOrEqual(10);
-  // Findings `aae audit` adds and "Alterações" compares (see cliExtras in AuditPanel.tsx).
-  for (const code of [
-    ...emitted,
-    'analysis-partial',
-    'basename-resolved',
-    'suffix-resolved',
-    'root-dot-resolved',
-    'root-up-resolved',
-    'extension-resolved',
-    'declared-external',
-  ]) {
-    const entry = observationCodes[code];
-    expect(entry, code).toBeDefined();
-    for (const field of ['title', 'meaning'] as const)
-      expect(entry[field].length, `${code}.${field}`).toBeGreaterThan(8);
-    // What it is, in one sentence of about 20 words; why it matters and what to do live in the guide.
-    expect(Object.keys(entry).sort(), code).toEqual(['meaning', 'title', 'tone']);
-    expect(entry.meaning.split(/\s+/).length, `${code}.meaning`).toBeLessThanOrEqual(22);
-    expect(entry.meaning.replace(/\.$/, ''), `${code}.meaning`).not.toMatch(/\.\s/);
-    expect(['problem', 'warning', 'info']).toContain(entry.tone);
-    // Interface in Portuguese: no internal code in the title.
-    expect(entry.title).not.toMatch(/[a-z]+-[a-z]+|broken|unreachable|ambiguous/);
+  // The titles asserted are the Portuguese ones, whatever language an earlier spec of this worker left.
+  const before = getLanguage();
+  setLanguage('pt');
+  try {
+    // Codes the scanner emits as model issues, read from its source so a new code cannot be forgotten.
+    const scanner = readFileSync(join(process.cwd(), 'server/scanner.py'), 'utf8');
+    const emitted = new Set(
+      [...scanner.matchAll(/\bissue\('([a-z-]+)'/g)].map((match) => match[1]),
+    );
+    expect(emitted.size).toBeGreaterThanOrEqual(10);
+    // Findings `aae audit` adds and "Alterações" compares (see cliExtras in AuditPanel.tsx).
+    for (const code of [
+      ...emitted,
+      'analysis-partial',
+      'basename-resolved',
+      'suffix-resolved',
+      'root-dot-resolved',
+      'root-up-resolved',
+      'extension-resolved',
+      'declared-external',
+    ]) {
+      const entry = observationCodes[code];
+      expect(entry, code).toBeDefined();
+      for (const field of ['title', 'meaning'] as const)
+        expect(entry[field].length, `${code}.${field}`).toBeGreaterThan(8);
+      // What it is, in one sentence of about 20 words; why it matters and what to do live in the guide.
+      expect(Object.keys(entry).sort(), code).toEqual(['meaning', 'title', 'tone']);
+      expect(entry.meaning.split(/\s+/).length, `${code}.meaning`).toBeLessThanOrEqual(22);
+      expect(entry.meaning.replace(/\.$/, ''), `${code}.meaning`).not.toMatch(/\.\s/);
+      expect(['problem', 'warning', 'info']).toContain(entry.tone);
+      // Interface in Portuguese: no internal code in the title.
+      expect(entry.title).not.toMatch(/[a-z]+-[a-z]+|broken|unreachable|ambiguous/);
+    }
+    // Informative codes keep a neutral tone; references to fix are problems. An ambiguity and a destination
+    // found only above the opened root are warnings; an ambiguity written as a bare name is informative.
+    for (const code of ['unresolved-name', 'unreachable', 'symlink', 'unverified'])
+      expect(observationCodes[code].tone).toBe('info');
+    for (const code of ['broken', 'invalid-reference', 'manifest'])
+      expect(observationCodes[code].tone).toBe('problem');
+    for (const code of ['ambiguous', 'outside-root'])
+      expect(observationCodes[code].tone).toBe('warning');
+    expect(issueInfo({ code: 'ambiguous', form: 'path' }).tone).toBe('warning');
+    expect(issueInfo({ code: 'ambiguous', form: 'name' })).toMatchObject({
+      title: 'Nome com vários arquivos possíveis',
+      tone: 'info',
+    });
+    // The changes tool names a code by the same dictionary (asserted on screen in changes-flow.spec.ts).
+    expect(codeTitle('broken')).toBe('Referência ausente');
+    expect(codeTitle('código-futuro')).toBeUndefined();
+  } finally {
+    setLanguage(before);
   }
-  // Informative codes keep a neutral tone; references to fix are problems. An ambiguity and a destination
-  // found only above the opened root are warnings; an ambiguity written as a bare name is informative.
-  for (const code of ['unresolved-name', 'unreachable', 'symlink', 'unverified'])
-    expect(observationCodes[code].tone).toBe('info');
-  for (const code of ['broken', 'invalid-reference', 'manifest'])
-    expect(observationCodes[code].tone).toBe('problem');
-  for (const code of ['ambiguous', 'outside-root'])
-    expect(observationCodes[code].tone).toBe('warning');
-  expect(issueInfo({ code: 'ambiguous', form: 'path' }).tone).toBe('warning');
-  expect(issueInfo({ code: 'ambiguous', form: 'name' })).toMatchObject({
-    title: 'Nome com vários arquivos possíveis',
-    tone: 'info',
-  });
-  // The changes tool names a code by the same dictionary (asserted on screen in changes-flow.spec.ts).
-  expect(codeTitle('broken')).toBe('Referência ausente');
-  expect(codeTitle('código-futuro')).toBeUndefined();
 });
 
 test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, and each observation shows what is written, how when it matters, where the reader looked and the candidates', async ({
@@ -527,7 +537,6 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
     'Instruções · 2',
     'Memória · 2',
     'Skills · 1',
-    'Agentes · 0',
     'Manifestos · 1',
     'Outros · 4',
   ]);

@@ -128,7 +128,7 @@ export default function HomeList({
                   '{count} instruction file',
                   '{count} instruction files',
                 )}
-                title={fact.instructions.join('\n') || t('No AGENTS.md or CLAUDE.md')}
+                title={fact.instructions.join('\n') || t('No instruction files')}
               />
               <span className="structure-marker">
                 {showsMarker(fact.issues) && (

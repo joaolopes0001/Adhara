@@ -30,7 +30,7 @@ function stepText(step: TourStep, rich: Translator['rich']) {
       );
     case 'status':
       return rich(
-        '<b>Summary</b>: what the scan read (<b>Scan</b>), what each harness loads (<b>Loaded</b>) and the <b>References</b>.',
+        '<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>. What each harness loads is in the <b>Context</b> view.',
         { b: bold },
       );
     case 'more':

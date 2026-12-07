@@ -75,7 +75,7 @@ class Tree(unittest.TestCase):
 
     @staticmethod
     def starts(model, root):
-        return {os.path.relpath(start['node'], root): (start['source'], start.get('harness'), start.get('rule'), start.get('loads'))
+        return {os.path.relpath(start['node'], root): (start['source'], start.get('harness'), start.get('rule'), start.get('load'))
                 for start in model['stats']['reachability']['starts']}
 
     @staticmethod
@@ -88,18 +88,18 @@ class TableTests(Tree):
         root = self.tree(CLAUDE_PROJECT)
         model = scan([str(root)])
         self.assertEqual(self.starts(model, root), {
-            'AGENTS.md': ('convention', 'agents-md', 'instructions', 'always'),
-            'CLAUDE.md': ('convention', 'claude-code', 'memory', 'always'),
-            'pkg/CLAUDE.md': ('convention', 'claude-code', 'nested-memory', 'trigger'),
-            'CLAUDE.local.md': ('convention', 'claude-code', 'local-memory', 'always'),
-            '.claude/rules/style.md': ('convention', 'claude-code', 'rules', 'always'),
-            '.claude/rules/api/routes.md': ('convention', 'claude-code', 'path-rules', 'trigger'),
-            '.claude/skills/triage/SKILL.md': ('convention', 'claude-code', 'skills', 'trigger'),
-            'tools/.claude/skills/lint/SKILL.md': ('convention', 'claude-code', 'skills', 'trigger'),
-            '.claude/agents/team/reviewer.md': ('convention', 'claude-code', 'agents', 'trigger'),
-            '.claude/agents/memory/keeper.md': ('convention', 'claude-code', 'agents', 'trigger'),
-            '.claude/commands/deploy.md': ('convention', 'claude-code', 'commands', 'trigger'),
-            '.claude/output-styles/terse.md': ('convention', 'claude-code', 'output-styles', 'trigger'),
+            'AGENTS.md': ('convention', 'agents-md', 'instructions', 'start'),
+            'CLAUDE.md': ('convention', 'claude-code', 'memory', 'start'),
+            'pkg/CLAUDE.md': ('convention', 'claude-code', 'nested-memory', 'demand'),
+            'CLAUDE.local.md': ('convention', 'claude-code', 'local-memory', 'start'),
+            '.claude/rules/style.md': ('convention', 'claude-code', 'rules', 'start'),
+            '.claude/rules/api/routes.md': ('convention', 'claude-code', 'path-rules', 'demand'),
+            '.claude/skills/triage/SKILL.md': ('convention', 'claude-code', 'skills', 'description'),
+            'tools/.claude/skills/lint/SKILL.md': ('convention', 'claude-code', 'nested-skills', 'demand'),
+            '.claude/agents/team/reviewer.md': ('convention', 'claude-code', 'agents', 'description'),
+            '.claude/agents/memory/keeper.md': ('convention', 'claude-code', 'agents', 'description'),
+            '.claude/commands/deploy.md': ('convention', 'claude-code', 'commands', 'description'),
+            '.claude/output-styles/terse.md': ('convention', 'claude-code', 'output-style', 'start'),
         })
         kinds = {os.path.relpath(node['id'], root): node['kind'] for node in model['nodes']}
         # A sub-agent in a folder called memory is an agent, not memory; it is a logical object by its `name:`.
@@ -136,49 +136,78 @@ class TableTests(Tree):
     def test_the_agents_md_of_a_claude_code_project_is_read_only_without_its_memory(self):
         root = self.tree({'AGENTS.md': '# Shared\n', '.claude/commands/run.md': '# Run\n'})
         model = scan([str(root)])
-        self.assertEqual(self.starts(model, root)['AGENTS.md'], ('convention', 'agents-md', 'instructions', 'always'))
+        self.assertEqual(self.starts(model, root)['AGENTS.md'], ('convention', 'agents-md', 'instructions', 'start'))
         always = harness.always_loaded(model)
         self.assertEqual([(os.path.relpath(item['node'], root), item['source'], item.get('rule')) for item in always['claude-code']['files']],
                          [('AGENTS.md', 'convention', 'agents-md')])
         (root / 'CLAUDE.local.md').write_text('# Mine\n', encoding='utf-8')
         always = harness.always_loaded(scan([str(root)]))
+        # Beside the memory the AGENTS.md is not read: the user's `instructionFiles` count as their default here.
         self.assertEqual([os.path.relpath(item['node'], root) for item in always['claude-code']['files']], ['CLAUDE.local.md'])
+        self.assertEqual((always['claude-code']['complete'], always['claude-code']['unknown']), (False, ['user-settings-default']))
+        self.assertEqual((always['agents-md']['complete'], always['agents-md']['unknown']), (True, []))
 
     def test_agents_md_names_its_nested_files_and_skills(self):
         root = self.tree({'AGENTS.md': '# Root\n', 'services/api/AGENTS.md': '# Api\n', '.agents/skills/release/SKILL.md': '# Release\n',
                           'notes/scratch.md': '# Scratch\n'})
         model = scan([str(root)])
         self.assertEqual(self.starts(model, root), {
-            'AGENTS.md': ('convention', 'agents-md', 'instructions', 'always'),
-            'services/api/AGENTS.md': ('convention', 'agents-md', 'nested-instructions', 'trigger'),
-            '.agents/skills/release/SKILL.md': ('convention', 'agents-md', 'skills', 'trigger')})
+            'AGENTS.md': ('convention', 'agents-md', 'instructions', 'start'),
+            'services/api/AGENTS.md': ('convention', 'agents-md', 'nested-instructions', 'demand'),
+            '.agents/skills/release/SKILL.md': ('convention', 'codex', 'skills', 'description')})
+        # A table that was not detected still makes its files starting points; only the notes stay unreachable.
         self.assertEqual(self.found(model, 'unreachable', root), [('notes/scratch.md', None)])
 
-    def test_a_rule_whose_frontmatter_was_not_read_counts_as_always_and_leaves_the_sum_incomplete(self):
+    def test_each_file_lists_the_tabs_whose_pattern_names_it_detected_or_not_and_loads_it_somewhere(self):
+        root = self.tree({'AGENTS.md': '# Root\n', 'CLAUDE.md': '# Claude\n', 'AGENTS.override.md': '# Override\n',
+                          'services/api/AGENTS.md': '# Api\n', '.cursor/rules/old.md': '# Old\n', 'GEMINI.md': '# Gemini\n',
+                          'notes/loose.md': '# Loose\n'})
+        covers = {os.path.relpath(path, root): tabs for path, tabs in scan([str(root)])['stats']['conventions']['covers'].items()}
+        every = ['claude-code', 'codex', 'cursor', 'antigravity', 'agents-md']
+        self.assertEqual(covers, {
+            # Masks and precedence do not count: Claude Code's table names the AGENTS.md beside a CLAUDE.md.
+            'AGENTS.md': every,
+            # A nested file is loaded by a session started at its folder.
+            'services/api/AGENTS.md': every,
+            # A rule that names a file only to say it is never read does not list its harness.
+            'AGENTS.override.md': ['codex'],
+            'CLAUDE.md': ['claude-code', 'cursor'],
+            'GEMINI.md': ['antigravity']})
+
+    def test_a_skill_folder_is_reachable_with_no_harness_that_reads_it_detected(self):
+        root = self.tree({'AGENTS.md': '# Root\n', '.agents/skills/x/SKILL.md': '---\nname: x\ndescription: d\n---\nBody\n'})
+        model = scan([str(root)])
+        self.assertIn('.agents/skills/x/SKILL.md', self.starts(model, root))
+        self.assertEqual(self.found(model, 'unreachable', root), [])
+
+    def test_a_rule_whose_frontmatter_was_not_read_counts_as_start_and_leaves_the_sum_incomplete(self):
         root = self.tree({'CLAUDE.md': '# Project\n', '.claude/rules/huge.md': '---\npaths: ["x/**"]\n---\n' + 'x' * 2_000_000})
         model = scan([str(root)])
-        self.assertEqual(self.starts(model, root)['.claude/rules/huge.md'][2:], ('rules', 'always'))
+        self.assertEqual(self.starts(model, root)['.claude/rules/huge.md'][2:], ('rules', 'start'))
         report = self.audit(root, code=3)  # the size limit leaves the reading inconclusive
         always = report['metrics']['mass']['alwaysLoaded']['byHarness']['claude-code']
         self.assertEqual(always.get('complete'), False)
         rules = report['conventions']['rules']
         self.assertEqual([rule['unread'] for rule in rules if rule['rule'] == 'rules'], [['.claude/rules/huge.md']])
 
-    def test_the_rules_match_by_pattern_and_condition(self):
-        rules = harness.Rules('claude-code')
-        self.assertEqual(rules.match('.claude/rules/a.md', paths=False), ('rules', 'always', '.claude/rules/**/*.md'))
-        self.assertEqual(rules.match('.claude/rules/a/b.md', paths=True), ('path-rules', 'trigger', '.claude/rules/**/*.md'))
-        self.assertEqual(rules.match('AGENTS.md', claude_memory=False)[:2], ('agents-md', 'always'))
-        self.assertIsNone(rules.match('AGENTS.md', claude_memory=True))
-        self.assertIsNone(rules.match('.claude/agents.md'))
-        self.assertIsNone(rules.match('.claude/output-styles/deep/x.md'))
-        self.assertEqual(harness.table('claude-code'), 'claude-code@1')
+    def test_the_selectors_tell_rules_of_one_pattern_apart_by_the_frontmatter(self):
+        self.assertTrue(harness.SELECTORS['no-paths']({}))
+        self.assertFalse(harness.SELECTORS['no-paths']({'paths': ['x/**']}))
+        self.assertTrue(harness.SELECTORS['paths']({'paths': ['x/**']}))
+        self.assertTrue(harness.SELECTORS['always-apply']({'alwaysApply': True}))
+        self.assertTrue(harness.SELECTORS['apply-globs']({'alwaysApply': False, 'globs': ['*.py']}))
+        self.assertTrue(harness.SELECTORS['apply-unclear']({}))
+        self.assertTrue(harness.SELECTORS['trigger-glob']({'trigger': 'glob', 'globs': ['*.py']}))
+        self.assertTrue(harness.SELECTORS['no-valid-trigger']({'trigger': 'glob'}))
+        self.assertTrue(harness.matches(('.claude/rules/**/*.md',), '.claude/rules/a/b.md'))
+        self.assertFalse(harness.matches(('.claude/rules/**/*.md',), '.claude/agents.md'))
+        self.assertEqual(harness.table('claude-code'), 'claude-code@2')
         self.assertRegex(harness.signature(), '^[0-9a-f]{64}$')
 
 
 class PluginTests(Tree):
     PLUGIN = {
-        '.claude-plugin/plugin.json': json.dumps({'name': 'qa', 'commands': './commands/', 'agents': ['./agents/', './extra/auditor.md'],
+        '.claude-plugin/plugin.json': json.dumps({'name': 'qa', 'commands': './commands/', 'agents': ['./agents/checker.md', './extra/auditor.md'],
                                                   'hooks': './hooks/hooks.json', 'mcpServers': './.mcp.json'}, indent=2) + '\n',
         'skills/review/SKILL.md': '# Review\n',
         'agents/checker.md': '---\nname: checker\n---\n# Checker\n',
@@ -199,13 +228,15 @@ class PluginTests(Tree):
                     prefix + 'skills/review/SKILL.md': ('claude-plugin', 'skills'),
                     prefix + 'agents/checker.md': ('claude-plugin', 'agents'),
                     prefix + 'extra/auditor.md': ('claude-plugin', 'agents'),
-                    prefix + 'commands/run.md': ('claude-plugin', 'commands')})
+                    prefix + 'commands/run.md': ('claude-plugin', 'commands'),
+                    prefix + 'hooks/hooks.json': ('claude-plugin', 'hooks'),
+                    prefix + '.mcp.json': ('claude-plugin', 'mcp')})
                 codes = [issue['code'] for issue in model['issues']]
                 self.assertNotIn('no-entry', codes)
                 self.assertNotIn('root-dot-resolved', [finding['code'] for finding in self.audit(root)['findings']])
                 manifest = [(edge['raw'], os.path.relpath(edge['target'], root), edge['resolvedBy']) for edge in model['edges']
                             if edge['source'].endswith('plugin.json')]
-                self.assertEqual(sorted(manifest), sorted([('./commands/', prefix + 'commands', 'file'), ('./agents/', prefix + 'agents', 'file'),
+                self.assertEqual(sorted(manifest), sorted([('./commands/', prefix + 'commands', 'file'), ('./agents/checker.md', prefix + 'agents/checker.md', 'file'),
                                                            ('./extra/auditor.md', prefix + 'extra/auditor.md', 'file'),
                                                            ('./hooks/hooks.json', prefix + 'hooks/hooks.json', 'file'),
                                                            ('./.mcp.json', prefix + '.mcp.json', 'file')]))
@@ -230,6 +261,48 @@ class PluginTests(Tree):
         self.assertEqual([issue['code'] for issue in model['issues'] if issue['code'] in {'broken', 'hook-external'}], [])
         self.assertEqual(model['stats']['ignored']['variable'], 1)
 
+    def plugin(self, manifest, files, name='plugin'):
+        """The plugin files that start the reading, as {path: rule}."""
+        root = self.tree({'.claude-plugin/plugin.json': json.dumps({'name': 'qa', **manifest}), **files}, name=name)
+        return {path: value[2] for path, value in self.starts(scan([str(root)]), root).items() if value[1] == 'claude-plugin'}
+
+    def test_a_manifest_key_replaces_its_default_folder_and_only_skills_adds_to_it(self):
+        files = {name: '# Text\n' for name in ('commands/old.md', 'cmds/new.md', 'output-styles/old.md', 'styles/new.md',
+                                                'skills/review/SKILL.md', 'more/lint/SKILL.md', 'agents/checker.md', 'extra/auditor.md')}
+        manifest = {'commands': './cmds/', 'outputStyles': './styles/', 'skills': './more/', 'agents': './extra/auditor.md'}
+        self.assertEqual(self.plugin(manifest, files), {'cmds/new.md': 'commands', 'styles/new.md': 'output-styles', 'extra/auditor.md': 'agents',
+                                                        'skills/review/SKILL.md': 'skills', 'more/lint/SKILL.md': 'skills'})
+        self.assertEqual(self.plugin({}, files, name='defaults'), {
+            'commands/old.md': 'commands', 'output-styles/old.md': 'output-styles', 'agents/checker.md': 'agents', 'skills/review/SKILL.md': 'skills'})
+        # A key replaces the folder even when no value of it is a path the reader follows: an object map, an absolute path.
+        for value in ({'about': {'content': '# About'}}, '/elsewhere/commands', []):
+            with self.subTest(value=value):
+                self.assertEqual(harness.plugin_rules({'commands': value}, [], True)['commands'], ())
+        defaults = {rule['id']: rule['patterns'] for rule in harness.TABLES['claude-plugin']['rules']}
+        self.assertEqual(harness.plugin_rules(None, [], False), defaults)
+        self.assertEqual(harness.plugin_rules(None, [], True), {**defaults, 'root-skill': ()})
+
+    def test_the_agents_key_takes_only_markdown_files(self):
+        files = {'agents/checker.md': '# Checker\n', 'extra/auditor.md': '# Auditor\n'}
+        self.assertEqual(self.plugin({'agents': ['./agents/', './extra/auditor.md']}, files), {'extra/auditor.md': 'agents'})
+        self.assertEqual(harness.plugin_rules({'agents': './agents/'}, [('agents', './agents/', 0)], True)['agents'], ())
+
+    def test_a_skill_at_the_plugin_root_counts_without_the_skills_folder_and_key(self):
+        self.assertEqual(self.plugin({}, {'SKILL.md': '# One\n'}), {'SKILL.md': 'root-skill'})
+        self.assertEqual(self.plugin({}, {'SKILL.md': '# One\n', 'skills/review/SKILL.md': '# Review\n'}, name='folder'),
+                         {'skills/review/SKILL.md': 'skills'})
+        self.assertEqual(self.plugin({'skills': './more/'}, {'SKILL.md': '# One\n', 'more/lint/SKILL.md': '# Lint\n'}, name='key'),
+                         {'more/lint/SKILL.md': 'skills'})
+
+    def test_the_skills_key_accepts_the_plugin_root(self):
+        files = {'SKILL.md': '# One\n', 'skills/review/SKILL.md': '# Review\n', 'lint/SKILL.md': '# Lint\n'}
+        for value in ('.', './'):
+            with self.subTest(value=value):
+                self.assertEqual(self.plugin({'skills': value}, files, name=f'dot{len(value)}'),
+                                 {'SKILL.md': 'skills', 'skills/review/SKILL.md': 'skills', 'lint/SKILL.md': 'skills'})
+                self.assertEqual(harness.plugin_folder(value, root=True), '.')
+                self.assertIsNone(harness.plugin_folder(value))  # only `skills` names the root
+
 
 class ImportTests(Tree):
     def test_import_only_outside_code_and_the_token_ends_after_the_extension(self):
@@ -251,11 +324,15 @@ class ImportTests(Tree):
         claude = report['metrics']['mass']['alwaysLoaded']['byHarness']['claude-code']
         size = lambda path: os.path.getsize(root / path)
         files = [(item['path'], item['source'], item.get('rule') or item.get('via')) for item in claude['files']]
-        self.assertEqual(files, [('CLAUDE.md', 'convention', 'memory'), ('CLAUDE.local.md', 'convention', 'local-memory'),
+        # The imports come inside the file that imports them, in the order the harness assembles the start.
+        self.assertEqual(files, [('CLAUDE.md', 'convention', 'memory'),
                                  ('docs/h1.md', 'import', 'CLAUDE.md'), ('docs/h2.md', 'import', 'docs/h1.md'),
-                                 ('docs/h3.md', 'import', 'docs/h2.md'), ('docs/h4.md', 'import', 'docs/h3.md')])
+                                 ('docs/h3.md', 'import', 'docs/h2.md'), ('docs/h4.md', 'import', 'docs/h3.md'),
+                                 ('CLAUDE.local.md', 'convention', 'local-memory')])
         self.assertEqual(claude['bytes'], sum(size(path) for path, _, _ in files))
-        self.assertNotIn('complete', claude)  # a missing import is left out, as the harness leaves it
+        # A missing import is left out, as the harness leaves it; the user's settings count as their default, which
+        # they may not be: the report says so once.
+        self.assertEqual((claude.get('complete'), claude.get('unknown')), (False, ['user-settings-default']))
         # The neutral number stays the root-level entry.
         self.assertEqual(report['metrics']['mass']['alwaysLoaded']['bytes'], size('CLAUDE.md'))
         (root / 'CLAUDE.md').write_text('# Root\n@../outside.md\n', encoding='utf-8')
@@ -278,7 +355,6 @@ class ImportTests(Tree):
         claude = report['metrics']['mass']['alwaysLoaded']['byHarness']['claude-code']
         self.assertEqual([(item['path'], item['source']) for item in claude['files']], [('CLAUDE.md', 'convention'), ('docs/a.md', 'import')])
         self.assertEqual(claude['bytes'], os.path.getsize(root / 'CLAUDE.md') + os.path.getsize(root / 'docs/a.md'))
-        self.assertNotIn('complete', claude)
 
 
 class HookTests(Tree):
@@ -417,10 +493,10 @@ class ReportTests(Tree):
     def test_the_report_names_the_tables_and_compare_audit_sees_a_change_of_them(self):
         root = self.tree(CLAUDE_PROJECT)
         report = self.audit(root)
-        self.assertEqual(report['conventions']['tables'], ['agents-md@1', 'claude-code@1', 'claude-plugin@1'])
+        self.assertEqual(report['conventions']['tables'], ['agents-md@2', 'claude-code@2', 'claude-plugin@2', 'codex@1', 'cursor@1', 'antigravity@1'])
         skills = next(rule for rule in report['conventions']['rules'] if rule['rule'] == 'skills')
         self.assertEqual((skills['patterns'], skills['files'], skills['paths']),
-                         (['**/.claude/skills/*/SKILL.md'], 2, ['.claude/skills/triage/SKILL.md', 'tools/.claude/skills/lint/SKILL.md']))
+                         (['.claude/skills/*/SKILL.md'], 1, ['.claude/skills/triage/SKILL.md']))
         # --summary cuts the lists that grow with the tree: the rules, the files of a rule, the files per harness.
         summary = self.audit(root, '--summary', '--top', '2')
         conventions = summary['conventions']

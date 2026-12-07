@@ -43,6 +43,11 @@ REWORDED = {
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
     'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
 }
+# Phrases with two or more parameters that the server only ever wrote in English, with their Portuguese.
+BORN_IN_ENGLISH = {
+    'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
+        'O texto não é JSON válido: linha «line», coluna «column». Nada foi gravado.',
+}
 # Strings of server/ that are Portuguese on purpose, by (file, text): data the reader recognizes or writes into a
 # snapshot, never a sentence for a person.
 KEPT = {
@@ -53,6 +58,7 @@ KEPT = {
 # creation_texts.py holds the starting text of a new architecture in both languages, on purpose.
 BILINGUAL = {'creation_texts.py'}
 ACCENTED = re.compile(r'[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]')
+URL = re.compile(r'https://[\x21-\x7e]+')
 # Words that are Portuguese and not English; one of them in a string makes it Portuguese.
 PORTUGUESE = frozenset('''não nao uma dos das pela pelo pelas pelos foi são está este esse essa isso isto até entre sobre quando onde cada outro outra
 outros outras mesmo mesma apenas só já ainda também arquivo arquivos diretório diretorio diretórios pasta pastas leitura leituras caminho
@@ -137,7 +143,9 @@ class NoPortugueseInTheServerTests(unittest.TestCase):
         for name, tree in modules().items():
             if name in BILINGUAL:
                 continue
-            found += [(name, line, value[:100]) for line, value in literals(tree) if is_portuguese(value) and (name, value) not in KEPT]
+            # A URL is no sentence: `com` of a domain is not the Portuguese word.
+            found += [(name, line, value[:100]) for line, value in literals(tree)
+                      if is_portuguese(value) and (name, value) not in KEPT and not URL.fullmatch(value)]
         self.assertEqual(found, [])
 
     def test_the_exceptions_are_still_there_and_the_check_sees_portuguese(self):
@@ -181,7 +189,7 @@ class PackTests(unittest.TestCase):
         self.assertEqual(sorted(phrase for phrase, translation in self.block.items() if self.interface.get(phrase) == translation), [])
         # The ones the interface pack lends, and the one both have with other words (the block is looked up first).
         lent = sorted(phrase for phrase in self.phrases if phrase in self.interface and phrase not in self.block)
-        self.assertEqual(len(lent), 24)
+        self.assertEqual(len(lent), 23)
         self.assertIn('Could not save the file. Nothing was saved.', lent)
         self.assertEqual([phrase for phrase in self.block if phrase in self.interface], ['Symbolic link listed without following its target.'])
         self.assertEqual(portuguese(say('Symbolic link listed without following its target.')), 'Link simbólico listado sem seguir seu destino.')
@@ -206,7 +214,11 @@ class PackTests(unittest.TestCase):
         multi = {phrase for phrase in self.block if len(set(PLACEHOLDER.findall(phrase))) >= 2}
         # Every one of them is still said; a phrase reworded in English keeps its Portuguese here, under the new words.
         self.assertEqual(sorted(set(recorded) - multi), [])
-        self.assertEqual(sorted(multi - set(recorded)), [])  # a new one has no Portuguese of the earlier server
+        # A new one has no Portuguese of the earlier server: its parameters are checked below, by name.
+        self.assertEqual(sorted(multi - set(recorded)), sorted(BORN_IN_ENGLISH))
+        for phrase, now in BORN_IN_ENGLISH.items():
+            values = {name: f'«{name}»' for name in PLACEHOLDER.findall(phrase)}
+            self.assertEqual(portuguese(say(phrase, **values)), now)
         for phrase, before in recorded.items():
             values = {name: f'«{name}»' for name in PLACEHOLDER.findall(phrase)}
             now = portuguese(say(phrase, **values))

@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
-import { ListTree, Network } from 'lucide-react';
+import { Layers, ListTree, Network } from 'lucide-react';
 import Canvas from './Canvas';
+import ContextView from './ContextView';
 import StructureView from './StructureView';
 import type { Model } from './types';
 import type { Theme } from './theme';
-import { dirname, scopeFor, viewFolder, viewMode } from './scopeNavigation';
+import { contextFolder, dirname, scopeFor, viewFolder, viewMode } from './scopeNavigation';
 import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import './scope-workspace.css';
 
-/** Structure | Map of the view in the centre, in the top bar. Switching replaces the current history entry (see `withMode`). */
+/** Structure | Map | Context of the view in the centre, in the top bar. Switching replaces the current history entry (see `withMode`). */
 export function ViewModeToggle({
   model,
   view,
@@ -54,6 +55,15 @@ export function ViewModeToggle({
         <Network size={13} aria-hidden="true" />
         <span>{t('Map')}</span>
       </button>
+      <button
+        aria-label={t('Context of {name}', { name })}
+        aria-pressed={mode === 'context'}
+        title={t('Context: what each harness loads in a session started in this folder')}
+        onClick={() => onMode('context')}
+      >
+        <Layers size={13} aria-hidden="true" />
+        <span>{t('Context')}</span>
+      </button>
     </span>
   );
 }
@@ -61,6 +71,7 @@ export function ViewModeToggle({
 export function ScopePane({
   model,
   view,
+  selection = view.selected,
   paths,
   theme,
   onSelect,
@@ -70,6 +81,8 @@ export function ScopePane({
 }: {
   model: Model;
   view: ScopeView;
+  /** The selection of the window: a file outside every project while this view is held for it. */
+  selection?: string;
   paths: string[];
   theme: Theme;
   /** `inherit`: the mode of the place clicked, for a view that opens with this selection. */
@@ -107,7 +120,12 @@ export function ScopePane({
     );
     const boundary = model.nodes
       .filter((node) => boundaryIds.has(node.id))
-      .map((node) => ({ ...node, root: null, relative: node.path }));
+      // A file of a base outside the projects keeps its path in the base, under the base's group.
+      .map((node) => ({
+        ...node,
+        root: null,
+        relative: node.listRoot ? node.relative : node.path,
+      }));
     const scoped: Model = {
       ...model,
       nodes: [
@@ -137,7 +155,14 @@ export function ScopePane({
       data-scope={view.path}
       aria-label={t('Folder panel: {path}', { path: view.path })}
     >
-      {mode === 'structure' ? (
+      {mode === 'context' ? (
+        <ContextView
+          model={model}
+          folder={contextFolder(model, view)}
+          selected={selection}
+          onSelect={(id) => onSelect(id, 'context')}
+        />
+      ) : mode === 'structure' ? (
         <StructureView
           model={model}
           directory={folder}

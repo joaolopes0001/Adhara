@@ -2,7 +2,8 @@
  * Pure rules of document editing, without React, requests or interface text; `src/FileEditor.tsx` puts
  * them on the screen.
  */
-import type { EditLimits, FileNode, Issue, Root } from './types';
+import type { EditLimits, ExternalRoot, FileNode, Issue, Root } from './types';
+import { externalLabel } from './context';
 
 export const REREAD_MS = 1000;
 /**
@@ -345,15 +346,35 @@ export function notEditable(node: FileNode, limits: EditLimits): NotEditable | n
     return { reason: 'status' };
   const dot = node.name.lastIndexOf('.');
   const extension = dot > 0 ? node.name.slice(dot).toLowerCase() : '';
-  if (!limits.extensions.includes(extension)) return { reason: 'type', extension };
+  if (!limits.extensions.includes(extension) && !limits.names?.includes(node.name))
+    return { reason: 'type', extension };
   if (node.bytes !== undefined && node.bytes > limits.maxBytes)
     return { reason: 'size', maxBytes: limits.maxBytes };
   return null;
 }
-/** Files of a project that turning editing on would make editable: its own Markdown files within the size. */
+/**
+ * Where a file is edited under: the base of `model.external` of a listed file (`listRoot`), which has its
+ * own permission, else the most specific opened project that contains it.
+ */
+export function editRoot(model: { roots: Root[]; nodes: FileNode[] }, path: string) {
+  const node = model.nodes.find((item) => item.id === path);
+  return node?.listRoot ?? ownerRoot(model.roots, path);
+}
+/** The name of a project, or the label of a base outside the projects (“Memory · Claude Code”). */
+export function placeName(
+  model: { roots: Root[]; external?: ExternalRoot[] } | undefined,
+  root: string,
+) {
+  const project = model?.roots.find((item) => item.path === root);
+  if (project) return project.name;
+  const base = model?.external?.find((item) => item.path === root);
+  return base ? externalLabel(base) : root;
+}
+/** Files of a project or base that turning editing on would make editable: its own editable files within the size. */
 export function editableCount(roots: Root[], nodes: FileNode[], root: string, limits: EditLimits) {
-  return nodes.filter((node) => ownerRoot(roots, node.path) === root && !notEditable(node, limits))
-    .length;
+  return nodes.filter(
+    (node) => (node.listRoot ?? ownerRoot(roots, node.path)) === root && !notEditable(node, limits),
+  ).length;
 }
 
 /** Observations that a reading resolved and that it brought, in one file and in the others. */

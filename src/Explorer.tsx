@@ -40,6 +40,7 @@ import {
   statuses,
   unresolvedLabels,
 } from './types';
+import LinkedRoots from './LinkedRoots';
 import { ItemDecorationsContext } from './itemDecorations';
 import { ClassIcon, classKeys, classLabel, classOf } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
@@ -416,9 +417,10 @@ export default function Explorer({
       );
     return map;
   }, [model.nodes]);
-  // Inventoried files only: reference placeholders are never listed or counted as files.
+  // Inventoried files of the projects only: reference placeholders are never listed or counted as
+  // files, and the files outside the projects (`listRoot`) are listed at the foot, by LinkedRoots.
   const files = useMemo(
-    () => model.nodes.filter((n) => isFile(n) && !outsideInventory.has(n.status)),
+    () => model.nodes.filter((n) => isFile(n) && !outsideInventory.has(n.status) && !n.listRoot),
     [model.nodes],
   );
   // The class filter keeps the folders on the way to every kept file (as the Structure does).
@@ -578,15 +580,15 @@ export default function Explorer({
             <option value="">
               {t('All', { context: 'files' })} · {formatNumber(counted.length)}
             </option>
-            {classKeys.map((key) => (
-              <option
-                key={key}
-                value={key}
-                disabled={!classCounts.get(key) && classFilter.only !== key}
-              >
-                {classLabel(key, t)} · {formatNumber(classCounts.get(key) ?? 0)}
-              </option>
-            ))}
+            {/* Only the classes the projects have: a "0" beside a memory the explorer lists at its
+                foot, outside the projects, would read as a contradiction. The chosen one stays. */}
+            {classKeys
+              .filter((key) => classCounts.get(key) || classFilter.only === key)
+              .map((key) => (
+                <option key={key} value={key}>
+                  {classLabel(key, t)} · {formatNumber(classCounts.get(key) ?? 0)}
+                </option>
+              ))}
           </select>
           <button
             className="class-observed"
@@ -886,6 +888,7 @@ export default function Explorer({
           </div>
         )}
       </div>
+      <LinkedRoots model={model} selected={selected} select={select} />
       {drag?.moved && (
         // At the foot of the explorer, never over a project where the dragged one could land.
         <p className="project-drag-hint" aria-hidden="true">

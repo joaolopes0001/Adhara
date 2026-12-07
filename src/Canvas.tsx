@@ -33,6 +33,7 @@ import type { Edge, EdgeProps, Node, NodeProps, ReactFlowInstance, Viewport } fr
 import { FileText, Folder, NotebookPen, PanelRight, X } from 'lucide-react';
 import type { FileNode, Model, Trace } from './types';
 import { kinds, relations } from './types';
+import { externalLabel } from './context';
 import { contextualGraph, pathLayers, positionFiles, TILE_HEIGHT } from './graphLayout';
 import type { RelationBundle } from './graphLayout';
 import type { FilterResult } from './mapFilters';
@@ -720,7 +721,7 @@ export default function Canvas({
     (group: OutsideGroup) => {
       if (group.relations.length === 1) return onEdgeRef.current(group.relations[0].id);
       setEvidence({
-        title: `${outsideWord(t, group.kind, group.projects)} · ${pluralOf(group.relations.length, '{count} reference', '{count} references')}`,
+        title: `${outsideWord(t, group.kind, group.projects, group.base)} · ${pluralOf(group.relations.length, '{count} reference', '{count} references')}`,
         from: writtenPath(sumsModel, overviewPath),
         fromPath: overviewPath,
         to: group.targets.map((target) => target.label).join(', '),
@@ -881,8 +882,19 @@ export default function Canvas({
         )
       : undefined;
     const rootGroupIds = new Map<string, string>();
+    // The files outside the projects that the harnesses read (`model.external`) go under their base,
+    // named as in the explorer, and not with the references outside the context.
+    const bases = new Set((model.external ?? []).map((base) => base.path));
+    const groupOf = (n: FileNode) =>
+      n.listRoot && bases.has(n.listRoot) ? n.listRoot : n.root || '';
     const groups = [
       ...model.roots.map((r) => ({ key: r.path, name: r.name, meta: '' })),
+      // Its path, like a project's, only in the tooltip of the name.
+      ...(model.external ?? []).map((base) => ({
+        key: base.path,
+        name: externalLabel(base),
+        meta: '',
+      })),
       {
         key: '',
         name: t('References outside this context'),
@@ -890,7 +902,7 @@ export default function Canvas({
       },
     ];
     for (const group of groups) {
-      const files = graph.files.filter((n) => (n.root || '') === group.key);
+      const files = graph.files.filter((n) => groupOf(n) === group.key);
       if (!files.length) continue;
       const groupId = `root:${group.key}`;
       rootGroupIds.set(group.key, groupId);
@@ -946,7 +958,7 @@ export default function Canvas({
               file.kind === 'directory' && model.roots.some((root) => root.path === file.path),
             currentDirectory:
               file.kind === 'directory' && file.path === (overviewPath || contextPath),
-            outside: !!contextPath && file.root === null,
+            outside: !!contextPath && file.root === null && !file.listRoot,
             dimmed: !!filter && !filter.nodes.has(file.id),
             matched: !!filter && filter.nodes.has(file.id),
           },

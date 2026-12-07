@@ -1,4 +1,4 @@
-"""Structural audit report v2 and audit deltas for builder agents.
+"""Structural audit report v3 and audit deltas for builder agents.
 
 The report is written for an agent reading it in a bounded window: summary
 first, detail under filter, nothing duplicated, paths relative to the opened
@@ -17,18 +17,18 @@ from pathlib import PurePosixPath
 
 try:
     from . import doc_snapshot, harness, suite_contract
-    from .scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, scan
+    from .scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, is_entry, scan
     from .scope import KINDS, _pattern, matches
     from .texts import is_text, of, say
 except ImportError:
     import doc_snapshot
     import harness
     import suite_contract
-    from scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, scan
+    from scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, is_entry, scan
     from scope import KINDS, _pattern, matches
     from texts import is_text, of, say
 
-REPORT_VERSION = 2
+REPORT_VERSION = 3
 COMPARISON_VERSION = 1
 MAX_PATH_STEPS = 50000
 DEFAULT_TOP = 10
@@ -102,7 +102,7 @@ LIMITATIONS = [
     'Breadth-first inventory: past the limit, a names-only index checks existence; a target found there is unscanned (metrics.resolution.unscanned), never broken. With the index exhausted too, an absence becomes unverified (info). metrics.inventory says what was left out, by top-level folder.',
     'A missing target without an anchor, or a ../ mention read from the opened root, is looked for (existence only) up to 3 ancestors above the opened root, stopping at the first with .git: found there, it becomes outside-root (warning), not broken.',
     'unreachable is a candidate for review (info): no path by explicit reference from the entries considered; the file can still be found by search. The files a harness loads by its own conventions (conventions) are starting points too; declare the other entries and implicit loads of the runtime with --scope.',
-    'Harness conventions (conventions, tables claude-code, claude-plugin and agents-md) come from the documentation of each harness, by existence of the files; they do not observe what a harness version loads. byHarness sums only the @ imports the reader extracts (.md, .txt, .json): an @README or an @x.yaml stays out.',
+    'Harness conventions (conventions, tables agents-md, claude-code, claude-plugin, codex, cursor and antigravity) come from the documentation of each harness and from runs of it, by existence of the files; they do not observe what a harness version loads. byHarness counts what the repository brings (scope project): the user\'s folders, a project\'s memory and the system folders are not read, and the @ imports are those the reader extracts (.md, .txt, .json): an @README or an @x.yaml stays out.',
     'A declared scope is a statement of the author: absorptions are counted (declared-external, scope.patterns) and dead patterns reported, but not verified.',
     'Structural signals (cycles, repetitions, concentration of references) are metrics in metrics.structure, not findings nor proof that operation got worse.',
     'Mass is cost in bytes delivered (and the risk of a cut by the ceiling of the runtime loader); it is not a token count.',
@@ -474,8 +474,8 @@ def _mass(model, suite, frame):
     starts = reach.get('starts', [])
     # A convention start that a declared `entries` pattern also matches names the kind in `declared`.
     declared = {start['node'] for start in starts if 'declared-entry' in {start['source'], start.get('declared')}}
-    entries = [frame.ref(node_id, bytes=nodes[node_id].get('bytes'), source='convention' if nodes[node_id]['kind'] == 'entry' else 'declared-entry')
-               for node_id in sorted(n for n, node in nodes.items() if node['status'] == 'resolved' and (node['kind'] == 'entry' or n in declared))]
+    entries = [frame.ref(node_id, bytes=nodes[node_id].get('bytes'), source='convention' if is_entry(nodes[node_id]) else 'declared-entry')
+               for node_id in sorted(n for n, node in nodes.items() if node['status'] == 'resolved' and (is_entry(node) or n in declared))]
     # Always loaded: the suite (or convention) entry of each root plus the scope's `entries`.
     # implicitLoads are loaded on a trigger and never sum here.
     files, seen = [], set()
@@ -491,17 +491,17 @@ def _mass(model, suite, frame):
     for node_id in sorted(start['node'] for start in starts if 'declared-entry' in {start['source'], start.get('declared')}):
         add(node_id, 'declared-entry')
     basis = ('suite-entry' if suite else 'root-level-entries') + ('+declared-entries' if any(item['source'] == 'declared-entry' for item in files) else '')
-    always = {'bytes': sum(item['bytes'] or 0 for item in files), 'basis': basis, 'files': files}
+    always = {'bytes': sum(item['bytes'] or 0 for item in files), 'basis': basis, 'scope': 'project', 'files': files}
     if any(item['bytes'] is None for item in files):
         always['complete'] = False
-    # Per harness: what each detected harness loads always by its own conventions (server/harness.py).
+    # Per harness: the start of a session at each root, from what the repository brings (harness.always_loaded).
     by_harness = {}
     for name, item in harness.always_loaded(model).items():
         listed = [frame.ref(entry['node'], bytes=nodes[entry['node']].get('bytes'), source=entry['source'],
                             **({'rule': entry['rule']} if 'rule' in entry else {'via': frame.relative(entry['via'], frame.locate(entry['node'])[0])}))
                   for entry in item['files']]
         by_harness[name] = {'table': item['table'], 'bytes': sum(entry['bytes'] or 0 for entry in listed), 'files': listed,
-                            **({} if item['complete'] else {'complete': False})}
+                            **({} if item['complete'] else {'complete': False}), **({'unknown': item['unknown']} if item['unknown'] else {})}
     if by_harness:
         always['byHarness'] = by_harness
     levels = {}
@@ -596,7 +596,7 @@ def _conventions(model, frame):
         index, where = place(item['base'])
         if index is None:
             continue
-        rule = {'harness': item['harness'], 'table': item['table'], **where, 'rule': item['rule'], 'loads': item['loads'],
+        rule = {'harness': item['harness'], 'table': item['table'], **where, 'rule': item['rule'], 'load': item['load'],
                 'patterns': list(item['patterns']), 'files': len(item['files']), 'paths': sorted(frame.relative(n, index) for n in item['files'])}
         if item.get('unread'):
             rule['unread'] = sorted(frame.relative(n, index) for n in item['unread'])
@@ -725,7 +725,7 @@ def _selected(item, codes, sources):
 
 
 def audit(model, suite=None, *, summary=False, codes=None, sources=None, top=DEFAULT_TOP, fail_on=None):
-    """Audit report v2 for a scanned model; with a suite, its documental snapshot is built here.
+    """Audit report v3 for a scanned model; with a suite, its documental snapshot is built here.
 
     scopeHash comes from the model: the declaration the scan applied (flag or embedded).
     """
@@ -805,7 +805,7 @@ def _imported(report, side):
     if not isinstance(report, dict) or report.get('kind') != 'audit':
         raise InvalidInput(f'{side}: use a report produced by audit (kind: audit).')
     if type(report.get('version')) is not int or report['version'] != REPORT_VERSION:
-        raise InvalidInput(f'{side}: compare-audit requires audit version: 2; v1 reports have no stable ids. Generate it again with this version.')
+        raise InvalidInput(f'{side}: compare-audit requires audit version: {REPORT_VERSION}. Generate it again with this version.')
     # Membership tests on imported values must not raise TypeError (lists and objects are unhashable).
     if not isinstance(report.get('status'), str) or report['status'] not in {'pass', 'fail', 'inconclusive'}:
         raise InvalidInput(f'{side}: invalid status in the audit report.')

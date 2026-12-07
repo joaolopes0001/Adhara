@@ -350,3 +350,9 @@
     padding: 4px 8px;
   }
 }
+/* With three views the switch keeps only its icons in a narrow window; the bar keeps room for the current item. */
+@media (max-width: 800px) {
+  .top-view-mode .view-mode button > span {
+    display: none;
+  }
+}

@@ -5,7 +5,14 @@ import type { ChildProcess } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeSummary, expectSummaryMode, openSummary, sessionHeaders, writeTree } from './helpers';
+import {
+  closeSummary,
+  expectSummaryMode,
+  openSummary,
+  ownServerEnv,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 import { runMenuAction, runMoreAction, runProjectsAction } from './more-menu';
 
 // Home is the list of projects (open ones, then the saved and closed ones), without the explorer;
@@ -707,6 +714,7 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
 async function startServer(state: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),
+    env: ownServerEnv(state),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const url = await new Promise<string>((resolve, reject) => {

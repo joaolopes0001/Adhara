@@ -1,14 +1,17 @@
-"""Harness conventions: the files Claude Code (with its plugins) loads by itself, and those the AGENTS.md convention loads.
+"""Harness conventions: the files each harness loads by itself, from fixed, versioned tables.
 
-Fixed, versioned tables (rules: docs/reading-model.md, section "Harness conventions"). A table says which
-files of a detected base a harness loads always and which on a trigger; the scanner makes them starting
-points with origin `convention`, apart from the scope the author declares. Detection is by existence only:
-`claude-code` and `agents-md` at an opened root, `claude-plugin` at every folder with
-`.claude-plugin/plugin.json`. Also here: the hook commands of the Claude Code settings and of a plugin, and
-the path fields of a plugin manifest, which are relative to the plugin root.
+`TABLES` covers the AGENTS.md convention, Claude Code and its plugins, Codex, Cursor and Antigravity: per
+working folder, what a harness loads at the start, as a description, on demand, as configuration or never,
+or that no source says, each rule with the evidence it comes from (rules: docs/reading-model.md, section
+"Harness conventions"). The scanner labels each file by the first table that names it and starts the reading
+at the files a detected harness loads; `context.py` answers what a harness loads in a session at a folder,
+and `always_loaded` sums its start for the audit. Detection is by existence only (`detect` of each table).
+Also here: the hook commands of the Claude Code settings and of a plugin, and the path fields of a plugin
+manifest, which are relative to the plugin root.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -18,52 +21,698 @@ import shlex
 
 try:
     from .scope import _pattern, pattern_regex
+    from .texts import say
 except ImportError:
     from scope import _pattern, pattern_regex
+    from texts import say
 
-# Each rule: name, patterns relative to the base, `always` or `trigger`, and a condition on the file:
-# `no-paths` / `paths` (the `paths:` key of a rule's frontmatter), `no-claude-memory` (none of CLAUDE.md,
-# .claude/CLAUDE.md and CLAUDE.local.md at the base). In a table the first rule that matches names the file.
-# Facts of the harnesses: Claude Code memory, rules, skills, sub-agents, commands, output styles and plugins
-# (code.claude.com/docs/en/memory, skills, sub-agents, plugins-reference); AGENTS.md (agents.md, Codex).
-TABLES = {
-    'agents-md': {'version': 1, 'rules': (
-        ('instructions', ('AGENTS.md',), 'always', None),
-        ('nested-instructions', ('**/AGENTS.md',), 'trigger', None),
-        ('skills', ('.agents/skills/*/SKILL.md',), 'trigger', None),
-    )},
-    'claude-code': {'version': 1, 'rules': (
-        ('memory', ('CLAUDE.md', '.claude/CLAUDE.md'), 'always', None),
-        ('local-memory', ('CLAUDE.local.md',), 'always', None),
-        ('rules', ('.claude/rules/**/*.md',), 'always', 'no-paths'),
-        ('path-rules', ('.claude/rules/**/*.md',), 'trigger', 'paths'),
-        # Claude Code reads AGENTS.md only when the CLAUDE.md family is absent.
-        ('agents-md', ('AGENTS.md',), 'always', 'no-claude-memory'),
-        ('nested-memory', ('**/CLAUDE.md',), 'trigger', None),
-        ('skills', ('**/.claude/skills/*/SKILL.md',), 'trigger', None),
-        ('agents', ('.claude/agents/**/*.md',), 'trigger', None),
-        ('commands', ('.claude/commands/**/*.md',), 'trigger', None),
-        ('output-styles', ('.claude/output-styles/*.md',), 'trigger', None),
-    )},
-    'claude-plugin': {'version': 1, 'rules': (
-        ('skills', ('skills/*/SKILL.md',), 'trigger', None),
-        ('agents', ('agents/**/*.md',), 'trigger', None),
-        ('commands', ('commands/**/*.md',), 'trigger', None),
-        ('output-styles', ('output-styles/*.md',), 'trigger', None),
-    )},
-}
-# The order a file's start takes its label from: AGENTS.md first is the AGENTS.md convention, even where
-# Claude Code also reads it.
-HARNESSES = ('agents-md', 'claude-code', 'claude-plugin')
 CLAUDE_MEMORY = ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')
 PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
-# Path fields of plugin.json, relative to the plugin root (`./…`), and the rule a custom folder extends.
+# Path fields of plugin.json, relative to the plugin root (`./…`).
 PLUGIN_FIELDS = ('commands', 'agents', 'skills', 'hooks', 'mcpServers', 'outputStyles', 'lspServers')
-PLUGIN_FOLDERS = {'commands': ('commands', ('{}/**/*.md',)), 'agents': ('agents', ('{}/**/*.md',)),
-                  'skills': ('skills', ('{}/*/SKILL.md', '{}/SKILL.md')), 'outputStyles': ('output-styles', ('{}/*.md',))}
+# Field -> (the plugin rule it sets, patterns below a folder it names, whether a `.md` value is one file,
+# how it combines with the rule's default folder). Claude Code plugins reference, "How each key combines
+# with its default location" and "Path-only fields": `agents` takes only `.md` files, `skills` only folders.
+PLUGIN_FOLDERS = {'commands': ('commands', ('**/*.md',), True, 'replace'),
+                  'agents': ('agents', (), True, 'replace'),
+                  'skills': ('skills', ('*/SKILL.md', 'SKILL.md'), False, 'add'),
+                  'outputStyles': ('output-styles', ('*.md',), True, 'replace')}
 # Claude Code settings that hold hooks, relative to the project folder (the one that holds `.claude/`).
 SETTINGS = ('.claude/settings.json', '.claude/settings.local.json')
 LOCAL_SETTINGS = '.claude/settings.local.json'
+
+
+# The tables. A table has its `version`, a `label`, the harness version its runs used (`tested`), `detect`
+# (where to look, `root`, an opened root, or `folder`, every folder, and the paths any of which shows the
+# harness, a folder when it ends in '/') and `notes`, what the app never knows of that harness (NOTES).
+# A rule names the files that `patterns` match, relative to each folder its `anchor` gives (ANCHORS), and
+# says how the harness loads them:
+# - `load` (LOADS), with `trigger` when on demand and `reason` when never; `unknown` when no source says;
+# - `order`, the place of a start file among the messages: a group, or a pair (group, step) whose files go
+#   folder by folder from the top of the chain and, within a folder, by step; None where no source orders
+#   them. Files of one rule follow its folders from the top, then its patterns, then the path;
+# - `layer`, a layer of its own before the messages, outside `order` (LAYERS);
+# - `limit`, the limits the harness applies; `condition`, what must hold of the file (CONDITIONS);
+# - `unknown`, the case of UNKNOWNS the result reports for this rule; `reach`, whether a match starts the
+#   reachability; `read`, what the app reads of the file: its `content`, or its `presence` and size only.
+# In a table the first rule that holds names the file.
+# `evidence` names the facts behind the rule: rows of the harness's documentation or source code (SOURCES),
+# and runs of the real harness on a synthetic tree with marker files, written `test:<harness>:<id>`, at the
+# table's `tested` version. `source` is the URL of the first row cited or, when the grade is `observed`, the
+# first run.
+LOADS = ('start', 'description', 'demand', 'config', 'never', 'unknown')
+TRIGGERS = ('folder-read', 'paths', 'globs', 'model-decision', 'mention', 'invoke', 'listed')
+REASONS = ('masked', 'claude-memory-present', 'below-cwd', 'no-trigger', 'cut', 'disabled', 'excluded', 'untrusted', 'undecided',
+           'not-selected', 'no-description', 'wrong-extension', 'never-read', 'budget', 'not-start-folder', 'cited-past-cut', 'no-name',
+           'above-repository', 'import-elsewhere')
+GRADES = ('documented', 'code', 'observed', 'inferred')
+LAYERS = ('system', 'developer')  # Claude Code's system prompt; Codex's developer messages
+READS = ('content', 'presence')
+# `cwd`: the working folder. `repo`: the repository root, the nearest folder, the working one or above, with a
+# `.git` (file or folder); without one the rule does not apply. `repo-cwd`: each folder from the repository
+# root down to the working one; without a repository, the working one only. `disk-cwd`: each folder from the
+# disk root down to the working one. `below`: the folders below the working one. `root` and `below-root`: the
+# opened root that holds the working folder, and the folders below it. `above-cwd`: the folders of that root above
+# the working one, from the root down; none at the root. `below-start`: the folders below the working one, for
+# the files a session started there would read (`_beneath`), which the audit does not label. `memory`: the
+# project's memory folder. `plugin`: the plugin root. `user:<base>` and `managed:<base>`: a folder of the user or
+# of the system. A folder of another branch, neither above the working one nor below it, is the anchor of no rule.
+ANCHORS = ('cwd', 'repo', 'repo-cwd', 'disk-cwd', 'below', 'root', 'below-root', 'above-cwd', 'below-start', 'memory', 'plugin')
+USER_BASES = ('claude', 'codex', 'agents', 'cursor', 'gemini')
+MANAGED_BASES = ('claude-managed', 'codex-managed', 'cursor-managed')
+LIMIT_UNITS = ('lines', 'bytes', 'chars', 'tokens', 'window')  # `window`: a fraction of the context window
+LIMIT_SCOPES = ('file', 'chain', 'listing')
+LIMIT_EFFECTS = ('cut', 'skip', 'demote', None)  # None: the source does not say what happens past it
+CONDITIONS = {
+    'not-excluded': 'no `claudeMdExcludes` pattern names the file',
+    'no-paths': 'the frontmatter has no `paths`',
+    'paths': 'the frontmatter has `paths`',
+    'claude-fallback': ('`instructionFiles` lets AGENTS.md in, and no folder of the chain has CLAUDE.md, .claude/CLAUDE.md '
+                        'or CLAUDE.local.md; a link counts as one, and whether one that `claudeMdExcludes` leaves out '
+                        'counts is not known'),
+    'no-claude-memory-here': 'its folder has none of CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md',
+    'memory-enabled': "the harness's memory is on",
+    'selected-style': 'the output style is the one `outputStyle` selects',
+    'model-invocable': 'the frontmatter has no `disable-model-invocation: true`',
+    'has-name-description': 'the frontmatter has `name` and `description`',
+    'has-description': 'the frontmatter has `description`',
+    'unique-name': 'no file closer to the working folder, or of a preferred folder, declares the same name',
+    'no-skills-folder': 'the plugin has no `skills/` folder and its plugin.json no `skills` key',
+    'default-folder': 'the plugin.json does not set the key that replaces the folder (PLUGIN_FOLDERS)',
+    'first-non-empty': 'the first of the patterns whose trimmed text is not empty: an empty file and one of spaces count alike',
+    'one-per-folder': ('the first of the patterns, then of the fallback names (CODEX_CONFIG_LAYERS), that exists in its '
+                       'folder; the others there are masked, even when it is empty'),
+    'not-untrusted': ('the working folder is not marked untrusted in the user\'s config.toml; looking it up by the '
+                      'repository root is inferred'),
+    'trusted': 'the working folder is marked trusted in the user\'s config.toml; looking it up by the repository root is inferred',
+    'not-system': 'not under `skills/.system`',
+    'always-apply': 'the frontmatter has `alwaysApply: true`',
+    'apply-globs': 'the frontmatter has `alwaysApply: false` and a `globs` that is not empty, with or without `description`',
+    'apply-description': 'the frontmatter has `alwaysApply: false` and `description`, and no `globs` or an empty one',
+    'apply-mention': 'the frontmatter has `alwaysApply: false`, no `description` and no `globs` or an empty one',
+    'apply-unclear': ('the frontmatter has no `alwaysApply` of true or false, or a `globs` or `description` the reader '
+                      'could not read'),
+    'folder-scope': 'it applies only while working in the folder that holds it',
+    'third-party-configs': 'the setting that includes third-party configurations is on (the default)',
+    'workspace-trusted': 'the workspace is trusted',
+    'app-only': 'the session runs in the App: the CLI does not read it',
+    'cli-only': 'the session runs in the CLI: the App does not read it',
+    'trigger-always-on': 'the frontmatter has `trigger: always_on`',
+    'trigger-model-decision': 'the frontmatter has `trigger: model_decision` and `description`',
+    'trigger-glob': 'the frontmatter has `trigger: glob` and `globs`',
+    'trigger-manual': 'the frontmatter has `trigger: manual`',
+    'no-valid-trigger': 'no frontmatter, or a `trigger` the harness does not know',
+    'above-repository': 'the folder of the file is above the root of the repository of the working folder',
+    'no-repository': 'the working folder is in no repository',
+}
+# Conditions the app cannot see: their state is always unknown, and the rule still names the file.
+UNSEEN_CONDITIONS = frozenset({'third-party-configs', 'workspace-trusted', 'app-only', 'cli-only'})
+# The cases, each depending on the files read, in which a rule's result is not known: sentences for a person.
+UNKNOWNS = {
+    'worktree-main-checkout': ('The repository root is a linked worktree: the harness also reads these names in the main '
+                               'checkout (settings.local.json; skills, agents and commands when the worktree has no '
+                               '.claude/skills), which is not read.'),
+    'codex-root-markers': 'A config.toml sets project_root_markers to other than [".git"]: where the chain starts is not known.',
+    'user-settings-default': 'The user settings of the harness are not read here: each counts as its default.',
+    'cursor-rule-type': ('The frontmatter of these rules is a case the documentation leaves out, or one the reader could not '
+                         'read: how they load is not known.'),
+    'above-undocumented': 'Whether the harness reads these files from a folder above the opened one is not documented.',
+    'below-undocumented': 'Whether the harness reads these files from a folder below the opened one is not documented.',
+    'hook-output': ('These files have hooks whose output enters the context during the session (UserPromptSubmit at each prompt): '
+                    'the app does not see it.'),
+    'outside-repository-root': ('Whether the harness reads these files outside the repository root, where its documentation places them, '
+                                'is not documented.'),
+}
+# What the app never knows of a harness, whatever the files: the interface shows them as fixed notes.
+NOTES = {
+    'order-one-tree': ('The order is the documented one, seen in one tree only; where the auto memory falls against '
+                       'the rules and CLAUDE.local.md was not observed.'),
+    'agents-md-plugin': 'AGENTS.md comes in through a built-in plugin, which may be turned off.',
+    'session-env': 'The session environment (CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_CLAUDE_MDS) is not seen.',
+    'cli-flags': 'Command-line flags (--add-dir, --settings, --plugin-dir, --setting-sources) are not seen.',
+    'user-mcp': "The project's MCP servers (.mcp.json) are read; those in ~/.claude.json, the user's and each project's local ones, are not.",
+    'installed-plugins': 'What the enabled plugins bring (skills, subagents, hooks, MCP servers) is not read.',
+    'skill-tool': 'The skill listing exists only while the Skill tool is on.',
+    'codex-overrides': 'Profiles and -c overrides are not seen.',
+    'codex-system-skills': 'The system skills (skills/.system) are left out.',
+    'cursor-order': 'No source gives the order of the start files.',
+    'cursor-user-rules-account': 'User Rules and Team Rules live in the account.',
+    'cursor-nested-claude': 'Nested CLAUDE.md, CLAUDE.local.md and .claude/rules are not documented for the editor.',
+    'cursor-memory': 'No memory on disk is documented.',
+    'cursor-third-party': ("Cursor runs Claude Code's hooks only while Settings → Agents → Third-Party Imports is on, as it is by "
+                           "default; whether it reads the other files of Claude Code and Codex without it is not documented."),
+    'antigravity-ide': ('This view follows the App and the CLI. For the IDE, the documentation names fewer global rules: '
+                        '~/.gemini/AGENTS.md, ~/.gemini/GEMINI.md and ~/.gemini/config/rules.'),
+    'antigravity-knowledge-items': 'Knowledge items are neither claimed present nor absent.',
+    'antigravity-token-budget': 'Tokens are not counted, so the 20,000-token budget is not applied.',
+    'antigravity-includes': 'Includes written @[label](path) are not expanded.',
+}
+# The notes that leave unknown how the harness takes a kind of file: such a file, when it comes as its rule loads
+# it, carries the note as a condition whose state is unknown (`context.UNSURE` has its sentence). By note, the rules
+# and, where only some of their patterns are concerned, those patterns. The other notes stay notes only, as they hold
+# alike for any project: an option of the session that is on by default (the AGENTS.md plugin, the Skill tool, Cursor's
+# Third-Party Imports), the environment, the flags, the profiles and the account; the order, the budget, the includes and the knowledge items
+# are not a file's; `cursor-nested-claude` adds nothing to `below-undocumented` on the one line it would touch;
+# `codex-system-skills` names files that are left out.
+NOTE_RULES = {
+    'antigravity-ide': {'global-instructions': ('config/AGENTS.md', 'config/GEMINI.md')},
+}
+
+
+def note(code):
+    """The sentence of a note, for the interface to translate."""
+    return say(NOTES[code])
+
+
+def unknown(code):
+    """The sentence of a case of UNKNOWNS."""
+    return say(UNKNOWNS[code])
+
+
+# T6 saw where the settings files load from through their hooks only: for the other keys the same places
+# are inferred.
+SETTINGS_OBSERVED_KEYS = ('hooks',)
+# Keys of Codex's config.toml the tables depend on, and the layers they count from; the project's
+# `.codex/config.toml` counts only when the project is trusted (project-doc-fallback-filenames,
+# project-root-markers, project-trust).
+CODEX_CONFIG_LAYERS = {'project_doc_fallback_filenames': ('user', 'managed', 'project'),
+                       'project_doc_max_bytes': ('user', 'managed', 'project'),
+                       'project_root_markers': ('user', 'managed')}
+# The Claude Code hook events whose plain output the harness adds to the context (cc-hooks-context): SessionStart's
+# before the first prompt, the others during the session.
+HOOK_CONTEXT_START = 'SessionStart'
+HOOK_CONTEXT_SESSION = frozenset({'UserPromptSubmit', 'UserPromptExpansion', 'PostModelSwitch'})
+# The keys a harness reads of a configuration file of another harness: Cursor takes only the hooks of the
+# Claude Code settings (ed-hooks-claude).
+FOREIGN_CONFIG_KEYS = {'cursor': {'claude-hooks': ('hooks',), 'user-claude-hooks': ('hooks',)}}
+# The events of those hooks the harness runs; the others are left out (ed-hooks-claude: Notification and
+# PermissionRequest are not supported).
+FOREIGN_HOOK_EVENTS = {'cursor': frozenset({'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact',
+                                            'UserPromptSubmit'})}
+
+# The URL of each row of documentation or source code the rules cite; `agents-md-site` is the convention's site.
+SOURCES = {
+    'agents-md-site': 'https://agents.md',
+    'cc-claude-md-managed': 'https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md',
+    'cc-claude-md-user': 'https://code.claude.com/docs/en/claude-directory#ce-claude-md',
+    'cc-rules-user': 'https://code.claude.com/docs/en/memory#user-level-rules',
+    'cc-claude-md-project': 'https://code.claude.com/docs/en/memory#how-claude-md-files-load',
+    'cc-claude-md-order': 'https://code.claude.com/docs/en/memory#how-claude-md-files-load',
+    'cc-rules-unscoped': 'https://code.claude.com/docs/en/memory#set-up-rules',
+    'cc-claude-md-local': 'https://code.claude.com/docs/en/memory#how-claude-md-files-load',
+    'cc-agents-md': 'https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md',
+    'cc-agents-md-setting': 'https://code.claude.com/docs/en/memory#choose-which-instruction-files-load',
+    'cc-memory-index': 'https://code.claude.com/docs/en/memory#how-it-works',
+    'cc-output-style-file': 'https://code.claude.com/docs/en/output-styles#create-a-custom-output-style',
+    'cc-output-style-key': 'https://code.claude.com/docs/en/output-styles#change-your-output-style',
+    'cc-output-style-send': 'https://code.claude.com/docs/en/output-styles#how-output-styles-work',
+    'cc-skill-project': 'https://code.claude.com/docs/en/skills#load-skills-in-monorepos-and-subdirectories',
+    'cc-skill-listing': 'https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short',
+    'cc-skill-hidden': 'https://code.claude.com/docs/en/skills#control-who-invokes-a-skill',
+    'cc-skill-user': 'https://code.claude.com/docs/en/skills#choose-where-skills-load',
+    'cc-skill-managed': 'https://code.claude.com/docs/en/skills#choose-where-skills-load',
+    'cc-skill-worktree': 'https://code.claude.com/docs/en/worktrees#what-worktrees-share-with-the-main-checkout',
+    'cc-command-project': 'https://code.claude.com/docs/en/skills#choose-where-skills-load',
+    'cc-command-user': 'https://code.claude.com/docs/en/claude-directory#ce-commands',
+    'cc-agent-project': 'https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope',
+    'cc-agent-user': 'https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope',
+    'cc-agent-managed': 'https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope',
+    'cc-rules-paths': 'https://code.claude.com/docs/en/memory#path-specific-rules',
+    'cc-on-demand-size-limit': 'https://code.claude.com/docs/en/memory#claude-ignores-the-end-of-my-subdirectory-claude-md',
+    'cc-claude-md-nested': 'https://code.claude.com/docs/en/memory#how-claude-md-files-load',
+    'cc-rules-nested': 'https://code.claude.com/docs/en/memory#claude-ignores-the-end-of-my-subdirectory-claude-md',
+    'cc-agents-md-nested': 'https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md',
+    'cc-skill-nested': 'https://code.claude.com/docs/en/skills#load-skills-in-monorepos-and-subdirectories',
+    'cc-memory-topics': 'https://code.claude.com/docs/en/memory#how-it-works',
+    'cc-subagent-memory-project': 'https://code.claude.com/docs/en/sub-agents#enable-persistent-memory',
+    'cc-subagent-memory-local': 'https://code.claude.com/docs/en/sub-agents#enable-persistent-memory',
+    'cc-subagent-memory-user': 'https://code.claude.com/docs/en/sub-agents#enable-persistent-memory',
+    'cc-settings-user': 'https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect',
+    'cc-settings-project': 'https://code.claude.com/docs/en/permissions#where-output-styles-hooks-and-local-settings-load-from',
+    'cc-settings-local': 'https://code.claude.com/docs/en/permissions#where-output-styles-hooks-and-local-settings-load-from',
+    'cc-settings-managed': 'https://code.claude.com/docs/en/managed-settings#deploy-a-managed-settings-file',
+    'cc-mcp-project': 'https://code.claude.com/docs/en/mcp#project-scope',
+    'cc-mcp-approvals': 'https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust',
+    'cc-hooks-context': 'https://code.claude.com/docs/en/hooks#add-context-for-claude',
+    'cc-mcp-managed': 'https://code.claude.com/docs/en/managed-mcp#deploy-managed-mcp-json',
+    'cc-agents-md-never': 'https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md',
+    'cc-plugin-combine': 'https://code.claude.com/docs/en/plugins/manifest-reference#how-each-key-combines-with-its-default-location',
+    'cc-plugin-layout': 'https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout',
+    'cc-plugin-skill-root': 'https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout',
+    'cc-plugin-agents-md-files': 'https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields',
+    'cc-plugin-output-style': 'https://code.claude.com/docs/en/output-styles#frontmatter-reference',
+    'cc-plugin-claude-md': 'https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout',
+    'global-agents-md': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/codex-home/src/instructions/mod.rs#L43-L66',
+    'project-agents-md': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/core/src/agents_md.rs#L61-L69',
+    'project-doc-fallback-filenames': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/core/src/agents_md.rs#L374-L398',
+    'project-root-markers': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/core/src/agents_md.rs#L209-L223',
+    'memory-summary': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/ext/memories/src/prompts.rs#L36-L52',
+    'memory-switch': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/ext/memories/src/extension.rs#L49',
+    'memory-doc': 'https://learn.chatgpt.com/docs/customization/memories.md',
+    'skills-repo-agents': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/ext/skills/src/host_roots.rs#L244-L249',
+    'skills-catalog-injection': 'https://learn.chatgpt.com/docs/build-skills.md',
+    'skills-dot-codex': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/ext/skills/src/host_roots_tests.rs#L306-L350',
+    'skills-user': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/ext/skills/src/host_roots.rs#L151-L170',
+    'skills-admin-system': 'https://learn.chatgpt.com/docs/build-skills.md',
+    'agents-toml': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/agent-roles/src/loader.rs#L74-L84',
+    'config-layers-order': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/config/src/loader/mod.rs#L137-L147',
+    'project-config-toml': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/config/src/loader/mod.rs#L104-L117',
+    'managed-developer-instructions': 'https://learn.chatgpt.com/docs/config-file/config-reference.md',
+    'hooks-json': 'https://learn.chatgpt.com/docs/hooks.md',
+    'agents-md-below-cwd': 'https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/codex-rs/core/src/agents_md.rs#L10-L18',
+    'ed-rules-project': 'https://docs.grok.com/build/agents-window/rules.md',
+    'ed-rules-types': 'https://docs.grok.com/build/agents-window/rules.md',
+    'ed-rules-inject': 'https://docs.grok.com/build/agents-window/rules.md',
+    'ed-rules-globs': 'https://docs.grok.com/build/agents-window/rules.md',
+    'ed-agentsmd': 'https://docs.grok.com/build/agents-window/help/customization/rules.md',
+    'ed-agentsmd-nested': 'https://docs.grok.com/build/agents-window/rules.md',
+    'ed-claudemd-root': 'https://docs.grok.com/build/agents-window/help/customization/rules.md',
+    'ed-cursorrules-legacy': 'https://docs.grok.com/build/agents-window/help/customization/rules.md',
+    'ed-skills-project': 'https://docs.grok.com/build/agents-window/skills.md',
+    'ed-skills-context': 'https://docs.grok.com/build/agents-window/agent/prompting.md',
+    'ed-skills-user': 'https://docs.grok.com/build/agents-window/skills.md',
+    'ed-skills-compat': 'https://docs.grok.com/build/agents-window/skills.md',
+    'ed-agents': 'https://docs.grok.com/build/agents-window/subagents.md',
+    'ed-commands-user': 'https://docs.grok.com/build/agents-window/customize-cursor.md',
+    'ed-commands-def': 'https://docs.grok.com/build/agents-window/reference/plugins.md',
+    'ed-hooks': 'https://docs.grok.com/build/agents-window/hooks.md',
+    'ed-hooks-enterprise': 'https://docs.grok.com/build/agents-window/hooks.md',
+    'ed-hooks-claude': 'https://docs.grok.com/build/agents-window/reference/third-party-hooks.md',
+    'ed-mcp': 'https://docs.grok.com/build/agents-window/mcp.md',
+    'ed-permissions': 'https://docs.grok.com/build/agents-window/reference/permissions.md',
+    'ed-sandbox': 'https://docs.grok.com/build/agents-window/reference/sandbox.md',
+    'ed-ignore': 'https://docs.grok.com/build/agents-window/reference/ignore-file.md',
+    'ed-indexingignore': 'https://docs.grok.com/build/agents-window/reference/ignore-file.md',
+    'rules-ws-agents-gemini': 'https://antigravity.google/docs/rules/',
+    'rules-ws-dotagents-agents-gemini': 'https://antigravity.google/docs/rules/',
+    'rules-limits': 'https://antigravity.google/docs/rules/',
+    'ide-agents-md-since': 'https://antigravity.google/docs/changelog/',
+    'rules-ws-rules-dir': 'https://antigravity.google/docs/rules/',
+    'rules-trigger-always_on': 'https://antigravity.google/docs/rules/',
+    'rules-trigger-model_decision': 'https://antigravity.google/docs/rules/',
+    'rules-trigger-glob': 'https://antigravity.google/docs/rules/',
+    'rules-trigger-manual': 'https://antigravity.google/docs/rules/',
+    'rules-global-standalone': 'https://antigravity.google/docs/rules/',
+    'rules-global-modular': 'https://antigravity.google/docs/rules/',
+    'rules-subfolders-not-loaded': 'https://antigravity.google/docs/customization-discovery/',
+    'discovery-scan-depth': 'https://antigravity.google/docs/customization-discovery/',
+    'discovery-parents': 'https://antigravity.google/docs/customization-discovery/#workspace-folders-and-parent-directories',
+    'skills-ws': 'https://antigravity.google/docs/skills/',
+    'skills-ws-body': 'https://antigravity.google/docs/skills/',
+    'skills-global': 'https://antigravity.google/docs/customization-discovery/',
+    'skills-home-agents': 'https://antigravity.google/docs/changelog/',
+    'skills-cli-extra': 'https://antigravity.google/docs/customization-discovery/',
+    'agents-ws': 'https://antigravity.google/docs/subagents/',
+    'agents-global': 'https://antigravity.google/docs/subagents/',
+    'workflows-legacy': 'https://antigravity.google/docs/migration/workflows-to-skills/',
+    'hooks-ws': 'https://antigravity.google/docs/hooks/',
+    'hooks-global': 'https://antigravity.google/docs/hooks/',
+    'mcp-ws': 'https://antigravity.google/docs/mcp/',
+    'mcp-global': 'https://antigravity.google/docs/mcp/',
+    'config-repo-json': 'https://antigravity.google/docs/customization-discovery/',
+    'config-global-json': 'https://antigravity.google/docs/sidecars/',
+    'perm-cli-settings-file': 'https://antigravity.google/docs/settings/',
+    'claude-md-not-native': 'https://antigravity.google/docs/migration/claude-code/',
+    'cursor-rules-not-native': 'https://antigravity.google/docs/migration/cursor/',
+}
+
+
+def _limit(unit, value, scope, effect, grade):
+    return {'unit': unit, 'value': value, 'scope': scope, 'effect': effect, 'grade': grade}
+
+
+def _rule(name, patterns, anchor, load, grade, evidence, order=None, layer=None, limit=(), condition=(), trigger=None,
+          reason=None, unknown=None, reach=None):
+    runs = [item for item in evidence if item.startswith('test:')]
+    source = runs[0] if grade == 'observed' else SOURCES[next(item for item in evidence if not item.startswith('test:'))]
+    # A system folder is only listed: its files' content is never read.
+    read = 'presence' if anchor.startswith('managed:') else 'content'
+    return {'id': name, 'patterns': patterns, 'anchor': anchor, 'load': load, 'order': order, 'layer': layer, 'limit': limit,
+            'condition': condition, 'trigger': trigger, 'reason': reason, 'unknown': unknown,
+            'reach': load not in {'never', 'unknown'} if reach is None else reach, 'read': read, 'evidence': evidence,
+            'source': source, 'grade': grade, 'from': None}
+
+
+CLAUDE_MEMORY_SIZE = _limit('bytes', 4 * 1024 * 1024, 'file', 'skip', 'documented')
+CLAUDE_ON_DEMAND = (_limit('chars', 40_000, 'file', 'cut', 'documented'),)  # on a 200K window; more on 1M
+CLAUDE_SKILL_LISTING = (_limit('chars', 1536, 'file', 'cut', 'documented'), _limit('window', 0.01, 'listing', 'demote', 'documented'))
+CLAUDE_MEMORY_INDEX = (_limit('lines', 200, 'file', 'cut', 'documented'), _limit('bytes', 25_000, 'file', 'cut', 'documented'))
+CODEX_CATALOG = (_limit('chars', 1024, 'file', 'cut', 'code'), _limit('window', 0.02, 'listing', 'cut', 'documented'))
+# What happens to a file past 24,000 bytes is not documented.
+ANTIGRAVITY_RULE_LIMITS = (_limit('bytes', 24_000, 'file', None, 'documented'), _limit('tokens', 20_000, 'chain', 'demote', 'documented'))
+CURSOR_RULE_FILES = ('.cursor/rules/**/*.mdc',)
+# Antigravity's project folder, then the older names it still recognizes for its rules, skills and agents.
+ANTIGRAVITY_FOLDERS = ('.agents', '.agent', '_agents', '_agent')
+ANTIGRAVITY_RULE_FILES = tuple(f'{folder}/rules/*.md' for folder in ANTIGRAVITY_FOLDERS)
+ANTIGRAVITY_LEGACY = ('discovery-scan-depth',)
+T1, T2, T3, T5, T6, T7, T8 = (f'test:claude-code:T{number}' for number in (1, 2, 3, 5, 6, 7, 8))
+C1, C2, C3, C4, C5, C6, C7 = (f'test:codex:C{number}' for number in range(1, 8))
+
+TABLES = {
+    'agents-md': {'version': 2, 'label': 'AGENTS.md convention', 'tested': None, 'detect': {'at': 'root', 'any': ('AGENTS.md',)}, 'notes': (),
+                  'rules': (
+        _rule('instructions', ('AGENTS.md',), 'root', 'start', 'documented', ('agents-md-site',), order=10),
+        _rule('nested-instructions', ('**/AGENTS.md',), 'below-root', 'demand', 'documented', ('agents-md-site',), trigger='folder-read'),
+    )},
+    'claude-code': {'version': 2, 'label': 'Claude Code', 'tested': '2.1.337',
+                    'detect': {'at': 'root', 'any': ('CLAUDE.md', 'CLAUDE.local.md', '.claude/')},
+                    'notes': ('order-one-tree', 'agents-md-plugin', 'session-env', 'cli-flags', 'user-mcp', 'installed-plugins', 'skill-tool'),
+                    'rules': (
+        # Imports (`@path`) are no rule: they follow from each start file, IMPORT_HOPS deep. One that leaves the working
+        # folder waits for an approval the app does not see, unless the importing file is the user's (cc-import-approval).
+        _rule('managed-memory', ('CLAUDE.md',), 'managed:claude-managed', 'start', 'documented', ('cc-claude-md-managed',), order=10),
+        _rule('user-memory', ('CLAUDE.md',), 'user:claude', 'start', 'documented', ('cc-claude-md-user',), order=20,
+              limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
+        _rule('user-rules', ('rules/**/*.md',), 'user:claude', 'start', 'documented', ('cc-rules-user',), order=30, condition=('no-paths',)),
+        # The chain, folder by folder from the disk root down to the working one. T1 saw this order in one tree.
+        _rule('memory', ('CLAUDE.md', '.claude/CLAUDE.md'), 'disk-cwd', 'start', 'documented', ('cc-claude-md-project', 'cc-claude-md-order', T1),
+              order=(40, 1), limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
+        _rule('rules', ('.claude/rules/**/*.md',), 'disk-cwd', 'start', 'documented', ('cc-rules-unscoped', T1), order=(40, 2),
+              condition=('no-paths', 'not-excluded')),
+        _rule('local-memory', ('CLAUDE.local.md',), 'disk-cwd', 'start', 'documented', ('cc-claude-md-local', T1), order=(40, 3),
+              limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
+        _rule('agents-md', ('AGENTS.md', '.claude/AGENTS.md'), 'disk-cwd', 'start', 'documented', ('cc-agents-md', 'cc-agents-md-setting', T2),
+              order=(40, 4), condition=('claude-fallback', 'not-excluded')),
+        # After the chain: T5 saw it after CLAUDE.md, in a tree with no rules and no CLAUDE.local.md.
+        _rule('auto-memory', ('MEMORY.md',), 'memory', 'start', 'observed', ('cc-memory-index', T5), order=50,
+              limit=(_limit('lines', 200, 'file', 'cut', 'observed'), _limit('bytes', 25_000, 'file', 'cut', 'observed')),
+              condition=('memory-enabled',)),
+        _rule('output-style', ('.claude/output-styles/*.md',), 'repo-cwd', 'start', 'observed',
+              ('cc-output-style-file', 'cc-output-style-key', 'cc-output-style-send', T7), layer='system', condition=('selected-style',)),
+        _rule('user-output-style', ('output-styles/*.md',), 'user:claude', 'start', 'documented', ('cc-output-style-file',), layer='system',
+              condition=('selected-style',)),
+        _rule('managed-output-style', ('.claude/output-styles/*.md',), 'managed:claude-managed', 'start', 'documented', ('cc-output-style-file',),
+              layer='system', condition=('selected-style',)),
+        _rule('skills', ('.claude/skills/*/SKILL.md',), 'repo-cwd', 'description', 'observed',
+              ('cc-skill-project', 'cc-skill-listing', 'cc-skill-hidden', 'cc-skill-worktree', T8), limit=CLAUDE_SKILL_LISTING,
+              condition=('model-invocable',), unknown='worktree-main-checkout'),
+        _rule('user-skills', ('skills/*/SKILL.md',), 'user:claude', 'description', 'documented', ('cc-skill-user',), limit=CLAUDE_SKILL_LISTING,
+              condition=('model-invocable',)),
+        _rule('managed-skills', ('.claude/skills/*/SKILL.md',), 'managed:claude-managed', 'description', 'documented', ('cc-skill-managed',),
+              limit=CLAUDE_SKILL_LISTING, condition=('model-invocable',)),
+        _rule('commands', ('.claude/commands/**/*.md',), 'repo-cwd', 'description', 'documented', ('cc-command-project', 'cc-skill-worktree'),
+              unknown='worktree-main-checkout'),
+        _rule('user-commands', ('commands/**/*.md',), 'user:claude', 'description', 'documented', ('cc-command-user',)),
+        _rule('agents', ('.claude/agents/**/*.md',), 'repo-cwd', 'description', 'documented', ('cc-agent-project', 'cc-skill-worktree'),
+              condition=('has-name-description', 'unique-name'), unknown='worktree-main-checkout'),
+        _rule('user-agents', ('agents/**/*.md',), 'user:claude', 'description', 'documented', ('cc-agent-user',),
+              condition=('has-name-description', 'unique-name')),
+        _rule('managed-agents', ('.claude/agents/**/*.md',), 'managed:claude-managed', 'description', 'documented', ('cc-agent-managed',),
+              condition=('has-name-description', 'unique-name')),
+        _rule('path-rules', ('.claude/rules/**/*.md',), 'disk-cwd', 'demand', 'documented', ('cc-rules-paths', 'cc-on-demand-size-limit'),
+              trigger='paths', limit=CLAUDE_ON_DEMAND, condition=('paths',)),
+        _rule('user-path-rules', ('rules/**/*.md',), 'user:claude', 'demand', 'documented', ('cc-rules-user', 'cc-on-demand-size-limit'),
+              trigger='paths', limit=CLAUDE_ON_DEMAND, condition=('paths',)),
+        _rule('nested-memory', ('**/CLAUDE.md', '**/.claude/CLAUDE.md', '**/CLAUDE.local.md'), 'below', 'demand', 'observed',
+              ('cc-claude-md-nested', 'cc-on-demand-size-limit', T3), trigger='folder-read', limit=CLAUDE_ON_DEMAND),
+        _rule('nested-rules', ('**/.claude/rules/**/*.md',), 'below', 'demand', 'observed', ('cc-rules-nested', 'cc-on-demand-size-limit', T3),
+              trigger='folder-read', limit=CLAUDE_ON_DEMAND, condition=('no-paths',)),
+        _rule('nested-path-rules', ('**/.claude/rules/**/*.md',), 'below', 'demand', 'documented',
+              ('cc-rules-paths', 'cc-rules-nested', 'cc-on-demand-size-limit'), trigger='paths', limit=CLAUDE_ON_DEMAND, condition=('paths',)),
+        _rule('nested-agents-md', ('**/AGENTS.md',), 'below', 'demand', 'documented', ('cc-agents-md-nested',), trigger='folder-read',
+              condition=('claude-fallback', 'no-claude-memory-here')),
+        _rule('nested-skills', ('**/.claude/skills/*/SKILL.md',), 'below', 'demand', 'observed', ('cc-skill-nested', T8), trigger='folder-read'),
+        # A topic is read on demand, whether or not MEMORY.md cites it (cc-memory-topics); none comes in at the start (T5).
+        _rule('memory-topics', ('*.md',), 'memory', 'demand', 'observed', ('cc-memory-topics', T5), trigger='listed', reach=False,
+              condition=('memory-enabled',)),
+        _rule('subagent-memory', ('.claude/agent-memory/*/MEMORY.md',), 'cwd', 'demand', 'documented', ('cc-subagent-memory-project',),
+              trigger='invoke', limit=CLAUDE_MEMORY_INDEX, condition=('memory-enabled',)),
+        _rule('local-subagent-memory', ('.claude/agent-memory-local/*/MEMORY.md',), 'cwd', 'demand', 'documented', ('cc-subagent-memory-local',),
+              trigger='invoke', limit=CLAUDE_MEMORY_INDEX, condition=('memory-enabled',)),
+        _rule('user-subagent-memory', ('agent-memory/*/MEMORY.md',), 'user:claude', 'demand', 'documented', ('cc-subagent-memory-user',),
+              trigger='invoke', limit=CLAUDE_MEMORY_INDEX, condition=('memory-enabled',)),
+        # Settings: observed for the hooks only (SETTINGS_OBSERVED_KEYS).
+        _rule('user-settings', ('settings.json',), 'user:claude', 'config', 'documented', ('cc-settings-user',)),
+        _rule('settings', ('.claude/settings.json',), 'cwd', 'config', 'observed', ('cc-settings-project', 'cc-hooks-context', T6)),
+        _rule('local-settings', ('.claude/settings.local.json',), 'cwd', 'config', 'observed', ('cc-settings-local', T6)),
+        _rule('repo-local-settings', ('.claude/settings.local.json',), 'repo', 'config', 'observed', ('cc-settings-local', T6),
+              unknown='worktree-main-checkout'),
+        # T6: the settings of a folder above the working one do not apply, but the local ones of the repository root.
+        _rule('ancestor-settings', ('.claude/settings.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-project', T6),
+              reason='not-start-folder'),
+        _rule('ancestor-local-settings', ('.claude/settings.local.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-local', T6),
+              reason='not-start-folder'),
+        _rule('managed-settings', ('managed-settings.json', 'managed-settings.d/*.json'), 'managed:claude-managed', 'config', 'documented',
+              ('cc-settings-managed',)),
+        _rule('mcp', ('.mcp.json',), 'cwd', 'config', 'documented', ('cc-mcp-project', 'cc-mcp-approvals')),
+        _rule('managed-mcp', ('managed-mcp.json',), 'managed:claude-managed', 'config', 'documented', ('cc-mcp-managed',)),
+        _rule('never-agents', ('AGENTS.local.md', 'AGENTS.override.md', '.agents/**'), 'disk-cwd', 'never', 'documented', ('cc-agents-md-never',),
+              reason='never-read'),
+    )},
+    'claude-plugin': {'version': 2, 'label': 'Claude Code plugin', 'tested': None,
+                      'detect': {'at': 'folder', 'any': (PLUGIN_MANIFEST,)}, 'notes': (), 'rules': (
+        _rule('skills', ('skills/*/SKILL.md',), 'plugin', 'description', 'documented', ('cc-plugin-combine', 'cc-plugin-layout')),
+        _rule('root-skill', ('SKILL.md',), 'plugin', 'description', 'documented', ('cc-plugin-skill-root',), condition=('no-skills-folder',)),
+        _rule('commands', ('commands/**/*.md',), 'plugin', 'description', 'documented', ('cc-plugin-combine',), condition=('default-folder',)),
+        _rule('agents', ('agents/**/*.md',), 'plugin', 'description', 'documented', ('cc-plugin-agents-md-files', 'cc-plugin-combine'),
+              condition=('default-folder',)),
+        _rule('output-styles', ('output-styles/*.md',), 'plugin', 'start', 'documented', ('cc-plugin-output-style', 'cc-plugin-combine'),
+              layer='system', condition=('default-folder', 'selected-style')),
+        _rule('hooks', ('hooks/hooks.json',), 'plugin', 'config', 'documented', ('cc-plugin-layout',)),
+        _rule('mcp', ('.mcp.json',), 'plugin', 'config', 'documented', ('cc-plugin-layout',)),
+        _rule('never-memory', ('CLAUDE.md',), 'plugin', 'never', 'documented', ('cc-plugin-claude-md',), reason='never-read'),
+    )},
+    'codex': {'version': 1, 'label': 'Codex', 'tested': '0.174.0', 'detect': {'at': 'root', 'any': ('.codex/', 'AGENTS.override.md')},
+              'notes': ('codex-overrides', 'codex-system-skills'), 'rules': (
+        _rule('global-instructions', ('AGENTS.override.md', 'AGENTS.md'), 'user:codex', 'start', 'observed', ('global-agents-md', C5), order=10,
+              condition=('first-non-empty',)),
+        # `project_doc_max_bytes` sets the limit; 0 turns the project's files off.
+        _rule('project-instructions', ('AGENTS.override.md', 'AGENTS.md'), 'repo-cwd', 'start', 'observed',
+              ('project-agents-md', 'project-doc-fallback-filenames', 'project-root-markers', C1, C2, C3, C4), order=20,
+              limit=(_limit('bytes', 32_768, 'chain', 'cut', 'observed'),), condition=('one-per-folder', 'not-untrusted'),
+              unknown='codex-root-markers'),
+        _rule('memory-summary', ('memories/memory_summary.md',), 'user:codex', 'start', 'inferred', ('memory-summary', 'memory-switch', C6),
+              layer='developer', limit=(_limit('tokens', 2500, 'file', 'cut', 'code'),), condition=('memory-enabled',)),
+        _rule('memory-index', ('memories/MEMORY.md',), 'user:codex', 'demand', 'inferred', ('memory-summary', 'memory-doc'),
+              trigger='model-decision', condition=('memory-enabled',)),
+        _rule('skills', ('.agents/skills/**/SKILL.md',), 'repo-cwd', 'description', 'observed', ('skills-repo-agents', 'skills-catalog-injection', C7),
+              limit=CODEX_CATALOG, condition=('has-description',)),
+        _rule('project-codex-skills', ('.codex/skills/**/SKILL.md',), 'repo-cwd', 'description', 'observed', ('skills-dot-codex', C7),
+              limit=CODEX_CATALOG, condition=('has-description',)),
+        _rule('user-skills', ('skills/**/SKILL.md',), 'user:agents', 'description', 'observed', ('skills-user', C7), limit=CODEX_CATALOG,
+              condition=('has-description',)),
+        _rule('legacy-user-skills', ('skills/**/SKILL.md',), 'user:codex', 'description', 'observed', ('skills-user', C7), limit=CODEX_CATALOG,
+              condition=('has-description', 'not-system')),
+        _rule('admin-skills', ('skills/**/SKILL.md',), 'managed:codex-managed', 'description', 'documented', ('skills-admin-system',),
+              limit=CODEX_CATALOG, condition=('has-description',)),
+        _rule('agents', ('.codex/agents/**/*.toml',), 'repo-cwd', 'description', 'code', ('agents-toml',), condition=('trusted',)),
+        _rule('user-agents', ('agents/**/*.toml',), 'user:codex', 'description', 'code', ('agents-toml',)),
+        _rule('managed-agents', ('agents/**/*.toml',), 'managed:codex-managed', 'description', 'inferred', ('agents-toml',)),
+        _rule('user-config', ('config.toml',), 'user:codex', 'config', 'code', ('config-layers-order',)),
+        _rule('project-config', ('.codex/config.toml',), 'repo-cwd', 'config', 'observed', ('project-config-toml', C4), condition=('trusted',)),
+        _rule('managed-config', ('config.toml', 'requirements.toml'), 'managed:codex-managed', 'config', 'code',
+              ('config-layers-order', 'managed-developer-instructions')),
+        _rule('hooks', ('.codex/hooks.json',), 'repo-cwd', 'config', 'documented', ('hooks-json',), condition=('trusted',)),
+        _rule('user-hooks', ('hooks.json',), 'user:codex', 'config', 'documented', ('hooks-json',)),
+        _rule('managed-hooks', ('hooks.json',), 'managed:codex-managed', 'config', 'documented', ('hooks-json',)),
+        # A session started in their folder loads them (C1): never from this one, yet starting points of the reading.
+        _rule('below', ('**/AGENTS.md', '**/AGENTS.override.md'), 'below', 'never', 'observed', ('agents-md-below-cwd', C1), reason='below-cwd',
+              reach=True),
+    )},
+    'cursor': {'version': 1, 'label': 'Cursor', 'tested': None, 'detect': {'at': 'root', 'any': ('.cursor/', '.cursorrules')},
+               'notes': ('cursor-order', 'cursor-user-rules-account', 'cursor-nested-claude', 'cursor-memory',
+                         'cursor-third-party'), 'rules': (
+        _rule('rules-always', CURSOR_RULE_FILES, 'cwd', 'start', 'documented', ('ed-rules-project', 'ed-rules-types', 'ed-rules-inject'),
+              condition=('always-apply',)),
+        _rule('rules-globs', CURSOR_RULE_FILES, 'cwd', 'demand', 'documented', ('ed-rules-globs', 'ed-rules-types'), trigger='globs',
+              condition=('apply-globs',)),
+        _rule('rules-agent', CURSOR_RULE_FILES, 'cwd', 'demand', 'documented', ('ed-rules-types',), trigger='model-decision',
+              condition=('apply-description',)),
+        _rule('rules-manual', CURSOR_RULE_FILES, 'cwd', 'demand', 'documented', ('ed-rules-types',), trigger='mention', condition=('apply-mention',)),
+        _rule('rules-unclear', CURSOR_RULE_FILES, 'cwd', 'unknown', 'documented', ('ed-rules-types',), condition=('apply-unclear',),
+              unknown='cursor-rule-type'),
+        _rule('rules-md', ('.cursor/rules/**/*.md',), 'cwd', 'never', 'documented', ('ed-rules-project',), reason='wrong-extension'),
+        _rule('agents-md', ('AGENTS.md',), 'cwd', 'start', 'inferred', ('ed-agentsmd',)),
+        _rule('nested-agents-md', ('**/AGENTS.md',), 'below', 'demand', 'documented', ('ed-agentsmd-nested',), trigger='folder-read'),
+        _rule('claude-md', ('CLAUDE.md',), 'cwd', 'start', 'documented', ('ed-claudemd-root',)),
+        _rule('cursorrules', ('.cursorrules',), 'cwd', 'start', 'inferred', ('ed-cursorrules-legacy',)),
+        _rule('skills', ('.agents/skills/**/SKILL.md', '.cursor/skills/**/SKILL.md'), 'cwd', 'description', 'documented',
+              ('ed-skills-project', 'ed-skills-context')),
+        _rule('nested-skills', ('**/.agents/skills/**/SKILL.md', '**/.cursor/skills/**/SKILL.md'), 'below', 'description', 'documented',
+              ('ed-skills-project', 'ed-skills-context'), condition=('folder-scope',)),
+        _rule('user-skills', ('skills/**/SKILL.md',), 'user:agents', 'description', 'documented', ('ed-skills-user',)),
+        _rule('user-skills-cursor', ('skills/**/SKILL.md',), 'user:cursor', 'description', 'documented', ('ed-skills-user',)),
+        _rule('compat-skills', ('.claude/skills/*/SKILL.md', '.codex/skills/**/SKILL.md'), 'cwd', 'description', 'documented', ('ed-skills-compat',)),
+        _rule('user-compat-skills', ('skills/*/SKILL.md',), 'user:claude', 'description', 'documented', ('ed-skills-compat',)),
+        _rule('user-compat-skills-codex', ('skills/**/SKILL.md',), 'user:codex', 'description', 'documented', ('ed-skills-compat',)),
+        _rule('agents', ('.cursor/agents/*.md', '.claude/agents/*.md'), 'cwd', 'description', 'documented', ('ed-agents',),
+              condition=('unique-name',)),
+        _rule('user-agents', ('agents/*.md',), 'user:cursor', 'description', 'documented', ('ed-agents',), condition=('unique-name',)),
+        _rule('user-agents-claude', ('agents/*.md',), 'user:claude', 'description', 'documented', ('ed-agents',), condition=('unique-name',)),
+        _rule('user-commands', ('commands/*.md',), 'user:cursor', 'demand', 'documented', ('ed-commands-user', 'ed-commands-def'), trigger='invoke'),
+        _rule('hooks', ('.cursor/hooks.json',), 'cwd', 'config', 'documented', ('ed-hooks',), condition=('workspace-trusted',)),
+        _rule('user-hooks', ('hooks.json',), 'user:cursor', 'config', 'documented', ('ed-hooks',)),
+        _rule('managed-hooks', ('hooks.json',), 'managed:cursor-managed', 'config', 'documented', ('ed-hooks-enterprise',)),
+        _rule('claude-hooks', ('.claude/settings.local.json', '.claude/settings.json'), 'cwd', 'config', 'documented', ('ed-hooks-claude',),
+              condition=('third-party-configs',)),
+        _rule('user-claude-hooks', ('settings.json',), 'user:claude', 'config', 'documented', ('ed-hooks-claude',),
+              condition=('third-party-configs',)),
+        _rule('mcp', ('.cursor/mcp.json',), 'cwd', 'config', 'documented', ('ed-mcp',)),
+        _rule('user-mcp', ('mcp.json',), 'user:cursor', 'config', 'documented', ('ed-mcp',)),
+        _rule('permissions', ('.cursor/permissions.json', '.cursor/sandbox.json', '.cursorignore'), 'cwd', 'config', 'documented',
+              ('ed-permissions', 'ed-sandbox', 'ed-ignore')),
+        _rule('indexing-ignore', ('.cursorindexingignore',), 'cwd', 'config', 'inferred', ('ed-indexingignore',)),
+        _rule('user-permissions', ('permissions.json', 'sandbox.json'), 'user:cursor', 'config', 'documented', ('ed-permissions', 'ed-sandbox')),
+    )},
+    # One table for the App and the CLI; where they differ, an unseen condition says which one reads the file.
+    'antigravity': {'version': 1, 'label': 'Antigravity', 'tested': None,
+                    'detect': {'at': 'root', 'any': ('GEMINI.md', '.agents/GEMINI.md', '.agents/rules/',
+                                                     *(f'{folder}/{kind}/' for folder in ANTIGRAVITY_FOLDERS[1:] for kind in ('rules', 'skills')))},
+                    'notes': ('antigravity-ide', 'antigravity-knowledge-items', 'antigravity-token-budget', 'antigravity-includes'), 'rules': (
+        _rule('instructions', ('AGENTS.md', 'GEMINI.md', '.agents/AGENTS.md', '.agents/GEMINI.md'), 'repo-cwd', 'start', 'documented',
+              ('rules-ws-agents-gemini', 'rules-ws-dotagents-agents-gemini', 'rules-limits', 'ide-agents-md-since'), limit=ANTIGRAVITY_RULE_LIMITS),
+        _rule('rules-always', ANTIGRAVITY_RULE_FILES, 'repo-cwd', 'start', 'documented',
+              ('rules-ws-rules-dir', 'rules-trigger-always_on', *ANTIGRAVITY_LEGACY), limit=ANTIGRAVITY_RULE_LIMITS, condition=('trigger-always-on',)),
+        _rule('rules-decision', ANTIGRAVITY_RULE_FILES, 'repo-cwd', 'description', 'documented', ('rules-trigger-model_decision', *ANTIGRAVITY_LEGACY),
+              condition=('trigger-model-decision',)),
+        _rule('rules-glob', ANTIGRAVITY_RULE_FILES, 'repo-cwd', 'demand', 'documented', ('rules-trigger-glob', *ANTIGRAVITY_LEGACY), trigger='globs',
+              condition=('trigger-glob',)),
+        _rule('rules-manual', ANTIGRAVITY_RULE_FILES, 'repo-cwd', 'demand', 'documented', ('rules-trigger-manual', *ANTIGRAVITY_LEGACY),
+              trigger='mention', condition=('trigger-manual', 'app-only')),
+        _rule('rules-untriggered', ANTIGRAVITY_RULE_FILES, 'repo-cwd', 'never', 'documented', ('rules-ws-rules-dir', *ANTIGRAVITY_LEGACY),
+              reason='no-trigger', condition=('no-valid-trigger',)),
+        _rule('global-instructions', ('AGENTS.md', 'GEMINI.md', 'config/AGENTS.md', 'config/GEMINI.md'), 'user:gemini', 'start', 'documented',
+              ('rules-global-standalone', 'rules-limits'), limit=ANTIGRAVITY_RULE_LIMITS),
+        _rule('global-rules-always', ('config/rules/*.md',), 'user:gemini', 'start', 'documented', ('rules-global-modular', 'rules-trigger-always_on'),
+              limit=ANTIGRAVITY_RULE_LIMITS, condition=('trigger-always-on',)),
+        _rule('global-rules-decision', ('config/rules/*.md',), 'user:gemini', 'description', 'documented',
+              ('rules-global-modular', 'rules-trigger-model_decision'), condition=('trigger-model-decision',)),
+        _rule('global-rules-glob', ('config/rules/*.md',), 'user:gemini', 'demand', 'documented', ('rules-global-modular', 'rules-trigger-glob'),
+              trigger='globs', condition=('trigger-glob',)),
+        _rule('global-rules-manual', ('config/rules/*.md',), 'user:gemini', 'demand', 'documented', ('rules-global-modular', 'rules-trigger-manual'),
+              trigger='mention', condition=('trigger-manual', 'app-only')),
+        _rule('global-rules-untriggered', ('config/rules/*.md',), 'user:gemini', 'never', 'documented', ('rules-global-modular',),
+              reason='no-trigger', condition=('no-valid-trigger',)),
+        # A workspace opened in their folder loads them (rules-subfolders-not-loaded).
+        _rule('nested', ('**/AGENTS.md', '**/GEMINI.md'), 'below', 'never', 'documented', ('rules-subfolders-not-loaded',),
+              reason='below-cwd', reach=True),
+        _rule('skills', tuple(f'{folder}/skills/*/SKILL.md' for folder in ANTIGRAVITY_FOLDERS), 'repo-cwd', 'description', 'documented',
+              ('skills-ws', 'skills-ws-body', *ANTIGRAVITY_LEGACY),
+              limit=(_limit('lines', 800, 'file', 'cut', 'documented'), _limit('bytes', 46_080, 'file', 'cut', 'documented'))),
+        _rule('user-skills', ('config/skills/*/SKILL.md',), 'user:gemini', 'description', 'documented', ('skills-global',)),
+        _rule('user-skills-agents', ('skills/*/SKILL.md',), 'user:agents', 'description', 'documented', ('skills-home-agents',)),
+        _rule('cli-skills', ('antigravity-cli/skills/*/SKILL.md', 'skills/*/SKILL.md'), 'user:gemini', 'description', 'documented',
+              ('skills-cli-extra',), condition=('cli-only',)),
+        _rule('agents', tuple(f'{folder}/agents/{tail}' for folder in ANTIGRAVITY_FOLDERS for tail in ('*.md', '*/agent.md')), 'repo-cwd',
+              'description', 'documented', ('agents-ws', *ANTIGRAVITY_LEGACY)),
+        _rule('user-agents', ('config/agents/*.md', 'config/agents/*/agent.md'), 'user:gemini', 'description', 'documented', ('agents-global',)),
+        _rule('workflows', ('.agents/workflows/*.md',), 'repo-cwd', 'demand', 'documented', ('workflows-legacy',), trigger='invoke',
+              limit=(_limit('chars', 12_000, 'file', None, 'documented'),)),
+        _rule('user-workflows', ('config/global_workflows/*.md', 'config/workflows/*.md'), 'user:gemini', 'demand', 'documented',
+              ('workflows-legacy',), trigger='invoke', limit=(_limit('chars', 12_000, 'file', None, 'documented'),)),
+        _rule('hooks', ('.agents/hooks.json',), 'cwd', 'config', 'documented', ('hooks-ws',)),
+        _rule('user-hooks', ('config/hooks.json',), 'user:gemini', 'config', 'documented', ('hooks-global',)),
+        _rule('mcp', ('.agents/mcp_config.json',), 'cwd', 'config', 'documented', ('mcp-ws',)),
+        _rule('user-mcp', ('config/mcp_config.json',), 'user:gemini', 'config', 'documented', ('mcp-global',)),
+        _rule('config', ('.gemini/config.json',), 'repo', 'config', 'documented', ('config-repo-json',)),
+        # The documentation places it at the repository root; one in the working folder elsewhere is not covered.
+        _rule('config-elsewhere', ('.gemini/config.json',), 'cwd', 'unknown', 'documented', ('config-repo-json',),
+              unknown='outside-repository-root'),
+        _rule('user-config', ('config/config.json',), 'user:gemini', 'config', 'documented', ('config-global-json',)),
+        _rule('user-config-cli', ('antigravity-cli/settings.json',), 'user:gemini', 'config', 'documented', ('perm-cli-settings-file',),
+              condition=('cli-only',)),
+        _rule('never-foreign', ('CLAUDE.md', '.cursor/rules/**'), 'cwd', 'never', 'inferred', ('claude-md-not-native', 'cursor-rules-not-native'),
+              reason='never-read'),
+    )},
+}
+
+
+def _above(name, rule_id, anchors, load, grade, evidence, **options):
+    """A rule of the folders of the opened project above the working one (`above-cwd`), with the patterns of the
+    rules of table `name` anchored at `anchors`: what becomes of those files past the folders those rules reach."""
+    patterns = tuple(dict.fromkeys(pattern for rule in TABLES[name]['rules'] if rule['anchor'] in anchors for pattern in rule['patterns']))
+    return _rule(rule_id, patterns, 'above-cwd', load, grade, evidence, **options)
+
+
+# A file of the project above the working folder that no rule reaches is said, never dropped: past the repository
+# root where the harness stops there, in the working folder alone where it reads only that one without a
+# repository, and unknown where its documentation does not say (Cursor names its files at the root of the folder
+# it opens; Claude Code's .mcp.json; Antigravity's hooks and MCP of a folder below the repository root).
+TABLES['claude-code']['rules'] += (
+    _above('claude-code', 'above-repository', ('repo-cwd',), 'never', 'documented', ('cc-skill-project', 'cc-agent-project'),
+           reason='above-repository', condition=('above-repository',)),
+    _above('claude-code', 'above-unknown', ('cwd', 'repo-cwd'), 'unknown', 'documented', ('cc-mcp-project', 'cc-skill-project'),
+           unknown='above-undocumented'),
+)
+TABLES['codex']['rules'] += (
+    _above('codex', 'above-repository', ('repo-cwd',), 'never', 'code', ('project-root-markers', 'skills-repo-agents'),
+           reason='above-repository', condition=('above-repository',)),
+    # Without a marker, "only the current working directory is considered" (project-root-markers); C1 saw it.
+    _above('codex', 'above-project', ('repo-cwd',), 'never', 'observed', ('project-root-markers', C1), reason='not-start-folder',
+           condition=('no-repository',)),
+)
+TABLES['cursor']['rules'] += (
+    _above('cursor', 'above-unknown', ('cwd',), 'unknown', 'documented', ('ed-rules-project', 'ed-agentsmd', 'ed-claudemd-root', 'ed-mcp'),
+           unknown='above-undocumented'),
+)
+TABLES['antigravity']['rules'] += (
+    _rule('above-foreign', ('CLAUDE.md', '.cursor/rules/**'), 'above-cwd', 'never', 'inferred', ('claude-md-not-native', 'cursor-rules-not-native'),
+          reason='never-read'),
+    _rule('above-config', ('.gemini/config.json',), 'above-cwd', 'unknown', 'documented', ('config-repo-json',),
+          unknown='outside-repository-root'),
+    _above('antigravity', 'above-repository', ('repo-cwd', 'cwd'), 'never', 'documented', ('discovery-parents',), reason='above-repository',
+           condition=('above-repository',)),
+    _above('antigravity', 'above-workspace', ('repo-cwd', 'cwd'), 'never', 'documented', ('discovery-parents',), reason='not-start-folder',
+           condition=('no-repository',)),
+    _above('antigravity', 'above-unknown', ('cwd',), 'unknown', 'documented', ('hooks-ws', 'mcp-ws'), unknown='above-undocumented'),
+)
+
+
+def _beneath(name, rule_id, ids, load, grade, evidence, **options):
+    """The rules of the folders below the working one (`below-start`), with the patterns of the rules `ids` of table
+    `name`: what becomes, in this session, of the files a session started in one of those folders would read.
+    A pattern of a rule the table gives as never read stays never read there: that reason prevails over `below-cwd`,
+    so the rule of those comes first."""
+    owners, unread = {}, {}
+    for rule in TABLES[name]['rules']:
+        if rule['id'] in ids:
+            group = unread if rule['reason'] == 'never-read' else owners
+            for pattern in rule['patterns']:
+                group.setdefault('**/' + pattern, rule['id'])
+    rules = []
+    for found, reason in ((unread, 'never-read'), (owners, 'below-cwd' if load == 'never' else None)):
+        if found:
+            # `from`: the rule each pattern comes from, which gives the kind of its files.
+            rules.append({**_rule(rule_id if reason != 'never-read' else rule_id + '-never-read', tuple(found), 'below-start', load, grade,
+                                  evidence, reason=reason, reach=load == 'never' and reason == 'below-cwd', **options), 'from': tuple(found.values())})
+    return tuple(rules)
+
+
+# A file below the working folder that a session started in its folder would read, and that no rule above
+# names, is said, never dropped: Claude Code and Codex read these names from the working folder up, Antigravity
+# does not search below the workspace folder; the other cases are not documented (Claude Code's commands, Cursor).
+TABLES['claude-code']['rules'] += (
+    *_beneath('claude-code', 'below-start-folder', ('output-style', 'agents', 'subagent-memory', 'local-subagent-memory', 'settings',
+                                                    'local-settings', 'mcp', 'never-agents'), 'never', 'inferred',
+             ('cc-agent-project', 'cc-output-style-file', 'cc-settings-project', 'cc-mcp-project')),
+    *_beneath('claude-code', 'below-unknown', ('commands',), 'unknown', 'documented', ('cc-command-project', 'cc-skill-nested'),
+             unknown='below-undocumented'),
+)
+TABLES['codex']['rules'] += (
+    *_beneath('codex', 'below-start-folder', ('skills', 'project-codex-skills', 'agents', 'project-config', 'hooks'), 'never', 'inferred',
+             ('skills-repo-agents', 'project-config-toml', 'hooks-json')),
+)
+TABLES['cursor']['rules'] += (
+    *_beneath('cursor', 'below-unknown', tuple(rule['id'] for rule in TABLES['cursor']['rules'] if rule['anchor'] == 'cwd'), 'unknown',
+             'documented', ('ed-rules-project', 'ed-mcp', 'ed-hooks'), unknown='below-undocumented'),
+)
+TABLES['antigravity']['rules'] += (
+    *_beneath('antigravity', 'below-start-folder', tuple(rule['id'] for rule in TABLES['antigravity']['rules']
+                                                        if rule['anchor'] in {'cwd', 'repo', 'repo-cwd'}), 'never', 'documented',
+             ('rules-subfolders-not-loaded', 'discovery-parents')),
+)
+# A node takes one label, from the first of these tables that names it: the AGENTS.md convention first.
+HARNESSES = tuple(TABLES)
+# The rules whose files are instructions, though their id may say another kind (`context.kind`).
+INSTRUCTION_RULES = frozenset({'memory', 'local-memory', 'user-memory', 'managed-memory', 'nested-memory', 'agents-md', 'nested-agents-md',
+                               'instructions', 'nested-instructions', 'global-instructions', 'project-instructions', 'below', 'claude-md',
+                               'cursorrules', 'nested', 'import'})
+# The names of the instruction files some harness loads: the file class Instructions (`scanner.kind`).
+INSTRUCTION_NAMES = frozenset(pattern.rsplit('/', 1)[-1] for table in TABLES.values() for rule in table['rules']
+                              if rule['id'] in INSTRUCTION_RULES and rule['load'] != 'never' for pattern in rule['patterns'])
+# The cuts by lines of a start file: the scanner records where each falls in bytes in the files outside the projects.
+START_LINE_CUTS = frozenset(limit['value'] for table_ in TABLES.values() for rule in table_['rules'] if rule['load'] == 'start'
+                            for limit in rule['limit'] if limit['unit'] == 'lines' and limit['effect'] == 'cut' and limit['scope'] == 'file')
 
 
 def table(harness):
@@ -71,44 +720,11 @@ def table(harness):
 
 
 def signature():
-    """Hash of every table as written: a report whose tables differ was read by other conventions."""
-    data = {name: {'version': value['version'], 'rules': [list(rule[:1]) + [list(rule[1]), *rule[2:]] for rule in value['rules']]}
-            for name, value in sorted(TABLES.items())}
+    """Hash of every table as written, of how a plugin manifest changes the plugin table and of the
+    data that decides a condition or a grade: a report whose tables differ was read by other conventions."""
+    data = {'tables': TABLES, 'pluginFolders': PLUGIN_FOLDERS, 'unseen': sorted(UNSEEN_CONDITIONS),
+            'settingsObserved': SETTINGS_OBSERVED_KEYS, 'codexConfig': CODEX_CONFIG_LAYERS}
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-
-
-class Rules:
-    """The rules of one harness at one base, compiled once: `match` gives the first rule whose pattern and
-    condition hold, as (rule, loads, pattern), or None. One alternation rejects the files no rule names."""
-
-    def __init__(self, harness, extra=()):
-        self.harness = harness
-        rules = list(TABLES[harness]['rules'])
-        for name, patterns in extra:
-            # A plugin folder named in plugin.json supplements the default one, under the same rule.
-            default = next(rule for rule in rules if rule[0] == name)
-            rules.append((name, tuple(patterns), default[2], default[3]))
-        self.rules = [(name, [(pattern, re.compile(pattern_regex(pattern))) for pattern in patterns], loads, when)
-                      for name, patterns, loads, when in rules]
-        self.any = re.compile('|'.join(f'(?:{compiled.pattern})' for _, items, _, _ in self.rules for _, compiled in items))
-
-    def patterns(self, rule):
-        """Every pattern of a rule, those a plugin manifest adds included."""
-        return [pattern for name, items, _, _ in self.rules if name == rule for pattern, _ in items]
-
-    def match(self, relative, paths=None, claude_memory=True):
-        """`paths`: whether the file's frontmatter has `paths:` (None when unknown: counted as without).
-        `claude_memory`: whether the base has a file of the CLAUDE.md family."""
-        target = '/' + relative
-        if not self.any.fullmatch(target):
-            return None
-        for name, items, loads, when in self.rules:
-            if when == 'paths' and not paths or when == 'no-paths' and paths or when == 'no-claude-memory' and claude_memory:
-                continue
-            for pattern, compiled in items:
-                if compiled.fullmatch(target):
-                    return name, loads, pattern
-        return None
 
 
 def plugin_fields(data, locations):
@@ -121,13 +737,16 @@ def plugin_fields(data, locations):
             if route and route[0] in PLUGIN_FIELDS and (len(route) == 1 or len(route) == 2 and type(route[1]) is int) and value.strip()]
 
 
-def plugin_folder(value):
+def plugin_folder(value, root=False):
     """A plugin path field value as a normalized path relative to the plugin root, or None (absolute,
-    above the root, a URL, a variable or a glob)."""
+    above the root, a URL, a variable or a glob). With `root`, `.` and `./` are the root itself, `.`: only
+    the `skills` field accepts them (plugins reference, "Path rules")."""
     value = value.strip()
     if not value or value.startswith(('/', '~')) or '$' in value or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', value) or any(c in value for c in '*?[]{}'):
         return None
     normalized = posixpath.normpath(value)
+    if normalized == '.' and root:
+        return normalized
     if normalized in {'.', '..'} or normalized.startswith('../'):
         return None
     try:
@@ -137,21 +756,34 @@ def plugin_folder(value):
     return normalized
 
 
-def plugin_rules(fields):
-    """[(rule, patterns)] that the path fields of a plugin.json add to the plugin table."""
-    result = []
+def plugin_rules(data, fields, skills_folder):
+    """{rule id: patterns} of the plugin table as a parsed plugin.json sets them; `fields`: its plugin_fields,
+    `skills_folder`: whether the plugin root has a `skills/` folder.
+
+    A key that replaces its default folder (PLUGIN_FOLDERS) replaces it even when no value of it is a usable
+    path, as Claude Code does not scan the folder once the key is set. Without the `skills/` folder and the
+    `skills` key, the `SKILL.md` at the plugin root is the plugin's one skill, the rule `root-skill` (plugins
+    reference, "Standard layout")."""
+    rules = {rule['id']: list(rule['patterns']) for rule in TABLES['claude-plugin']['rules']}
+    keys = data if isinstance(data, dict) else {}
+    for field, (rule, _, _, combine) in PLUGIN_FOLDERS.items():
+        if combine == 'replace' and keys.get(field) is not None:
+            rules[rule] = []
+    if skills_folder or keys.get('skills') is not None:
+        rules['root-skill'] = []
     for field, value, _ in fields:
         if field not in PLUGIN_FOLDERS:
             continue
-        folder = plugin_folder(value)
+        rule, below_folder, single, _ = PLUGIN_FOLDERS[field]
+        folder = plugin_folder(value, root=field == 'skills')
         if folder is None:
             continue
-        rule, shapes = PLUGIN_FOLDERS[field]
-        if folder.endswith('.md'):
-            result.append((rule, (folder,)))
+        if single and folder.endswith('.md'):
+            added = [folder]
         else:
-            result.append((rule, tuple(shape.format(folder) for shape in shapes)))
-    return result
+            added = [tail if folder == '.' else f'{folder}/{tail}' for tail in below_folder]
+        rules[rule] += [pattern for pattern in added if pattern not in rules[rule]]
+    return {name: tuple(patterns) for name, patterns in rules.items()}
 
 
 def hook_commands(data, locations):
@@ -275,7 +907,7 @@ def hook_target(command, project, plugin=None):
         return 'target', token, path, direct
 
     start = program(tokens)
-    if start == len(tokens):
+    if start >= len(tokens):  # a wrapper's option without its value (`nice -n`) runs no program
         return 'none', None, None, False
     expanded, opaque = expand(tokens[start])
     if opaque:
@@ -325,10 +957,6 @@ def hook_evidence(event, matcher, command):
 
 # Claude Code expands `@path` imports up to this many hops from the file that is loaded.
 IMPORT_HOPS = 4
-# Harnesses that load files always (a plugin loads its files on a trigger only).
-ALWAYS = ('claude-code', 'agents-md')
-
-
 def loaded_import(edge):
     """Whether Claude Code loads the target of an `import` relation: it resolves `@path` from the importing
     file only, so a target the reader found by another step (the root, a unique name or suffix…) is not
@@ -336,66 +964,113 @@ def loaded_import(edge):
     projects, not inventoried), not when it is one the probe found above the root."""
     if edge['resolvedBy'] is not None:
         return edge['resolvedBy'] == 'file'
-    written = os.path.expanduser(edge['raw'])
-    return edge['target'] == os.path.abspath(os.path.join(os.path.dirname(edge['source']), written))
+    return edge['target'] == import_path(edge)
+
+
+def import_path(edge):
+    """Where Claude Code looks for the target of an `import` relation: the path written, from the importing file."""
+    return os.path.abspath(os.path.join(os.path.dirname(edge['source']), os.path.expanduser(edge['raw'])))
+
+
+
+
+def matches(patterns, relative):
+    """Whether a path relative to a folder is named by one of `patterns`."""
+    target = '/' + relative
+    return any(compiled(pattern).fullmatch(target) for pattern in patterns)
+
+
+@functools.lru_cache(maxsize=None)
+def compiled(pattern):
+    return re.compile(pattern_regex(pattern))
+
+
+def cursor_type(fields):
+    """How a Cursor rule applies, from its frontmatter: `always`, `globs`, `description`, `mention` or `unclear`."""
+    if fields.get('alwaysApply') is True:
+        return 'always'
+    if fields.get('alwaysApply') is not False:
+        return 'unclear'
+    # An empty `globs:` counts as left out; with patterns, the description does not matter (ed-rules-types).
+    globs, description = fields.get('globs', []), fields.get('description', False)
+    if globs is None:
+        return 'unclear'
+    if globs:
+        return 'globs'
+    return 'unclear' if description is None else 'description' if description else 'mention'
+
+
+def trigger_type(fields):
+    """The `trigger` of an Antigravity rule when the harness knows it and the rule has what it asks for, else `none`;
+    `unclear` for `trigger: glob` with a `globs` that was not read."""
+    trigger = fields.get('trigger')
+    if trigger == 'always_on' or trigger == 'manual':
+        return trigger
+    if trigger == 'glob' and fields.get('globs', []) is None:
+        return 'unclear'
+    if trigger == 'model_decision' and fields.get('description') is True or trigger == 'glob' and fields.get('globs'):
+        return trigger
+    return 'none'
+
+
+# The conditions that tell rules of one pattern apart by the file's own frontmatter, as a test of its fields.
+SELECTORS = {
+    'no-paths': lambda fields: 'paths' not in fields,
+    'paths': lambda fields: 'paths' in fields,
+    'always-apply': lambda fields: cursor_type(fields) == 'always',
+    'apply-globs': lambda fields: cursor_type(fields) == 'globs',
+    'apply-description': lambda fields: cursor_type(fields) == 'description',
+    'apply-mention': lambda fields: cursor_type(fields) == 'mention',
+    'apply-unclear': lambda fields: cursor_type(fields) == 'unclear',
+    'trigger-always-on': lambda fields: trigger_type(fields) == 'always_on',
+    'trigger-model-decision': lambda fields: trigger_type(fields) == 'model_decision',
+    'trigger-glob': lambda fields: trigger_type(fields) == 'glob',
+    'trigger-manual': lambda fields: trigger_type(fields) == 'manual',
+    'no-valid-trigger': lambda fields: trigger_type(fields) == 'none',
+}
 
 
 def always_loaded(model):
-    """What each detected harness loads always, from a scanned model: {harness: {table, files, complete}}.
+    """What each detected harness loads at the start of a session at an opened root, from a scanned model:
+    {harness: {table, files, complete, unknown}}.
 
-    files: [{node, source: convention|import, rule | via}], each file once. Under `claude-code`, the files of
-    the always rules plus the closure of their `@` imports (relations `import`, written outside code, that
-    the harness loads: `loaded_import`) up to IMPORT_HOPS; under `agents-md`, the root AGENTS.md. `complete`
-    is false when a size or a part of the closure is not known: an import target outside the reading or not
-    inventoried, a file of the closure not analysed, a rule whose frontmatter was not read, relations cut by
-    the limit. A missing import target, or one found only by another step, is left out, as the harness
-    leaves it. Only the bases at the model's roots count: a part of a model (one root
-    of several, in the reading of changes) keeps the stats of the whole.
+    files: [{node, source: convention|import, rule | via}], each file once: the `start` of `context.resolve`
+    with the working folder at each root, over the model without what lies outside the projects. `complete`
+    is false when a size or a part of the start is not known, the user's settings, taken at their defaults
+    (`user-settings-default`), included. `unknown`: the codes of what the sessions could not tell, each once.
+    Only the roots of the model count: a part of a model (one root of several, in the reading of changes)
+    keeps the stats of the whole.
     """
+    try:
+        from . import context, scanner
+    except ImportError:
+        import context
+        import scanner
     conventions = model['stats'].get('conventions') or {}
     if not conventions.get('enabled'):
         return {}
-    nodes = {node['id']: node for node in model['nodes']}
-    roots = {root['path'] for root in model['roots']}
-    detected = [item['harness'] for item in conventions.get('detected', []) if item['base'] in roots]
-    imports = {}
-    for edge in model['edges']:
-        if edge['kind'] == 'import' and loaded_import(edge):
-            imports.setdefault(edge['source'], []).append(edge['target'])
+    model = scanner.opened_only(model)
+    roots = [root['path'] for root in model['roots']]
+    status = {node['id']: node['status'] for node in model['nodes']}
     result = {}
-    for name in ALWAYS:
-        if name not in detected:
+    for item in conventions.get('harnesses', []):
+        name = item['id']
+        found = [root for root in roots if root in item['detected']]
+        if not found:
             continue
-        order = [rule[0] for rule in TABLES[name]['rules'] if rule[2] == 'always']
-        files, seen, complete = [], set(), True
-        for item in sorted((item for item in conventions.get('rules', []) if item['harness'] == name and item['loads'] == 'always' and item['base'] in roots),
-                           key=lambda item: (item['base'], order.index(item['rule']))):
-            complete = complete and not item.get('unread')
-            for node in item['files']:
-                if node not in seen and node in nodes:
-                    seen.add(node)
-                    files.append({'node': node, 'source': 'convention', 'rule': item['rule']})
-        if name == 'claude-code':
-            level = [item['node'] for item in files]
-            for _ in range(IMPORT_HOPS):
-                following = []
-                for source in level:
-                    if nodes[source].get('analysis') in {'partial', 'skipped'}:
-                        complete = False
-                    for target in imports.get(source, ()):
-                        record = nodes.get(target)
-                        if target in seen or record is None or record['kind'] == 'directory':
-                            continue
-                        seen.add(target)
-                        if record['status'] != 'resolved':
-                            complete = complete and record['status'] == 'missing'
-                            continue
-                        files.append({'node': target, 'source': 'import', 'via': source})
-                        following.append(target)
-                level = following
-            if not (model['stats'].get('relations') or {}).get('complete', True):
-                complete = False
-        if any(nodes[item['node']].get('bytes') is None for item in files):
-            complete = False
-        result[name] = {'table': table(name), 'files': files, 'complete': complete}
+        files, seen, complete, unknown = [], set(), True, []
+        for root in found:
+            answer = context.resolve(model, name, root)
+            complete = complete and answer['totals']['start']['complete']
+            unknown += [notice['code'] for notice in answer['unknown'] if notice['code'] not in unknown]
+            for entry in answer['start']:
+                # An import outside the scan is named in the session, but has no file to count here; nor has the
+                # output of a hook, nor a file whose load no source gives.
+                if (entry['node'] is None or entry['node'] in seen or 'hook' in entry or context.undocumented(entry)
+                        or 'via' in entry and status.get(entry['node']) != 'resolved'):
+                    continue
+                seen.add(entry['node'])
+                files.append({'node': entry['node'], 'source': 'import' if 'via' in entry else 'convention',
+                              **({'via': entry['via']['importedBy']} if 'via' in entry else {'rule': entry['rule']})})
+        result[name] = {'table': table(name), 'files': files, 'complete': complete, 'unknown': unknown}
     return result

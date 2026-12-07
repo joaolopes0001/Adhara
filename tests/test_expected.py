@@ -497,7 +497,7 @@ class ExpectedTests(unittest.TestCase):
 
     def test_only_agents_under_claude_agents_and_skills_under_skills_get_a_starting_point(self):
         write(self.root, {'README.md': '# Para humanos\n', 'docs/agents/guia.md': '# Doc\n', 'sub/.claude/agents/rev.md': '# Rev\n',
-                          'mod/SKILL.md': '# Mod\n', 'x/.agents/skills/s2/SKILL.md': '# S2\n'})
+                          'mod/SKILL.md': '# Mod\n', 'x/skills/s2/SKILL.md': '# S2\n'})
         snapshot = self.ws.refresh()
         def hint(path):
             (place,) = self.places(snapshot, 'unreachable', node=path)
@@ -509,7 +509,7 @@ class ExpectedTests(unittest.TestCase):
         # The `.claude/agents/` of the opened root needs none: the Claude Code convention starts the reading there.
         self.assertEqual(hint('sub/.claude/agents/rev.md'), ('agents', 'sub/.claude/agents/*.md', ['implicitLoads']))
         self.assertFalse([item for item in snapshot['issues'] if item['node'] == str(Path(self.root, '.claude/agents/revisor.md'))])
-        self.assertEqual(hint('x/.agents/skills/s2/SKILL.md'), ('skills', 'x/.agents/skills/*/SKILL.md', ['implicitLoads']))
+        self.assertEqual(hint('x/skills/s2/SKILL.md'), ('skills', 'x/skills/*/SKILL.md', ['implicitLoads']))
 
     def test_wildcard_in_a_literal_part_gets_no_pattern(self):
         write(self.root, {'gen*/guia.md': '# G\n[r](out/relatorio.md)\n', 'genX/guia.md': '# X\n[r](out/relatroio.md)\n',

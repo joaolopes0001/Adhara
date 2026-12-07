@@ -29,7 +29,7 @@ const TEXTS = {
     tools:
       'Trace: a path between two files. Audit: the observations. Changes: since the saved scan. Filters: files on the map.',
     status:
-      'Summary: what the scan read (Scan), what each harness loads (Loaded) and the References.',
+      'Summary: what the scan read (Scan) and the References. What each harness loads is in the Context view.',
     more: 'More: panels, theme, language, Quick tour and Help.',
   },
   pt: {
@@ -38,7 +38,7 @@ const TEXTS = {
     tools:
       'Caminho: entre dois arquivos. Auditoria: as observações. Alterações: desde a leitura salva. Filtros: arquivos no mapa.',
     status:
-      'Resumo: o que a leitura leu (Leitura), o que cada harness carrega (Carregado) e as Referências.',
+      'Resumo: o que a leitura leu (Leitura) e as Referências. O que cada harness carrega está na vista Contexto.',
     more: 'Mais: painéis, tema, idioma, Tour rápido e Ajuda.',
   },
 } as const;

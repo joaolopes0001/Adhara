@@ -34,8 +34,8 @@ export const ptBR: Pack = {
     '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles.',
   '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.':
     '<b>Caminho</b>: entre dois arquivos. <b>Auditoria</b>: as observações. <b>Alterações</b>: desde a leitura salva. <b>Filtros</b>: arquivos no mapa.',
-  '<b>Summary</b>: what the scan read (<b>Scan</b>), what each harness loads (<b>Loaded</b>) and the <b>References</b>.':
-    '<b>Resumo</b>: o que a leitura leu (<b>Leitura</b>), o que cada harness carrega (<b>Carregado</b>) e as <b>Referências</b>.',
+  '<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>. What each harness loads is in the <b>Context</b> view.':
+    '<b>Resumo</b>: o que a leitura leu (<b>Leitura</b>) e as <b>Referências</b>. O que cada harness carrega está na vista <b>Contexto</b>.',
   '<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.':
     '<b>Mais</b>: painéis, tema, idioma, <b>Tour rápido</b> e <b>Ajuda</b>.',
   '{step} of {total}': '{step} de {total}',
@@ -896,7 +896,7 @@ export const ptBR: Pack = {
   'unavailable': 'indisponível',
   '{count} instruction file | {count} instruction files':
     '{count} arquivo de instruções | {count} arquivos de instruções',
-  'No AGENTS.md or CLAUDE.md': 'Nenhum AGENTS.md ou CLAUDE.md',
+  'No instruction files': 'Nenhum arquivo de instruções',
   '↳ {parent} · +{count} level | ↳ {parent} · +{count} levels':
     '↳ {parent} · +{count} nível | ↳ {parent} · +{count} níveis',
   'No files from this filter in this project.': 'Nenhum arquivo deste filtro neste projeto.',
@@ -1086,8 +1086,8 @@ export const ptBR: Pack = {
     'Lê de novo os arquivos do disco; o app não relê sozinho, salvo depois de gravar um documento pelo editor.',
 
   // Help (src/Help.tsx)
-  '<b>Edit</b> makes a Markdown file editable, after turning editing on in the project. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.':
-    '<b>Editar</b> torna editável um arquivo Markdown, depois de ligar a edição no projeto. <b>Gravar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
+  '<b>Edit</b> makes a Markdown or JSON settings file editable, after turning editing on in the project; in JSON, Esc then Tab leaves the text. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.':
+    '<b>Editar</b> torna editável um arquivo Markdown ou JSON de configuração, depois de ligar a edição no projeto; no JSON, Esc e depois Tab saem do texto. <b>Gravar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
 
   // Window: top bar, strip, notices, bottom bar and its tools (src/App.tsx)
   'Trace between files': 'Caminho entre arquivos',
@@ -1103,7 +1103,6 @@ export const ptBR: Pack = {
   'Summary tabs': 'Abas do resumo',
   'Summary project': 'Projeto do resumo',
   'Scan': 'Leitura',
-  'Loaded': 'Carregado',
   'editing on': 'edição ligada',
   '{when} · {mode}': '{when} · {mode}',
   'Files listed in {project}': 'Arquivos listados em {project}',
@@ -1118,42 +1117,14 @@ export const ptBR: Pack = {
   'Items not listed': 'Itens não listados',
   'at least {count}': 'pelo menos {count}',
   'Symlinks': 'Links simbólicos',
-  'From the files of {project}': 'Dos arquivos de {project}',
-  'From the files of the open projects': 'Dos arquivos dos projetos abertos',
   'AGENTS.md convention': 'Convenção do AGENTS.md',
-  'Plugin {name}': 'Plugin {name}',
-  '{project} · {harness}': '{project} · {harness}',
-  '{harness} · always': '{harness} · sempre',
-  '{harness} · on demand': '{harness} · sob demanda',
   '{size} B': '{size} B',
   '{size} KB': '{size} KB',
   '{size} MB': '{size} MB',
   'at least {size}': 'pelo menos {size}',
-  'The size of a file, or a part of the imports, is not known':
-    'O tamanho de um arquivo, ou parte dos imports, não é conhecido',
   'memory': 'memória',
-  'local memory': 'memória local',
   'rule': 'regra',
-  'without CLAUDE.md': 'sem CLAUDE.md',
   'instructions': 'instruções',
-  'imported by {file}': 'importado por {file}',
-  'Commands': 'Comandos',
-  'Rules with paths': 'Regras com paths',
-  'Output styles': 'Estilos de saída',
-  'Nested CLAUDE.md': 'CLAUDE.md aninhados',
-  'Nested AGENTS.md': 'AGENTS.md aninhados',
-  '{harness} · hooks with a script': '{harness} · hooks com script',
-  'At the root': 'Na raiz',
-  '{event} · {matcher}': '{event} · {matcher}',
-  'Evidence of the hook: {file}, line {line}': 'Evidência do hook: {file}, linha {line}',
-  'script not found': 'script não encontrado',
-  'no permission to execute': 'sem permissão de execução',
-  'only in settings.local.json': 'só em settings.local.json',
-  'outside the project': 'fora do projeto',
-  'No CLAUDE.md, .claude folder, AGENTS.md or plugin at the root of {project}.':
-    'Nenhum CLAUDE.md, pasta .claude, AGENTS.md ou plugin na raiz de {project}.',
-  'Folders with their own instructions': 'Pastas com instruções próprias',
-  '{project} · folders with their own instructions': '{project} · pastas com instruções próprias',
   'In the project {project}': 'No projeto {project}',
   'In the open projects': 'Nos projetos abertos',
   'Written references': 'Referências escritas',
@@ -1178,12 +1149,7 @@ export const ptBR: Pack = {
   'written in other files · {places}': 'escritas em outros arquivos · {places}',
   '{place} {count}': '{place} {count}',
   'L{line}': 'L{line}',
-  'Loaded by Claude Code · always': 'Carregado pelo Claude Code · sempre',
-  'Loaded by Claude Code · on demand': 'Carregado pelo Claude Code · sob demanda',
-  'Loaded under the AGENTS.md convention · always':
-    'Carregado pela convenção do AGENTS.md · sempre',
-  'Loaded under the AGENTS.md convention · on demand':
-    'Carregado pela convenção do AGENTS.md · sob demanda',
+  'Conventions: {names}': 'Convenções: {names}',
   'Scanned today at {time}': 'Leitura de hoje, {time}',
   'Scanned on {date} at {time}': 'Leitura de {date}, {time}',
   '{count} project open | {count} projects open':
@@ -1311,9 +1277,6 @@ export const ptBR: Pack = {
   'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it':
     'Identidade que o próprio arquivo declara no frontmatter; wikilinks [[nome]] sem pasta resolvem por ela',
   'Declared name:': 'Nome declarado:',
-  'Loaded at the start of every session': 'Carregado no início de toda sessão',
-  'Loaded when invoked or when a file it covers is read':
-    'Carregado quando invocado ou quando um arquivo que ele cobre é lido',
   'Copy absolute path': 'Copiar caminho absoluto',
   'Copy absolute path: {path}': 'Copiar caminho absoluto: {path}',
   'Could not copy the path.': 'Não foi possível copiar o caminho.',
@@ -1361,10 +1324,10 @@ export const ptBR: Pack = {
     'O app não relê sozinho: depois de mudar arquivos fora dele, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text and observations of the selected file; “Loaded by …” under its name: the harness loads it by itself. Tabs: File, Relations, Evidence (the excerpt of each reference) and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
-    'Mostra o texto e as observações do arquivo selecionado; “Carregado pelo …” sob o nome: o harness o carrega sozinho. Abas: Arquivo, Relações, Evidências (o trecho de cada referência) e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
-  '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b>, <b>Loaded</b> and <b>References</b>.':
-    '<b>Resumo</b>, na barra de cima: os números da leitura, em <b>Leitura</b>, <b>Carregado</b> e <b>Referências</b>.',
+  'Shows the text and observations of the selected file; under its name, the harnesses whose conventions name it. Tabs: File, Relations, Evidence and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
+    'Mostra o texto e as observações do arquivo selecionado; sob o nome, os harnesses cujas convenções o nomeiam. Abas: Arquivo, Relações, Evidências e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b> and <b>References</b>. What each harness loads is in the <b>Context</b> view.':
+    '<b>Resumo</b>, na barra de cima: os números da leitura, em <b>Leitura</b> e <b>Referências</b>. O que cada harness carrega está na vista <b>Contexto</b>.',
   'Audit': 'Auditoria',
   'Lists the observations by level: Problems, Warnings, Info and All. Patterns (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações por nível: Problemas, Avisos, Informativos e Todas. Padrões (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
@@ -1378,8 +1341,8 @@ export const ptBR: Pack = {
   'Compares the current scan with the saved scan of each project: new or resolved files, relations and observations. The first scan is saved, and <b>Save current scan</b> replaces it; it stays valid after the server restarts and is erased when the project is forgotten.':
     'Compara a leitura atual com a leitura salva de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura fica salva, e <b>Salvar a leitura atual</b> a substitui; ela continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
   'Filters': 'Filtros',
-  'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab, beside Files, lists the skills, the sub-agents and the objects declared in agent-architecture.json.':
-    'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba <b>Skills</b>, ao lado de Arquivos, lista as skills, os subagentes e os objetos declarados no agent-architecture.json.',
+  'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab lists the skills, the sub-agents and the objects declared in agent-architecture.json.':
+    'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba <b>Skills</b> lista as skills, os subagentes e os objetos declarados no agent-architecture.json.',
   '<b>Filters</b>, in the bottom bar, chooses files by their path and shows their relations or the paths between them, highlighted on the map or in their own view.':
     '<b>Filtros</b>, na barra de baixo, escolhe arquivos pelo caminho e mostra as relações deles ou os caminhos entre eles, em destaque no mapa ou numa vista própria.',
   'Create an architecture': 'Criar uma arquitetura',
@@ -1433,6 +1396,104 @@ export const ptBR: Pack = {
   'Sources ↑ · selection · targets ↓': 'Origens ↑ · seleção · destinos ↓',
   'File {step}': 'Etapa {step}',
   'Context': 'Contexto',
+  'skill': 'skill',
+  'agent': 'subagente',
+  'command': 'comando',
+  'output style': 'estilo de saída',
+  'workflow': 'workflow',
+  'settings': 'configurações',
+  'hooks': 'hooks',
+  'MCP servers': 'servidores MCP',
+  'permissions': 'permissões',
+  // Context view (src/ContextView.tsx, src/context.ts) and linked roots (src/LinkedRoots.tsx)
+  'masked by {by}': 'mascarado por {by}',
+  'masked': 'mascarado',
+  'below the opened folder': 'abaixo da pasta aberta',
+  'no trigger': 'sem gatilho',
+  'past the cut': 'depois do corte',
+  '{size} past the cut': '{size} depois do corte',
+  'lines {from} to {to}': 'linhas {from} a {to}',
+  '{size} after the ceiling': '{size} depois do teto',
+  'after the ceiling': 'depois do teto',
+  'over the size limit': 'acima do limite de tamanho',
+  'cut at the ceiling': 'cortado no teto',
+  'the {name} in {folder} takes precedence': 'o {name} em {folder} tem precedência',
+  'a CLAUDE.md takes precedence': 'um CLAUDE.md tem precedência',
+  'not cited in MEMORY.md': 'não citado no MEMORY.md',
+  'disabled': 'desativado',
+  'excluded': 'excluído',
+  'project marked untrusted': 'projeto marcado como não confiável',
+  'project trusted': 'projeto confiável',
+  'no decision on trust': 'sem decisão de confiança',
+  'approved in the settings: {names}': 'aprovados nas configurações: {names}',
+  'approved by the project, once the folder is trusted: {names}':
+    'aprovados pelo projeto, quando a pasta for confiável: {names}',
+  'asked for at the start: {names}': 'pedidos no início: {names}',
+  'rejected in the settings: {names}': 'recusados nas configurações: {names}',
+  'the settings that approve servers were not all read':
+    'nem todas as configurações que aprovam servidores foram lidas',
+  'turned off: {names}': 'desligados: {names}',
+  '{count} hook of an event the harness does not run: {events} | {count} hooks of events the harness does not run: {events}':
+    '{count} hook de um evento que o harness não roda: {events} | {count} hooks de eventos que o harness não roda: {events}',
+  'not selected': 'não selecionado',
+  'no description': 'sem descrição',
+  'extension outside the convention': 'extensão fora da convenção',
+  'not read automatically': 'não é lido automaticamente',
+  'only valid in the opened folder': 'só vale na pasta de abertura',
+  'above the repository root': 'acima da raiz do repositório',
+  'the import points to {path}': 'o import aponta para {path}',
+  'cited in MEMORY.md only past the cut': 'citado no MEMORY.md só depois do corte',
+  'no name': 'sem name',
+  'when {folder} is read': 'ao ler {folder}',
+  'paths: {patterns}': 'paths: {patterns}',
+  'globs: {patterns}': 'globs: {patterns}',
+  'chosen by the model': 'escolhido pelo modelo',
+  'when mentioned': 'ao ser citado',
+  'when invoked': 'ao ser invocado',
+  'cited in {by}': 'citado no {by}',
+  'in the index': 'no índice',
+  'outside the index': 'fora do índice',
+  'in the index, past the cut': 'no índice, após o corte',
+  'ceiling {size}': 'teto {size}',
+  'rejected': 'recusado',
+  'turned off': 'desligado',
+  'asked for at the start': 'pedido no início',
+  'approved once the folder is trusted': 'aprovado quando a pasta for confiável',
+  'What is not seen': 'O que não é visto',
+  '{kept} of {total} lines enter': 'entram {kept} de {total} linhas',
+  'cut at {limit} lines': 'cortado em {limit} linhas',
+  'cut at {limit} bytes': 'cortado em {limit} bytes',
+  'Claude Code': 'Claude Code',
+  'Codex': 'Codex',
+  'Cursor': 'Cursor',
+  'Antigravity': 'Antigravity',
+  'User': 'Usuário',
+  'Above the project': 'Acima do projeto',
+  'At the start': 'No início',
+  'Description only': 'Só a descrição',
+  'On demand': 'Sob demanda',
+  'Configuration': 'Configuração',
+  'Does not enter': 'Não entra',
+  'Harness': 'Harness',
+  'Reading…': 'Lendo…',
+  'MCP servers: {names}': 'servidores MCP: {names}',
+  'Context of {name}': 'Contexto de {name}',
+  'Context: what each harness loads in a session started in this folder':
+    'Contexto: o que cada harness carrega numa sessão iniciada nesta pasta',
+  'Linked to {project}': 'Ligadas a {project}',
+  'Listed in part': 'Listada em parte',
+  'Facts read': 'Fatos lidos',
+  'No settings read': 'Nenhuma configuração lida',
+  'Text shown when editing': 'Texto mostrado ao editar',
+  'more hooks, not listed': 'mais hooks, não listados',
+  'too large to read': 'grande demais para ler',
+  'not valid: nothing read': 'inválido: nada lido',
+  'could not be read': 'não pôde ser lido',
+  'Lines {from} to {to}: do not enter': 'Linhas {from} a {to}: não entram',
+  'Editing stays on in <path>{folder}</path> until you turn it off in the bottom bar; the app keeps no earlier versions.':
+    'A permissão fica ligada em <path>{folder}</path> até você desligar na barra inferior; o app não guarda versões anteriores.',
+  'JSON files here can hold credentials, and the editor shows their whole text.':
+    'Os JSON daqui podem guardar credenciais, e o editor mostra o texto inteiro.',
   'What points to the selection': 'Quem aponta para a seleção',
   'File being inspected': 'Arquivo em inspeção',
   'Where the selection points': 'Para onde a seleção aponta',
@@ -1454,10 +1515,12 @@ export const ptBR: Pack = {
   // Editing a document (src/FileEditor.tsx; the bottom bar in src/App.tsx)
   'Edit': 'Editar',
   'Edit this document in the inspector': 'Editar este documento no inspetor',
-  '{extension} is not editable here: the app edits Markdown':
-    '{extension} ainda não é editável aqui: o app edita Markdown',
-  'A file without extension is not editable here: the app edits Markdown':
-    'Arquivo sem extensão não é editável aqui: o app edita Markdown',
+  '{extension} is not editable here: the app edits Markdown and some JSON':
+    '{extension} ainda não é editável aqui: o app edita Markdown e alguns JSON',
+  'A file without extension is not editable here: the app edits Markdown and some JSON':
+    'Arquivo sem extensão não é editável aqui: o app edita Markdown e alguns JSON',
+  '{name} is not editable here: of the JSON files, the app edits {names}':
+    '{name} não é editável aqui: dos arquivos JSON, o app edita {names}',
   'Larger than {size}: not editable here': 'Arquivo acima de {size}: não é editável aqui',
   'Symbolic link: not editable here': 'Link simbólico: não é editável aqui',
   'Not a file of the scan: not editable here': 'Não é um arquivo da leitura: não é editável aqui',
@@ -1473,8 +1536,8 @@ export const ptBR: Pack = {
     'A pasta deste projeto mudou de lugar ou não existe mais. Releia os projetos.',
   'Reload from disk': 'Recarregar do disco',
 
-  'Up to {count} Markdown file, which may hold instructions, commands or skills: what is saved in it applies to the agents and can make them run commands. | Up to {count} Markdown files, and some are instructions, commands or skills: what is saved in them applies to the agents and can make them run commands.':
-    'Até {count} arquivo Markdown, que pode ter instruções, comandos ou skills: o que for gravado nele passa a valer para os agentes e pode fazê-los executar comandos. | Até {count} arquivos Markdown, e alguns são instruções, comandos ou skills: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
+  'Up to {count} Markdown or JSON file, which may hold instructions, commands, skills or hooks: what is saved in it applies to the agents and can make them run commands. | Up to {count} Markdown or JSON files, and some are instructions, commands, skills or hooks: what is saved in them applies to the agents and can make them run commands.':
+    'Até {count} arquivo Markdown ou JSON, que pode ter instruções, comandos, skills ou hooks: o que for gravado nele passa a valer para os agentes e pode fazê-los executar comandos. | Até {count} arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
 
   // Editing › refusals of the server, by code: the Portuguese is the server's text for each code
   'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project. Open the project folder and turn editing on there.':
@@ -1490,8 +1553,6 @@ export const ptBR: Pack = {
     'Este caminho está protegido por AAE_PROTECTED_PATHS ou por protected-paths.txt. A edição também respeita essa lista. A proteção vale também para você aqui no aplicativo. Tirar da lista a entrada que protege este projeto libera a edição, e libera também criação e estado de qualquer programa nesse caminho.',
   'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Editing respects that list too.':
     'Este caminho está protegido por AAE_PROTECTED_PATHS ou por protected-paths.txt. A edição também respeita essa lista.',
-  'The app edits only Markdown documents (.md and .markdown).':
-    'O aplicativo edita só documentos Markdown (.md e .markdown).',
   'On disk, this path is not a regular file or goes through a symbolic link. Rescan the projects.':
     'No disco, este caminho não é um arquivo regular ou passa por um link simbólico. Releia os projetos.',
   'The file has more than one name (a hard link); saving would split the names.':
@@ -1603,8 +1664,12 @@ export const ptBR: Pack = {
   'Editing on': 'Edição ligada',
   'Editing on: {count} project | Editing on: {count} projects':
     'Edição ligada: {count} projeto | Edição ligada: {count} projetos',
+  'Editing on: {count} folder | Editing on: {count} folders':
+    'Edição ligada: {count} pasta | Edição ligada: {count} pastas',
   'Editing is on: the editor saves to the files of these projects':
     'Edição ligada: o editor grava nos arquivos destes projetos',
+  'Editing is on: the editor saves to the files of these folders':
+    'Edição ligada: o editor grava nos arquivos destas pastas',
   'Turn off editing in {project}': 'Desligar edição em {project}',
   '{count} unsaved | {count} unsaved': '{count} não gravado | {count} não gravados',
   '{count} unsaved document | {count} unsaved documents':
@@ -1635,7 +1700,8 @@ export const ptBR: Pack = {
   'Invalid session; reopen the app': 'Sessão inválida; reabra o aplicativo',
   'A file of the app state': 'Arquivo do estado do app',
   'Protected path': 'Caminho protegido',
-  'Only Markdown is editable': 'Só Markdown é editável',
+  'Not an editable type': 'Tipo não editável',
+  'Invalid JSON; nothing saved': 'JSON inválido; nada gravado',
   'Not a regular file on disk': 'Não é um arquivo comum no disco',
   'A file with more than one name': 'Arquivo com mais de um nome',
   'A file of another user': 'Arquivo de outro usuário',
@@ -1651,6 +1717,11 @@ export const ptBR: Pack = {
   'Could not save the file': 'Não foi possível gravar',
   'Save not confirmed': 'Gravação não confirmada',
   'The server refused the save': 'O servidor recusou a gravação',
+  'The server refused the save.': 'O servidor recusou a gravação.',
+  'Invalid JSON: line {line}, column {column}': 'JSON inválido: linha {line}, coluna {column}',
+  'Not strict JSON: saved without a check': 'JSON não estrito: grava sem conferir',
+  'The file on disk is not strict JSON (a comment or a trailing comma, say), so the app saves it without checking its syntax.':
+    'O arquivo no disco não é JSON estrito (um comentário ou uma vírgula no fim, por exemplo), e o app o grava sem conferir a sintaxe.',
 
   // Editing › the conflict, as a dialog
   'The file changed on disk': 'O arquivo mudou no disco',
@@ -1948,6 +2019,12 @@ export const ptBRServer: Pack = {
     'A proteção vale também para você aqui no aplicativo. Tirar da lista a entrada que protege este projeto libera a edição, e libera também criação e estado de qualquer programa nesse caminho.',
   'The folder at this path is not the same as when editing was turned on in it. If this is the right project, turn editing on again.':
     'A pasta neste caminho não é a mesma de quando a edição foi ligada nela. Se este for o projeto certo, ligue a edição de novo.',
+  'Editing was turned on in this folder when it was an open project. It is now read as a folder outside the projects, which needs its own permission: turn editing on again.':
+    'A edição foi ligada nesta pasta quando ela era um projeto aberto. Agora ela é lida como uma pasta fora dos projetos, que pede permissão própria: ligue a edição de novo.',
+  'Editing was turned on in this folder when it was read as a folder outside the projects. It is now an open project, which needs its own permission: turn editing on again.':
+    'A edição foi ligada nesta pasta quando ela era lida como uma pasta fora dos projetos. Agora ela é um projeto aberto, que pede permissão própria: ligue a edição de novo.',
+  'Editing is not on in {folder}, the folder outside the projects that holds this file.':
+    'A edição não está ligada em {folder}, a pasta fora dos projetos que contém este arquivo.',
   '{protected} Editing respects that list too.': '{protected} A edição também respeita essa lista.',
   'The text sent cannot be saved.': 'O texto enviado não pode ser gravado.',
   'save the file': 'gravar o arquivo',
@@ -1960,6 +2037,10 @@ export const ptBRServer: Pack = {
     'O arquivo está numa pasta que este projeto não lê.',
   'A file named {file} is never editable by the app, in any folder.':
     'Um arquivo chamado {file} nunca é editável pelo aplicativo, em nenhuma pasta.',
+  'The app edits only Markdown documents (.md, .markdown and .mdc) and these JSON files: {names}.':
+    'O aplicativo edita só documentos Markdown (.md, .markdown e .mdc) e estes arquivos JSON: {names}.',
+  'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
+    'O texto não é JSON válido: linha {line}, coluna {column}. Nada foi gravado.',
   'The base hash sent is invalid.': 'O hash de base enviado é inválido.',
   'The text sent must be text with \\n line breaks and without a null byte.':
     'O texto enviado precisa ser texto com quebras \\n e sem byte nulo.',
@@ -2090,6 +2171,8 @@ export const ptBRServer: Pack = {
   'Observation not found in the current scan of this project. Rescan the projects and try again.':
     'Observação não encontrada na leitura atual deste projeto. Releia os projetos e tente de novo.',
   'This item is not an available local file.': 'Este elemento não é um arquivo local disponível.',
+  'Outside the open projects, only the text of Markdown files is shown.':
+    'Fora dos projetos abertos, só o texto dos arquivos Markdown é mostrado.',
   'Target changed or outside the workspace. Rescan the folder.':
     'Destino alterado ou fora do workspace. Releia a pasta.',
   'Binary file. The preview is available for text files.':
@@ -2124,6 +2207,128 @@ export const ptBRServer: Pack = {
   'The target stopped being empty during creation.':
     'O destino deixou de estar vazio durante a criação.',
   'The parent folder changed during creation.': 'A pasta pai mudou durante a criação.',
+  // Context: the fixed notes of a harness table (server/harness.py); what the files left unknown and
+  // the refusals (server/context.py)
+  'The order is the documented one, seen in one tree only; where the auto memory falls against the rules and CLAUDE.local.md was not observed.':
+    'A ordem é a documentada, vista numa árvore só; não foi observado onde a memória automática fica em relação às regras e ao CLAUDE.local.md.',
+  'AGENTS.md comes in through a built-in plugin, which may be turned off.':
+    'O AGENTS.md entra por um plugin embutido, que pode estar desligado.',
+  'The session environment (CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_CLAUDE_MDS) is not seen.':
+    'O ambiente da sessão (CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_CLAUDE_MDS) não é visto.',
+  'Command-line flags (--add-dir, --settings, --plugin-dir, --setting-sources) are not seen.':
+    'As flags de linha de comando (--add-dir, --settings, --plugin-dir, --setting-sources) não são vistas.',
+  "The project's MCP servers (.mcp.json) are read; those in ~/.claude.json, the user's and each project's local ones, are not.":
+    'Os servidores MCP do projeto (.mcp.json) são lidos; os do ~/.claude.json, os pessoais e os locais de cada projeto, não.',
+  'What the enabled plugins bring (skills, subagents, hooks, MCP servers) is not read.':
+    'O que os plugins ligados trazem (skills, subagentes, hooks, servidores MCP) não é lido.',
+  'The skill listing exists only while the Skill tool is on.':
+    'A lista de skills só existe enquanto a ferramenta Skill está ligada.',
+  'Profiles and -c overrides are not seen.': 'Perfis e substituições por -c não são vistos.',
+  'The system skills (skills/.system) are left out.':
+    'As skills de sistema (skills/.system) ficam de fora.',
+  'No source gives the order of the start files.':
+    'Nenhuma fonte dá a ordem dos arquivos do início.',
+  'User Rules and Team Rules live in the account.': 'As User Rules e as Team Rules ficam na conta.',
+  'Nested CLAUDE.md, CLAUDE.local.md and .claude/rules are not documented for the editor.':
+    'CLAUDE.md aninhado, CLAUDE.local.md e .claude/rules não estão documentados para o editor.',
+  'No memory on disk is documented.': 'Nenhuma memória em disco está documentada.',
+  "Cursor runs Claude Code's hooks only while Settings → Agents → Third-Party Imports is on, as it is by default; whether it reads the other files of Claude Code and Codex without it is not documented.":
+    'O Cursor só roda os hooks do Claude Code com Settings → Agents → Third-Party Imports ligado, como vem por padrão; não está documentado se ele lê os outros arquivos do Claude Code e do Codex sem essa opção.',
+  'This view follows the App and the CLI. For the IDE, the documentation names fewer global rules: ~/.gemini/AGENTS.md, ~/.gemini/GEMINI.md and ~/.gemini/config/rules.':
+    'Esta vista segue o App e a CLI. Para a IDE, a documentação cita menos regras globais: ~/.gemini/AGENTS.md, ~/.gemini/GEMINI.md e ~/.gemini/config/rules.',
+  'Knowledge items are neither claimed present nor absent.':
+    'Os knowledge items não são dados como presentes nem como ausentes.',
+  'Tokens are not counted, so the 20,000-token budget is not applied.':
+    'Os tokens não são contados, então o orçamento de 20.000 tokens não é aplicado.',
+  'Includes written @[label](path) are not expanded.':
+    'Os includes escritos como @[rótulo](caminho) não são expandidos.',
+  'The repository root is a linked worktree: the harness also reads these names in the main checkout (settings.local.json; skills, agents and commands when the worktree has no .claude/skills), which is not read.':
+    'A raiz do repositório é um worktree ligado: o harness também lê estes nomes no checkout principal (settings.local.json; skills, agentes e comandos quando o worktree não tem .claude/skills), que não é lido.',
+  'The user settings of the harness are not read here: each counts as its default.':
+    'As configurações de usuário não são lidas aqui: cada uma vale o seu padrão.',
+  'A config.toml sets project_root_markers to other than [".git"]: where the chain starts is not known.':
+    'Um config.toml define project_root_markers com outro valor que não [".git"]: não se sabe onde a cadeia começa.',
+  'The frontmatter of these rules is a case the documentation leaves out, or one the reader could not read: how they load is not known.':
+    'O frontmatter destas regras é um caso que a documentação não cobre, ou um que o leitor não conseguiu ler: não se sabe como elas carregam.',
+  'Whether the harness reads these files from a folder above the opened one is not documented.':
+    'Não está documentado se o harness lê estes arquivos de uma pasta acima da pasta aberta.',
+  'Whether the harness reads these files from a folder below the opened one is not documented.':
+    'Não está documentado se o harness lê estes arquivos de uma pasta abaixo da pasta aberta.',
+  'These files have hooks whose output enters the context during the session (UserPromptSubmit at each prompt): the app does not see it.':
+    'Estes arquivos têm hooks cuja saída entra no contexto durante a sessão (UserPromptSubmit a cada prompt): o app não a vê.',
+  'Whether the harness reads these files outside the repository root, where its documentation places them, is not documented.':
+    'Não está documentado se o harness lê estes arquivos fora da raiz do repositório, onde a documentação os põe.',
+  'The path of the project is too long for its memory folder to be named: past 200 characters the harness adds a hash that is not reproduced. The memory was not read.':
+    'O caminho do projeto é longo demais para dar o nome da pasta de memória dele: acima de 200 caracteres o harness acrescenta um hash que não é reproduzido. A memória não foi lida.',
+  'The repository is a linked worktree whose main checkout could not be verified: the memory of the main checkout was not read.':
+    'O repositório é um worktree ligado, e o checkout principal dele não pôde ser conferido: a memória do checkout principal não foi lida.',
+  'The home folder has a .git and is never taken as a repository: what the harness reads from the repository root is not known.':
+    'A pasta pessoal tem um .git e nunca é tratada como repositório: não se sabe o que o harness lê a partir da raiz do repositório.',
+  'The home folder, or a folder above it, has files the harness reads. They are listed by name only, never read.':
+    'A pasta pessoal, ou uma pasta acima dela, tem arquivos que o harness lê. Eles aparecem só pelo nome e nunca são lidos.',
+  'A folder outside the project has more files than are listed: some may be missing here.':
+    'Uma pasta de fora do projeto tem mais arquivos do que os listados: pode faltar algum aqui.',
+  'A folder outside the project was not read ({reason}).':
+    'Uma pasta de fora do projeto não foi lida ({reason}).',
+  'A config.toml of Codex was not fully understood: what depends on the keys left out is not known.':
+    'Um config.toml do Codex não foi entendido por inteiro: não se sabe o que depende das chaves que ficaram de fora.',
+  // Context: what a line whose condition is unknown depends on (server/context.py, UNSURE)
+  'Whether claudeMdExcludes leaves it out is not known.':
+    'Não se sabe se o claudeMdExcludes o deixa de fora.',
+  'Its frontmatter was not read: whether it sets paths is not known.':
+    'O frontmatter não foi lido: não se sabe se ele define paths.',
+  'Whether a CLAUDE.md of the chain or the instructionFiles setting leaves it out is not known.':
+    'Não se sabe se um CLAUDE.md da cadeia ou a opção instructionFiles o deixa de fora.',
+  'Whether the memory is on is not known.': 'Não se sabe se a memória está ligada.',
+  'Whether outputStyle selects it is not known.': 'Não se sabe se o outputStyle o seleciona.',
+  'Whether its frontmatter turns off invocation by the model is not known.':
+    'Não se sabe se o frontmatter desliga a invocação pelo modelo.',
+  'Whether its frontmatter has a name and a description is not known.':
+    'Não se sabe se o frontmatter tem name e description.',
+  'Whether its frontmatter has a description is not known.':
+    'Não se sabe se o frontmatter tem description.',
+  'Whether another file takes the same name is not known.':
+    'Não se sabe se outro arquivo tem o mesmo nome.',
+  'Whether its text is empty is not known.': 'Não se sabe se o texto dele está vazio.',
+  'Whether the project is marked untrusted is not known.':
+    'Não se sabe se o projeto está marcado como não confiável.',
+  'Whether the project is trusted is not known.': 'Não se sabe se o projeto é confiável.',
+  'Its frontmatter was not read: how the rule applies is not known.':
+    'O frontmatter não foi lido: não se sabe como a regra se aplica.',
+  'Its trigger was not read: how the rule applies is not known.':
+    'O trigger não foi lido: não se sabe como a regra se aplica.',
+  'It applies only while working in its folder.': 'Só vale enquanto se trabalha na pasta dele.',
+  'Only with Third-Party Imports on, as it is by default.':
+    'Só vale com Third-Party Imports ligado, como vem por padrão.',
+  'Only if the workspace is trusted.': 'Só vale se o workspace for confiável.',
+  'Only in the App, not in the CLI.': 'Só vale no App, não na CLI.',
+  'Only in the CLI, not in the App.': 'Só vale na CLI, não no App.',
+  'It comes in only after a one-time approval of the import.':
+    'Entra só depois de uma aprovação única do import.',
+  'Which memory a session in this folder reads is not known.':
+    'Não se sabe qual memória uma sessão nesta pasta lê.',
+  'MEMORY.md cites it on a line that a cut in bytes may leave out.':
+    'O MEMORY.md o cita numa linha que um corte em bytes pode deixar de fora.',
+  'Whether the harness reads it from a folder above the opened one is not documented.':
+    'Não está documentado se o harness o lê de uma pasta acima da aberta.',
+  'Whether the harness reads it from a folder below the opened one is not documented.':
+    'Não está documentado se o harness o lê de uma pasta abaixo da aberta.',
+  'Whether the harness reads it outside the repository root is not documented.':
+    'Não está documentado se o harness o lê fora da raiz do repositório.',
+  'Its frontmatter is a case the documentation leaves out, or could not be read: how the rule loads is not known.':
+    'O frontmatter é um caso que a documentação não cobre, ou não pôde ser lido: não se sabe como a regra carrega.',
+  'The output of its hooks enters the context during the session and is not seen.':
+    'A saída dos hooks dele entra no contexto durante a sessão e não é vista.',
+  'Only the name is seen.': 'Só o nome é visto.',
+  'Some keys of this file were not understood.':
+    'Algumas chaves deste arquivo não foram entendidas.',
+  'This file could not be read.': 'Este arquivo não pôde ser lido.',
+  'Read by the App and the CLI; the documentation of the IDE does not name it.':
+    'Lido pelo App e pela CLI; a documentação da IDE não o cita.',
+  'Unknown harness: {harness}': 'Harness desconhecido: {harness}',
+  'The harness conventions are turned off in this scan.':
+    'As convenções dos harnesses estão desligadas nesta leitura.',
+  'Not a folder of an open project: {path}': 'Não é uma pasta de um projeto aberto: {path}',
   // API: refusals and errors (server/main.py)
   'The path given does not exist.': 'O caminho informado não existe.',
   'A file or folder with that name already exists. Choose another name.':

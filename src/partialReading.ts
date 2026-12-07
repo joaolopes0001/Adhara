@@ -34,6 +34,10 @@ export type PartialReading = {
   inventoryCut: Model['stats']['inventory'] | null;
 };
 
+/** The ids of the files outside the projects (`model.external`). */
+const listedIds = (model: Model) =>
+  new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
+
 export function partialReading(model: Model | undefined): PartialReading {
   if (!model) return { partial: false, causes: [], inventoryCut: null };
   const causes = new Set<PartialCause>();
@@ -41,16 +45,20 @@ export function partialReading(model: Model | undefined): PartialReading {
   const inventoryCut = inventory && !inventory.complete ? inventory : null;
   if (inventoryCut) causes.add('inventory');
   if (model.stats.relations?.complete === false) causes.add('relations');
+  // The files outside the projects (`listRoot`) are not part of the scan of a project, as in the CLI.
+  const listed = listedIds(model);
   for (const node of model.nodes) {
+    if (node.listRoot) continue;
     if (node.skippedBy === 'unreadable') causes.add('unreadable');
     else if (node.skippedBy) causes.add('text');
     else if (node.analysis === 'skipped') causes.add('text');
     if (node.analysis === 'partial') causes.add('depth');
   }
-  if (model.issues.some((issue) => issue.code === 'unreadable')) causes.add('unreadable');
+  const issues = model.issues.filter((issue) => !issue.node || !listed.has(issue.node));
+  if (issues.some((issue) => issue.code === 'unreadable')) causes.add('unreadable');
   const partial =
     causes.size > 0 ||
-    model.issues.some((issue) => issue.code === 'limit' || issue.code === 'unreadable');
+    issues.some((issue) => issue.code === 'limit' || issue.code === 'unreadable');
   return {
     partial,
     causes: causeOrder.filter((cause) => causes.has(cause)),
@@ -81,13 +89,16 @@ export function partialFacts(model: Model | undefined): PartialFact[] {
   const skipped = new Map<string, FileNode['skippedBy']>(),
     unreadable = new Set<string>(),
     depth = new Set<string>();
+  const listed = listedIds(model);
   for (const node of model.nodes) {
+    if (node.listRoot) continue;
     if (node.skippedBy === 'unreadable') unreadable.add(node.id);
     else if (node.skippedBy || node.analysis === 'skipped') skipped.set(node.id, node.skippedBy);
     if (node.analysis === 'partial') depth.add(node.id);
   }
   for (const issue of model.issues)
-    if (issue.code === 'unreadable') unreadable.add(issue.node ?? issue.id);
+    if (issue.code === 'unreadable' && !(issue.node && listed.has(issue.node)))
+      unreadable.add(issue.node ?? issue.id);
   const by = new Set(skipped.values());
   const inventory = model.stats.inventory;
   const relations = model.stats.relations;

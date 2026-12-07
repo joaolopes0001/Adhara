@@ -1,4 +1,12 @@
-import type { EditLimits, EditSaved, EditText, Model, Stats } from './types';
+import type {
+  ContextHarness,
+  EditLimits,
+  EditSaved,
+  EditText,
+  Model,
+  SessionContext,
+  Stats,
+} from './types';
 import { t } from './i18n';
 import { serverText } from './serverText';
 import type { ServerPhrase } from './serverText';
@@ -98,6 +106,12 @@ export const editRead = (path: string) => api<EditText>('edit/read', { path });
 export const editSave = (path: string, baseSha256: string, text: string) =>
   api<EditSaved>('edit/save', { path, baseSha256, text });
 
+/** What `harness` loads in a session started at the opened folder `path`. */
+export const readContext = (harness: ContextHarness, path: string) =>
+  api<SessionContext>(
+    `context?harness=${encodeURIComponent(harness)}&path=${encodeURIComponent(path)}`,
+  );
+
 type ModelInput = Partial<Omit<Model, 'stats' | 'scope'>> & {
   stats?: Partial<Stats>;
   scope?: Partial<Model['scope']> | null;
@@ -121,7 +135,6 @@ function normalizeModel(raw: ModelInput): Model {
     expected: raw.expected ?? {},
     editing: raw.editing ?? {},
     restoreErrors: raw.restoreErrors ?? [],
-    alwaysLoaded: raw.alwaysLoaded ?? {},
     delta: raw.delta
       ? {
           ...raw.delta,

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, enterProject, sessionHeaders, writeTree } from './helpers';
 
-// What a harness loads by itself: the Agents class, the label of a convention start in the inspector and
+// What a harness loads by itself: the Agents class, the conventions that name a file, in the inspector, and
 // a hook of the Claude Code settings as a relation to its script, with the observation of a script called
 // directly without the execute bit.
 function fixture() {
@@ -61,10 +61,7 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await expect(classes.locator('option')).toHaveText([
     'Todos · 5',
     'Instruções · 1',
-    'Memória · 0',
-    'Skills · 0',
     'Agentes · 1',
-    'Manifestos · 0',
     'Outros · 3',
   ]);
   const files = explorer.locator('.tree-file-row .tree-item');
@@ -80,15 +77,11 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('revisor.md');
   const label = page.locator('.inspector .convention-start');
-  // The words of the Summary's Loaded tab: the harness, then when it loads the file.
-  await expect(label).toHaveText('Carregado pelo Claude Code · sob demanda');
+  // The tabs whose table names the file, without how: what each does with it is the Context view's.
+  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
   await page
     .locator('.inspector')
     .screenshot({ path: test.info().outputPath('agent-inspector.png') });
-  await expect(label).toHaveAttribute(
-    'title',
-    'Carregado quando invocado ou quando um arquivo que ele cobre é lido',
-  );
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.inspector .logical-object')).toHaveText('revisorAgente');
 
@@ -96,15 +89,14 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await classes.selectOption('entry');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
-  await expect(label).toHaveText('Carregado pelo Claude Code · sempre');
-  await expect(label).toHaveAttribute('title', 'Carregado no início de toda sessão');
+  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
 
   // The settings: one relation of type Hook per script, and the script without the execute bit.
   await classes.selectOption('other');
   await expect(files).toHaveText(['guarda.py', 'sem-bit.sh', 'settings.json']);
   await files.last().click();
   await expect(page.locator('.inspector h2')).toHaveText('settings.json');
-  await expect(label).toHaveCount(0);
+  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
   await expect(
     page.locator('.inspector .observation-group-head strong', {
       hasText: 'Script de hook sem permissão de execução',

@@ -29,6 +29,18 @@ export type FileNode = {
   /** `omitted` is a minimum: a folder whose name is not UTF-8 lies below, and what it holds is not counted. */
   omittedMinimum?: boolean;
   skippedBy?: 'budget' | 'size' | 'unreadable';
+  /** A node of an external root (`Model.external`): the base it belongs to. Such a node has no `root` nor `roots`. */
+  listRoot?: string;
+  /** The frontmatter keys a harness table reads, of a Markdown file a rule names; `null`: present, value not read. */
+  frontmatter?: {
+    paths?: string[] | null;
+    globs?: string[] | null;
+    alwaysApply?: boolean | null;
+    description?: boolean;
+    trigger?: string | null;
+    name?: string | null;
+    disableModelInvocation?: boolean | null;
+  };
 };
 /**
  * Cascade step that resolved an edge target; null when the target was not resolved (missing, external, unscanned or declared).
@@ -197,10 +209,16 @@ export type ScopePattern = {
 };
 export type Scope = { source: 'flag' | 'manifest' | null; patterns: ScopePattern[] };
 /** A harness whose files the reader knows by convention (server/harness.py). */
-export type Harness = 'claude-code' | 'claude-plugin' | 'agents-md';
+export type Harness =
+  | 'agents-md'
+  | 'claude-code'
+  | 'claude-plugin'
+  | 'codex'
+  | 'cursor'
+  | 'antigravity';
 /**
- * A starting point of the reading. `convention` with `harness`: a file that harness loads by itself, `always` (at
- * the start of a session) or on a `trigger` (when invoked, or when a file of its folder is read); without
+ * A starting point of the reading. `convention` with `harness`: a file that harness loads by itself, by its rule
+ * and its `load` (at the `start` of a session, as a `description`, `demand`, or `config`); without
  * `harness`, an AGENTS.md or CLAUDE.md the tables do not name. `declared`: the declared scope also names it.
  */
 export type ReachabilityStart = {
@@ -208,7 +226,7 @@ export type ReachabilityStart = {
   source: 'convention' | 'declared-entry' | 'implicit-load';
   harness?: Harness;
   rule?: string;
-  loads?: 'always' | 'trigger';
+  load?: ContextLoad;
   declared?: 'declared-entry' | 'implicit-load';
 };
 export type Reachability = {
@@ -271,35 +289,195 @@ export type Stats = {
   };
   reachability: Reachability | null;
   /**
-   * Harness conventions of the scan: the tables (`claude-code@1`…), the detected bases (an opened root, or a plugin
+   * Harness conventions of the scan: the tables (`claude-code@2`…), the detected bases (an opened root, or a plugin
    * folder) and what each rule matched. `enabled` false: read without them.
    */
   conventions?: {
     enabled: boolean;
     tables?: string[];
     detected?: { harness: Harness; base: string; root: string }[];
+    /** The tabs of the Context view, in their fixed order; `detected`: the opened roots where the harness was found. */
+    harnesses?: { id: ContextHarness; label: string; detected: string[]; installed: boolean }[];
     rules?: {
       harness: Harness;
       table: string;
       base: string;
       root: string;
       rule: string;
-      loads: 'always' | 'trigger';
+      load: ContextLoad | 'unknown';
       patterns: string[];
       files: string[];
       unread?: string[];
     }[];
+    /**
+     * Per file, the tabs of the Context view whose table has a rule that names it by its pattern and loads it in a
+     * session started at some folder, whatever masks, settings or trust decide.
+     */
+    covers?: Record<string, ContextHarness[]>;
+    /** Of each settings.json of Claude Code and config.toml of Codex the scan listed, by path: what was read of it. */
+    facts?: {
+      settings?: Record<string, ConfigFacts>;
+      codex?: Record<string, ConfigFacts>;
+      [key: string]: unknown;
+    };
+  };
+};
+/** The facts of a configuration file, by allowed keys only (server/external.py). */
+export type ConfigFacts = {
+  state: 'read' | 'too-large' | 'unparsed' | 'unreadable';
+  facts: {
+    /** `command`, the whole command, only of a file of an opened project. */
+    hooks?: { event: string; matcher: string; program: string | null; command?: string }[];
+    mcp_servers?: string[];
+    [key: string]: unknown;
+  };
+};
+/** A base outside the opened projects (memory, user folder, a folder above), listed only for the harnesses it serves. */
+export type ExternalRoot = {
+  path: string;
+  name: string;
+  role: 'memory' | 'user' | 'above';
+  harness: ContextHarness[];
+  /** The opened roots it is linked to. */
+  linkedTo: string[];
+  truncated?: true;
+};
+export type ContextHarness = 'claude-code' | 'codex' | 'cursor' | 'antigravity' | 'agents-md';
+export type ContextKind =
+  | 'instructions'
+  | 'rule'
+  | 'memory'
+  | 'skill'
+  | 'agent'
+  | 'command'
+  | 'output-style'
+  | 'workflow'
+  | 'settings'
+  | 'hooks'
+  | 'mcp'
+  | 'permissions'
+  | 'other';
+export type ContextLoad = 'start' | 'description' | 'demand' | 'config' | 'never';
+export type ContextOrigin = 'managed' | 'user' | 'above' | 'project' | 'local' | 'memory';
+export type Grade = 'documented' | 'code' | 'observed' | 'inferred';
+export type ContextTrigger =
+  | { kind: 'folder-read'; folder: string }
+  | { kind: 'paths' | 'globs'; patterns: string[]; base: string }
+  | { kind: 'model-decision' | 'mention' | 'invoke' }
+  | { kind: 'listed'; by: string };
+export type ContextCut = {
+  by: 'lines' | 'bytes';
+  limit: number;
+  /** `chain`: the summed ceiling of the chain (Codex). */
+  scope: 'file' | 'chain';
+  keptLines: number | null;
+  keptBytes: number | null;
+  grade: Grade;
+};
+export type ContextEntry = {
+  id: string;
+  path: string;
+  /** The node that opens in the inspector; null: it does not open (managed, unread above). */
+  node: string | null;
+  rule: string;
+  kind: ContextKind;
+  origin: ContextOrigin;
+  load: ContextLoad;
+  grade: Grade;
+  source: string;
+  order?: number;
+  layer?: 'system' | 'developer';
+  bytes: number | null;
+  lines: number | null;
+  via?: { importedBy: string; hops: number };
+  /**
+   * In `start`, rule `session-start-hook`: a SessionStart hook of the settings file `path`, whose output
+   * comes in before the first prompt; its size is not known (`bytes` null).
+   */
+  hook?: ContextHook;
+  cut?: ContextCut;
+  /**
+   * A topic of the auto memory is always on demand: `listed` when the lines of MEMORY.md that come in
+   * cite it, else `model-decision` with `reason` `no-trigger` (not cited) or `cited-past-cut`.
+   */
+  trigger?: ContextTrigger;
+  /** In `description`: the body enters when the skill, agent or command is invoked. */
+  body?: { trigger: 'invoke' };
+  reason?: ContextReason;
+  maskedBy?: string;
+  /** With `import-elsewhere`: where the import points, from the file that writes it. */
+  pointsTo?: string;
+  conditions?: ContextCondition[];
+  facts?: {
+    hooks?: ContextHook[];
+    mcpServers?: string[];
+    [key: string]: unknown;
   };
 };
 /**
- * What one harness loads always in a session started at an opened project (`always_loaded` of server/harness.py,
- * sent by the API only): each file once, by a rule of its table or through an `@` import of an earlier file
- * (`via`). `complete` false: a size or a part of the imports is not known.
+ * A condition of the rule that names a file. One the app cannot decide (`unknown`) comes with the server's
+ * sentence of what it depends on (`message`, `messagePhrase`).
  */
-export type AlwaysLoaded = {
+export type ContextCondition = {
+  code: string;
+  state: 'met' | 'unmet' | 'unknown';
+  message?: string;
+  messagePhrase?: ServerPhrase;
+};
+/** Why a file does not enter, or, for a topic of the auto memory, why MEMORY.md does not lead to it. */
+export const CONTEXT_REASONS = [
+  'masked',
+  'claude-memory-present',
+  'below-cwd',
+  'no-trigger',
+  'cut',
+  'disabled',
+  'excluded',
+  'untrusted',
+  'undecided',
+  'not-selected',
+  'no-description',
+  'wrong-extension',
+  'never-read',
+  'budget',
+  'not-start-folder',
+  'cited-past-cut',
+  'no-name',
+  'above-repository',
+  'import-elsewhere',
+] as const;
+export type ContextReason = (typeof CONTEXT_REASONS)[number];
+/** A hook: `command`, the whole command, only of a file of an opened project. */
+export type ContextHook = { event: string; matcher: string; program: string; command?: string };
+export type ContextNotice = {
+  code: string;
+  message: string;
+  messagePhrase?: ServerPhrase;
+  paths?: string[];
+};
+/** The answer of `GET /api/context`: what one harness loads in a session started at `cwd`. */
+export type SessionContext = {
+  version: 1;
+  harness: ContextHarness;
   table: string;
-  files: { node: string; source: 'convention' | 'import'; rule?: string; via?: string }[];
-  complete: boolean;
+  cwd: string;
+  root: string;
+  /** The server's home folder, for paths shown with `~`. */
+  home: string;
+  repository: string | null;
+  orderBasis: 'documented' | 'observed' | 'none';
+  budget: { by: 'bytes' | 'tokens'; limit: number; measured: boolean } | null;
+  start: ContextEntry[];
+  description: ContextEntry[];
+  demand: ContextEntry[];
+  config: ContextEntry[];
+  never: ContextEntry[];
+  totals: Record<
+    'start' | 'description' | 'demand',
+    { files: number; bytes: number; complete: boolean }
+  >;
+  unknown: ContextNotice[];
+  notes: ContextNotice[];
 };
 export type LogicalObject = {
   id: string;
@@ -321,11 +499,14 @@ export type Model = {
   notes: Record<string, string>;
   /** Marks of the opened projects: project root → stable key → mark. */
   expected: Record<string, Record<string, ExpectedMark>>;
-  /** Opened projects where editing is on and would not be refused now: project root → since when. */
+  /**
+   * Opened projects and bases of `external` where editing is on and would not be refused now: project root or
+   * base → since when. A listed file (`listRoot`) is edited under its base, never under a project.
+   */
   editing: Record<string, { at: string }>;
   restoreErrors: string[];
-  /** Opened project → harness → what it loads always (API only; absent from the CLI). */
-  alwaysLoaded?: Record<string, Partial<Record<Harness, AlwaysLoaded>>>;
+  /** Bases outside the opened projects; only in a reading of the Workspace. */
+  external?: ExternalRoot[];
   /** The phrase of each restore error made with parameters, in the same order (null for the others). */
   restoreErrorsPhrase?: (ServerPhrase | null)[];
   stats: Stats;
@@ -338,8 +519,11 @@ export type Model = {
     ai: boolean;
   };
 };
-/** What `GET /api/session` says about editing: the editable extensions and the largest editable document. */
-export type EditLimits = { extensions: string[]; maxBytes: number };
+/**
+ * What `GET /api/session` says about editing: Markdown by extension, JSON by exact name (`names`; absent from
+ * an older server), and the largest editable document.
+ */
+export type EditLimits = { extensions: string[]; names?: string[]; maxBytes: number };
 /** `POST /api/edit/read`: the text always with `\n` and without BOM; `sha256` and `bytes` of the raw bytes on disk. */
 export type EditText = {
   path: string;
@@ -491,7 +675,16 @@ export function resolutionNote(mode: string) {
   );
 }
 /** Extensions whose text is read for references (TEXT in server/scanner.py); other files are inventoried, never parsed. */
-export const analyzedExtensions = ['.md', '.markdown', '.txt', '.json', '.yaml', '.yml', '.toml'];
+export const analyzedExtensions = [
+  '.md',
+  '.markdown',
+  '.mdc',
+  '.txt',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.toml',
+];
 /** One direction of a file's relations: distinct other ends, relations between different files, and self-references apart. */
 export function relationTally(items: Relation[], outgoing: boolean) {
   const others = items.filter((edge) => edge.source !== edge.target);

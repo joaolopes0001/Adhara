@@ -48,6 +48,8 @@ if [ "$LAB" = 1 ]; then
 fi
 
 cd "$ROOT"
+# The folders of a harness come from these variables too (ENV_VARS in server/external.py): never the caller's.
+unset CLAUDE_CONFIG_DIR CODEX_HOME CLAUDE_CODE_PROJECT_DIR_NAME
 HOME="$BASE/home" setsid nohup python3 server/main.py --port "$PORT" --state-dir "$BASE/state" \
   > "$BASE/server.log" 2>&1 < /dev/null &
 echo $! > "$BASE/server.pid"

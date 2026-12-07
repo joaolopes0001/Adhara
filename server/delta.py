@@ -62,7 +62,7 @@ def _reader():
     """
     digest = hashlib.sha256()
     here = os.path.dirname(os.path.abspath(__file__))
-    for name in ('scanner.py', 'scope.py', 'harness.py', 'audit.py', 'delta.py'):
+    for name in ('scanner.py', 'scope.py', 'harness.py', 'external.py', 'audit.py', 'delta.py'):
         try:
             with open(os.path.join(here, name), 'rb') as stream:
                 content = stream.read()
