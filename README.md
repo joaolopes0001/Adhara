@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/joaolopes0001/Adhara)](https://github.com/joaolopes0001/Adhara/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It infers nothing and never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
+Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
 
 ![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md that cites it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
 
@@ -12,37 +12,29 @@ Adhara is a local Linux app that reads a project's agent context files (`AGENTS.
 
 ## Why
 
-An agent's architecture lives in files that cite each other: instructions, memory, skills, manifests. As it grows, simple questions get hard to answer with certainty. _Where does this file point? Who points to it? What is the shortest path from A to B?_ Adhara reads the directories, extracts only explicit references and answers those questions with evidence you can check.
+An agent's architecture lives in files that cite each other: instructions, memory, skills, manifests. As it grows, simple questions get hard to answer with certainty. _Where does this file point? Who points to it? What is the shortest path from A to B?_ Adhara answers them from the explicit references in the files, with evidence you can check.
 
 ## What it does
 
-- **Inspect.** A file tree, search, a folder **Structure** and a **Map** of each file's incoming and outgoing relations, with the evidence for each. The map is always contextual, never one global graph. Up to 12 projects can be open at once, with parent/child relations and nesting level.
+- **Inspect.** A file tree, search, a folder **Structure** and a **Map**: of a folder, its items and the references between them; of a file, its incoming and outgoing relations, with the evidence for each. The map is always contextual, never one global graph. Up to 12 projects can be open at once, with parent/child relations and nesting level.
 - **Harness conventions.** A harness loads some files with no link to them. Adhara knows which from fixed, versioned tables for Claude Code and its plugins, Codex, Cursor, Antigravity and the `AGENTS.md` convention as the agents.md site describes it. Another harness that reads `AGENTS.md` may load other files. The scan starts from these files, so a rule that nothing links to still counts as reachable. The inspector names the harnesses whose conventions cover each file (“Conventions: Claude Code, Codex”), and a hook in the Claude Code settings or in a plugin appears as a **Hook** relation to its script.
 - **Trace.** The shortest path between two files, following the direction of the references or in both directions.
-- **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, references that resolve in another open project, hook scripts that are not executable, invalid manifests, reading limits, documents with no path from the entry points or from the files a harness loads on its own, and structural signals such as cycles, repeated references and files with many outgoing links.
+- **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, references resolved by name in another project inside the opened folder, hook scripts that are not executable, invalid manifests, reading limits, documents with no path from the entry points or from the files a harness loads on its own, and structural signals such as cycles, repeated references and files with many outgoing links.
 - **Context.** What a session of each harness, started at the project or at one of its folders, loads by itself, with sizes: at the start, then by description only, on demand and as configuration, and what stays out and why. It includes the files the harness reads outside the project, such as the user's folder and Claude Code's memory.
 - **Summary.** Counts from the scan, in two tabs under the **Summary** button of the top bar: **Scan** and **References**.
 - **Changes.** What changed on disk since a saved scan, by file, relation and observation. The saved scan survives restarts and moves forward only when you click **Save current scan**.
 - **New architecture.** Creates a new directory from explicit primitives and relations, which you review before anything is written. It never overwrites an existing directory.
-- **Edit (off by default).** Once you allow editing for a project, you can fix an existing Markdown document in the inspector. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
+- **Edit (off by default).** In the inspector you can fix an existing Markdown document or a JSON configuration file such as `settings.json` or `.mcp.json`, in a project or among the files a harness reads outside it. Each project, and each place outside the projects, has its own permission to edit. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
+
 
 The interface is in English, with Portuguese under **More › Português**, and opens in the dark theme. The [user guide](docs/user-guide.md) walks through it in full.
 
 ## A hygiene routine with the CLI
 
-Context files decay without anyone noticing. A link breaks after a rename, a rule moves to another line, a file stops being reachable. The `aae` CLI turns these into checks with stable exit codes, so you or your coding agent can run them after every change to the context files, by hand or in CI.
+A link in a context file breaks after a rename, a rule moves to another line, a file stops being reachable. The `aae` CLI turns each of these into a check with stable exit codes, which you or your coding agent can run after each change to the context files, by hand or in CI.
 
-Every command prints one JSON object on stdout (`--help` and `--version` print text). The CLI does not open the interface, start a server, write into the directories it inspects or run scripts it finds in them. Reports can be redirected to files outside the inspected directories.
-
-| Exit code | Meaning |
-| --- | --- |
-| `0` | Pass: contract satisfied, no regression, or metadata produced |
-| `1` | Fail: a demonstrated violation or regression |
-| `2` | Error: invalid input (`invalid-input`) or a tool defect (`internal-error`) |
-| `3` | Inconclusive: insufficient evidence, partial reading or a limit reached. Never a pass |
-
-The examples below use `path/to/project` for the directory you want to check.
+Every command prints one JSON object on stdout. The full reference, with the exit codes and the limits of each report, is [docs/cli.md](docs/cli.md), along with `aae --help` and `aae schema`. In the examples, `path/to/project` is the directory you want to check.
 
 ### 1. Baseline
 
@@ -53,9 +45,7 @@ aae inventory --root path/to/project > inventory-before.json
 aae audit --root path/to/project --summary
 ```
 
-`--summary` keeps the status, the counts by code (`summary.byCode`), the files that cause and receive the most findings (`topSources`, `topTargets`) and the metrics. It leaves out the individual findings.
-
-Among the metrics, `metrics.mass.alwaysLoaded.byHarness` lists, for each harness detected at a root, the project's files loaded at the start of a session there and their bytes. The `conventions` block names the harness tables the scan used and the files each rule matched. `--no-conventions` turns the tables off.
+`--summary` keeps the status, the counts by code (`summary.byCode`), the files that cause and receive the most findings (`topSources`, `topTargets`) and the metrics, without the individual findings. Among the metrics, `metrics.mass.alwaysLoaded.byHarness` lists, for each harness detected at a root, the project's files loaded at the start of a session there and their bytes.
 
 ### 2. Gate
 
@@ -87,7 +77,7 @@ aae audit --root path/to/project > after.json
 aae compare-audit --before before.json --after after.json --fail-on any
 ```
 
-`compare-audit` matches findings by a stable `id` and reports them as new, resolved or persisting. With `--fail-on`, only a new finding of a listed code fails. `--fail-on any` also fails on `audit-context-differs`, which is raised when the suite, the contract, the effective scope or the harness conventions differ between the two reports. The conventions differ when only one of the reports used `--no-conventions`, or when only one comes from before 2.1.0, when reports had no harness tables. `compare-audit` refuses `--summary` reports with exit 2, because they carry no findings.
+`compare-audit` matches findings by a stable `id` and reports them as new, resolved or persisting. With `--fail-on`, only a new finding of a listed code fails, and `--fail-on any` also fails on `audit-context-differs`, when the two reports were not made under the same conditions ([audit delta](docs/cli.md#audit-delta)). A `--summary` report carries no findings, and a report with another `version` cannot be matched: `compare-audit` refuses both with exit 2, so run those audits again.
 
 ### 4. Requirements bound to content
 
@@ -104,7 +94,7 @@ aae freeze --root path/to/project --suite suite.json > frozen.json
 aae audit  --root path/to/project --suite frozen.json
 ```
 
-`freeze` binds each requirement to a `contentHash` of its lines. It writes no files, hence the redirect. Keep `suite.json` and `frozen.json` outside the project.
+`forbidden`, `maxReads` and `maxBytes` are validated, but no command measures them: they declare limits for an agent evaluation run outside the CLI with the same suite. `freeze` binds each requirement to a `contentHash` of its lines. It writes no files, hence the redirect. Keep `suite.json` and `frozen.json` outside the project.
 
 Later, `audit --suite frozen.json` reports the shortest path to each active requirement. If the content of those lines changes, both that command and `aae freeze --root path/to/project --suite frozen.json` flag it as `requirement-stale` with exit `3`, rather than silently following whatever the lines now say.
 
@@ -122,13 +112,11 @@ aae inventory --root path/to/project > inventory-after.json
 
 ### Let the agent discover the contract
 
-`aae schema` describes every command, option, exit code and report version in JSON, with valid example suites and two step-by-step routines (`workflow.audit` and `workflow.overhaul`). It reads no project, so a coding agent can run it first and work from the contract rather than from this page.
+`aae schema` describes every command, option, exit code and report version in JSON, with valid example suites and two step-by-step routines (`workflow.audit` and `workflow.overhaul`). It reads no project, so a coding agent can run it first.
 
 ### What the CLI does not tell you
 
-A static reference does not prove an agent followed it. The harness tables come from each harness's documentation, and the tool does not observe what a running harness loads. The `agents-md` table follows the `AGENTS.md` convention as the agents.md site and the Codex docs describe it, so a harness that reads `AGENTS.md` may load other files, and `@` imports are followed only under the Claude Code table. Sizes are bytes, not tokens. You decide which lines are “required”, and the tool cannot check that choice against the real task. A file with no path by explicit reference (`unreachable`) is a candidate for review, not an error. `forbidden`, `maxReads` and `maxBytes` are validated but not measured by any command. The `freeze` snapshot covers the first root only, up to 200 texts, 256 KiB per text and 2 MiB in total.
-
-The full reference is [docs/cli.md](docs/cli.md), along with `aae --help` and `aae schema`.
+A static reference does not prove an agent followed it. The harness tables come from each harness's documentation, and the tool does not observe what a running harness loads. Sizes are bytes, not tokens.
 
 <a id="install-and-run"></a>
 
@@ -139,8 +127,8 @@ Requirements:
 - Linux, the only supported system.
 - Python 3.10+ as `/usr/bin/python3`. The installed commands call that interpreter and do not use a Python from pyenv, conda or a venv.
 - Node 22.12+ and npm, for the build only. npm does not refuse an older Node, so check `node --version` first.
-- git, to clone the repository. Without it, the first command fails.
-- Chromium or Google Chrome for the app window. Without either, the launcher falls back to the default browser through `xdg-open`.
+- git, to clone the repository.
+- Chromium or Google Chrome, to open the app in a window of its own, with its own profile. Without either, the launcher opens an ordinary window of the default browser through `xdg-open`.
 
 ```sh
 git clone https://github.com/joaolopes0001/Adhara.git
@@ -151,19 +139,17 @@ python3 scripts/install.py
 adhara
 ```
 
-The installer copies the app to `~/.local/share/adhara`, creates the `adhara` and `aae` commands in `~/.local/bin` and adds an entry to the applications menu.
+The installer copies the app to `~/.local/share/adhara`, creates the `adhara` and `aae` commands in `~/.local/bin` and adds an entry to the applications menu. Once installed, the app needs no Node, CDN or internet connection.
 
 To call the commands by name, `~/.local/bin` must be on your `PATH`. If it was not there before the installation, a new terminal is usually not enough. Log out and back in (on many distributions the login profile adds `~/.local/bin` once the folder exists), add it to your `PATH` yourself, or use the full path, such as `~/.local/bin/adhara`. The menu entry works either way.
 
-The launcher opens Chromium or Chrome in app mode, in a dedicated window with its own profile. The default browser, when used instead, opens an ordinary window. Once installed, the app needs no Node, CDN or internet connection.
-
-To update, first stop the background server as described in [Uninstall](#uninstall). The launcher reuses a running server, and that server keeps the old code. Then run `npm ci`, `npm run build` and `python3 scripts/install.py` again. Reinstalling preserves your saved projects, notes and saved scans.
+To update, first stop the background server as described in [Uninstall](#uninstall). The launcher reuses a running server, and that server keeps the old code. Then, in the clone, run `git pull` (or check out a release tag), `npm ci`, `npm run build` and `python3 scripts/install.py`. Reinstalling preserves your saved projects, notes and saved scans.
 
 ### Upgrading from 1.0.0
 
 Version 1.0.0 was called Agent Architecture Explorer. It installed into `~/.local/share/agent-architecture-explorer`, with the `agent-architecture-explorer` command and a menu entry of that name. Before installing the new version, close the app window and stop its background server, as in [Uninstall](#uninstall) but with the old folder's `state/server.json`. If that server is still running, the installer stops without changing anything and prints its PID. It also stops while a server of the new version, started from a clone, is using the old state.
 
-The installer then renames the old folder to `~/.local/share/adhara`, in one step and without copying, so the saved projects, notes, saved scans, `protected-paths.txt` and the profile of the app window come along unchanged. At the old name it leaves a folder that holds only `state`, a link to the new state, so code of version 1.0.0 still on the machine, such as a clone, reads the same state and the same `protected-paths.txt`. To remove that folder, remove it whole (`rm -r ~/.local/share/agent-architecture-explorer`): `…/state/` with a trailing slash would empty the app's state. It also removes the old command and menu entry, but only when they still point at the old folder. The `aae` command keeps its name.
+The installer then renames the old folder to `~/.local/share/adhara`, in one step and without copying, so the saved projects, notes, saved scans, `protected-paths.txt` and the profile of the app window come along unchanged. At the old name it leaves a folder that holds only `state`, a link to the new state, so code of version 1.0.0 still on the machine, such as a clone, reads the same state and the same `protected-paths.txt`. Once you no longer run version 1.0.0, remove that folder whole with `rm -r ~/.local/share/agent-architecture-explorer`. Never name the link with a trailing slash, as in `…/agent-architecture-explorer/state/`: that deletes the contents of the app's state. The installer also removes the old command and menu entry, but only when they still point at the old folder. The `aae` command keeps its name.
 
 If a server of version 1.0.0 is still running on the app's port, `adhara` stops with a message instead of opening the app. Stop that server, then open Adhara again. Version 1.0.0 does not check for Adhara: before reinstalling or opening it, close Adhara and stop its server.
 
@@ -193,7 +179,7 @@ If `ps` prints nothing, the server has already stopped, so skip the `kill`. If i
 
 If `server.json` is missing, or to double-check, run `pgrep -af '[s]erver/main.py'`. It lists every server of the app still running, with its PID and the folder it runs from, also when `~/.local/share/adhara` is a link to another disk, and prints nothing once they are stopped. The brackets keep the pattern from matching the shell that runs it.
 
-Only then remove the installed paths: the menu entry, the two commands, the app folder and, after an upgrade from 1.0.0, the folder left at the old name, which holds only the `state` link. If the installer said “Left in place”, that folder is still version 1.0.0's own, with its state: remove it only if you no longer need that state.
+Only then remove the installed paths. If the installer said “Left in place” when you upgraded from 1.0.0, the folder at the old name is still version 1.0.0's own, with its state: remove it only if you no longer need that state.
 
 ```sh
 rm ~/.local/share/applications/adhara.desktop
@@ -202,7 +188,7 @@ rm -r ~/.local/share/adhara
 rm -r ~/.local/share/agent-architecture-explorer   # only after an upgrade from 1.0.0
 ```
 
-Remove that last folder whole, with or without a trailing slash. Naming the link inside it with a trailing slash, as in `rm -r ~/.local/share/agent-architecture-explorer/state/`, would delete the contents of the app's state.
+Remove that last folder whole. When the upgrade moved the old folder, it holds only the `state` link, and naming that link with a trailing slash, as in `rm -r ~/.local/share/agent-architecture-explorer/state/`, would delete the contents of the app's state.
 
 The app folder also holds your saved projects, notes and saved scans, and `state/protected-paths.txt` if you created it. That list protects directories for every server and CLI on the machine, including a CLI run from a clone. Removing the folder ends that protection.
 
@@ -210,9 +196,9 @@ The [user guide](docs/user-guide.md#installation-state-and-removal) covers state
 
 ## Privacy and safety
 
-Reading is local, offline and read-only. Inspecting a directory never writes into it or executes what it reads, and the local server listens only on `127.0.0.1`.
+Reading is local and offline. Inspecting a directory never writes into it or executes what it reads, and the local server listens only on `127.0.0.1`. With a project open, the app also reads the files a harness documents outside it, by fixed paths and patterns, never by walking a folder: in the user's folder of each harness, in Claude Code's memory for the project, and in the folders above the project that are below your home folder. It never reads credentials, history or sessions there.
 
-The app writes to your files in only two cases. Creating a new directory writes it after you review it, and the new directory may be inside an open project. Saving a Markdown document, with editing allowed for that project, writes through a temporary file in the document's folder.
+The app writes to your files in only two cases. Creating a new directory writes it after you review it, and the new directory may be inside an open project. Saving a file you edit, with editing allowed for its place, writes through a temporary file in the file's folder: a Markdown document or a JSON configuration file, in an open project or among the files a harness reads outside it.
 
 [SECURITY.md](SECURITY.md) describes what the server's guard covers and what it does not.
 
@@ -220,7 +206,7 @@ The app writes to your files in only two cases. Creating a new directory writes 
 
 | Document | Contents |
 | --- | --- |
-| [User guide](docs/user-guide.md) | Interface, installation and state |
+| [User guide](docs/user-guide.md) | Interface and state |
 | [Reading model](docs/reading-model.md) | What becomes a relation, target resolution, scope, audit and limits |
 | [CLI](docs/cli.md) | Contracts, commands and exit codes |
 | [SPECS](SPECS.md) | Product requirements and contracts |
@@ -230,14 +216,14 @@ The app writes to your files in only two cases. Creating a new directory writes 
 
 ## Contributing
 
-Issues and pull requests in English or Portuguese are welcome. Report bugs and proposals in this repository's issues. Before sending code, read [CONTRIBUTING.md](CONTRIBUTING.md), which covers development, tests and the evidence policy, and the [code of conduct](CODE_OF_CONDUCT.md). Contributions are accepted under the MIT license, with no CLA or DCO.
+Report bugs and proposals in this repository's issues. Issues and pull requests can be in English or Portuguese. Before sending code, read [CONTRIBUTING.md](CONTRIBUTING.md), on development, tests and the evidence policy, and the [code of conduct](CODE_OF_CONDUCT.md).
 
 If you contribute with a coding agent, the repository carries instructions for it:
 
 - [AGENTS.md](AGENTS.md) holds the project rules for any agent, such as Codex, Cursor or Claude Code: what must not change, where each feature lives and how to verify a change. It is the agent's counterpart to the contributing guide.
-- [CLAUDE.md](CLAUDE.md) and `.claude/` cover what is specific to Claude Code. `CLAUDE.md` imports `AGENTS.md`. `.claude/` allows the project's checks, blocks edits to `dist/`, asks before push, remotes and the installer, and includes the `run-isolated` skill, which starts the app with temporary state.
+- [CLAUDE.md](CLAUDE.md) imports `AGENTS.md` and, with `.claude/`, adds what is specific to Claude Code: permissions and the `run-isolated` skill, which starts the app with temporary state.
 
-These files are for contributors, and the app does not read them. The `AGENTS.md` and `CLAUDE.md` files it shows are the ones in the directories you open.
+These files are for contributors: the app does not read them, and the `AGENTS.md` and `CLAUDE.md` it shows are those of the directories you open.
 
 ## Security
 

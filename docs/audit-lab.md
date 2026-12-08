@@ -41,7 +41,7 @@ lab/
 │   ├── equipes/pesquisa/AGENTS.md    ← child root, level difference 2
 │   ├── convencao/CLAUDE.md          ← reachable from the entry only with conventions
 │   ├── skills/triagem/SKILL.md
-│   ├── documentos/Guia de ação.md
+│   ├── documentos/{Guia de ação,caminho}.md
 │   ├── politicas/{a,b}/Politica.md  ← ambiguous wikilink
 │   ├── ciclos/{a,b}.md
 │   ├── invalido/agent-architecture.json

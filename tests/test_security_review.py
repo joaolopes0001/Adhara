@@ -441,7 +441,7 @@ class DocumentFindings(unittest.TestCase):
         commands a harness runs) and the listed files of the places outside the projects; and that the app reads
         outside the opened folders."""
         text = (REPO / 'SECURITY.md').read_text(encoding='utf-8')
-        for said in ('JSON settings files', 'places outside it', 'each place needs its own permission', 'only the exact paths that each coding-agent harness documents',
+        for said in ('JSON settings files', 'places outside it', 'each place needs its own permission', 'only the paths and patterns that each coding-agent harness documents',
                      'edit Markdown and JSON settings files', 'a hook, a command the harness runs'):
             with self.subTest(said=said):
                 self.assertIn(said, text)

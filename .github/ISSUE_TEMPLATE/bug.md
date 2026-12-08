@@ -11,7 +11,7 @@ Do not paste the contents of private documents or personal paths. If you can, re
 
 **Version**
 
-<!-- The app version (`git describe --tags --always` in the clone you installed from, or `git rev-parse --short HEAD` if you run from the code) and, besides it, the output of `aae --version`, which gives the CLI contract version. -->
+<!-- The app version (`git describe --tags --always` in the clone you installed from, or `git rev-parse --short HEAD` if you run from the code) and the output of `aae --version`, which gives the CLI contract version. -->
 
 **System**
 

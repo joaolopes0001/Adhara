@@ -106,7 +106,7 @@ The audit was designed for an agent that audits the agent context files of anoth
 Real output of `audit --root example --scope scope.json --code broken --fail-on broken` on a synthetic directory, shortened (`…` marks what was cut; the absolute root was replaced):
 
 ```json
-{"version": 2, "kind": "audit", "status": "fail",
+{"version": 3, "kind": "audit", "status": "fail",
  "roots": [{"path": "/path/to/example", "name": "example", "parent": null, "level": 0, "entries": ["AGENTS.md"]}],
  "summary": {"total": 4, "bySeverity": {"error": 0, "incomplete": 0, "warning": 2, "info": 2},
              "byCode": {"broken": 2, "declared-external": 1, "unreachable": 1}, "top": 10,

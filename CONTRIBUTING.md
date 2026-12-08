@@ -1,10 +1,10 @@
 # Contributing
 
-This guide is the single source for development, testing and evidence policy of Adhara. Requirements and contracts are in [SPECS.md](SPECS.md); reader rules in [docs/reading-model.md](docs/reading-model.md); decisions in [docs/architecture.md](docs/architecture.md). The project is distributed under the MIT license ([LICENSE](LICENSE)).
+Requirements and contracts are in [SPECS.md](SPECS.md); reader rules in [docs/reading-model.md](docs/reading-model.md); decisions in [docs/architecture.md](docs/architecture.md).
 
 ## Environment
 
-Linux, Python 3.10+ and Node 22.12+ (only for build and tests). Chromium for the app window (the launcher tries the default browser if it is missing) and for the interface tests. The backend uses only the Python standard library; the UI uses React, TypeScript and React Flow bundled locally. At the project root:
+Linux, Python 3.10+ and Node 22.12+ (only for build and tests). Chromium for the app window and for the interface tests. The backend uses only the Python standard library; the UI uses React, TypeScript and React Flow bundled locally. At the project root:
 
 ```sh
 npm ci                 # installs/syncs dependencies (only when needed)
@@ -33,13 +33,13 @@ The development proxy in `vite.config.ts` points to port 47831, which is also th
 
 ## UI tests
 
-- Playwright starts a separate backend on port **47839**, with temporary state; the port must be free. `AAE_UI_PORT` changes the port, to run the suite in two checkouts at the same time. Do not use a personal installation as a fixture.
-- The whole suite takes about 12 minutes on a desktop machine, one test at a time. Run it in the background, with the output written to a file (`npm run test:ui > output.log 2>&1`): an interrupted run can leave the test backend occupying the port.
+- Playwright starts a separate backend on port 47839, with temporary state; the port must be free. `AAE_UI_PORT` changes the port, to run the suite in two checkouts at the same time. Do not use a personal installation as a fixture.
+- The whole suite takes about 20 minutes on a desktop machine, one test at a time. Run it in the background, with the output written to a file (`npm run test:ui > output.log 2>&1`): an interrupted run can leave the test backend occupying the port.
 - In CI (variable `CI` set), a failing test runs again up to twice; on your machine, a failure stays a failure. A test that depends on the machine's speed to set up the scenario repeats the sequence and, if the machine cannot keep up, records the annotation `not exercised` instead of failing.
 - Each run creates its own temporary directory (`aae-ui-run-*`), with the state of that backend, its HOME (folder dialogs start there, never in the personal folders of whoever runs; the entries of the machine's `protected-paths.txt` lists, as `server/protected.py` reads them, are copied into the run's state, with the `~` resolved, and the protection still applies) and the synthetic fixtures: `playwright.config.ts` points `TMPDIR` to it, and `tests/ui/global-teardown.ts` deletes it at the end, failing the run if it cannot. A new spec creates its fixtures with `mkdtempSync(join(tmpdir(), …))`, never in a fixed `/tmp`, which would escape the run's directory.
 - The browser comes from `AAE_CHROMIUM` (executable path), from the system Chromium (`/usr/bin/chromium` or `/usr/bin/chromium-browser`) or from the Playwright installation: `npx playwright install chromium` (without browser libraries: `npx playwright install --with-deps chromium`).
 - A targeted run after the build: `npm run test:ui -- --grep 'open, inspect'`. It covers temporary fixtures, slow directory listing and compact window.
-- Optional **real copy** scenario (“Optional run on a real directory copy”): reads a copy of a real project given by `AAE_REAL_COPY`; there is no default path. Without the variable, it is skipped with an explicit reason; a configured path that does not exist fails, instead of hiding a configuration error. The copy cannot be inside `AAE_PROTECTED_PATHS`. The test discovers the entry point (`AGENTS.md`/`CLAUDE.md`) and a reference from it, and compares a limited inventory of the copy before and after (type, size, mtime and SHA-256 within a budget; `.git` and `node_modules` without descending), without claiming that all files were audited: the JSON in `test-results/` records entries, bytes with hash and truncation.
+- Optional real copy scenario (“Optional run on a real directory copy”): reads a copy of a real project given by `AAE_REAL_COPY`; there is no default path. Without the variable, it is skipped with an explicit reason; a configured path that does not exist fails, instead of hiding a configuration error. The copy cannot be inside `AAE_PROTECTED_PATHS`. The test discovers the entry point (`AGENTS.md`/`CLAUDE.md`) and a reference from it, and compares a limited inventory of the copy before and after (type, size, mtime and SHA-256 within a budget; `.git` and `node_modules` without descending), without claiming that all files were audited: the JSON in `test-results/` records entries, bytes with hash and truncation.
 - `AAE_PROTECTED_PATHS` (absolute paths separated by `:`) and `protected-paths.txt` in the state directory (default, the 1.0.0 one while it exists, and `--state-dir`) protect directories against creation, app state, the CLI's document snapshot (`freeze` and `audit --suite`) and editing; the tests configure both sources only with temporaries. The Python suite runs through `discover -s tests -t .` so that `tests/__init__.py` points `HOME` to a temporary and never reads the user's real state; always run the suite through `npm test`; an isolated module needs the same `discover -s tests -t .` (for example, with `-p test_x.py`), otherwise it loses the isolation.
 - Language: part of the specs asserts the screen text in Portuguese and runs with `aae-lang=pt`, fixed in the `storageState` of `playwright.config.ts`. It is transitional: it goes away when those assertions move to English. Until then, they also check the Portuguese pack. The `storageState` only reaches the origin of the suite's server; a spec with its own server fixes the language with `page.addInitScript`, like `tests/ui/expected-observations.spec.ts`. A spec that needs a new profile, in English, uses `test.use({ storageState: { cookies: [], origins: [] } })`, like `tests/ui/language.spec.ts`.
 - The first-run tour opens by itself in a profile without `localStorage['aae-tour']` and takes the focus: `playwright.config.ts` stores the key for the suite's pages, a spec with another storage uses `newProfile` from `tests/ui/helpers.ts` or sets the key in its `addInitScript`, and only `tests/ui/tour.spec.ts` starts without it.
@@ -60,7 +60,7 @@ Before opening a pull request:
 - the comments the change touched are still true;
 - a visible change has a short line in [CHANGELOG.md](CHANGELOG.md), under **Unreleased**, and the document that owns the subject is updated.
 
-Contributions are accepted under the project's license (MIT); there is no CLA or DCO.
+Contributions are accepted under the project's [MIT license](LICENSE), with no CLA or DCO.
 
 ### What to check by type of change
 
@@ -88,7 +88,7 @@ Why the change was made, or what the diff does not show.
 ## Evidence and data
 
 - Use temporary directories with synthetic content. Do not include credentials, `.env`, personal state, `workspace.json`, private documents, browser profiles, logs or dependencies.
-- **New evidence only in `test-results/`**, ignored by Git. Screenshots and traces may contain the files shown. Do not write screenshots, logs or verification JSON in `docs/`.
+- New evidence goes only in `test-results/`, ignored by Git. Screenshots and traces may contain the files shown. Do not write screenshots, logs or verification JSON in `docs/`.
 - When citing a result (in the pull request or in the documentation), record date, revision, command, passed/failed/skipped and the limits of what was observed. Old results and screenshots are not current validation; a skipped scenario does not count as passed.
 - The README screenshot is regenerated with `npm run build && node scripts/capture-readme.mjs`. The script opens a synthetic fixture on a temporary server and writes six images to `test-results/readme/`: the Structure (`structure-*`), the map of the fixture's `docs/launch.md` with the “Broken reference” observation open in the inspector (`observation-*`) and the Audit (`audit-*`), each in the dark and light themes. The README uses `observation-dark.png`: check it, then copy it to `docs/images/map-observation.png`.
 
@@ -99,11 +99,11 @@ npm run build
 python3 scripts/install.py
 ```
 
-The installer writes outside the repository (`~/.local/share/adhara`, `~/.local/bin`, `~/.local/share/applications`), does not change desktop settings and preserves `state/` when reinstalling. After a frontend change, reload or reopen the window. After a backend change, the Python server already running keeps the old modules: identify that server (launcher, `server.json` in the installation's `state` folder, real process) before restarting it, and do not stop browsers or generic servers. `adhara --print-url` locates or **starts** the installed instance; it is not an inspection-only command.
+The installer writes outside the repository (`~/.local/share/adhara`, `~/.local/bin`, `~/.local/share/applications`), does not change desktop settings and preserves `state/` when reinstalling. After a frontend change, reload or reopen the window. After a backend change, the Python server already running keeps the old modules: identify that server (launcher, `server.json` in the installation's `state` folder, real process) before restarting it, and do not stop browsers or generic servers. `adhara --print-url` locates or starts the installed instance; it is not an inspection-only command.
 
 ## Language
 
-The interface is written in **English**, directly in the code. **Portuguese** is an optional pack, `src/i18n/pt-BR.ts`, chosen in the **More** menu › Português/English and kept per browser in `localStorage['aae-lang']`, without consulting the browser's language; what the pack lacks appears in English. All interface text and what the server writes for a person are in English in the code; `tests/ui/portuguese-source.spec.ts` (in the code, no browser) and the flow of `tests/ui/language.spec.ts` (on screen, in a new profile) fail if Portuguese comes back outside the pack. The documentation, commit messages, identifiers, comments and docstrings are in English.
+The interface is written in English, directly in the code. Portuguese is an optional pack, `src/i18n/pt-BR.ts`, chosen in the **More** menu › Português/English and kept per browser in `localStorage['aae-lang']`, without consulting the browser's language; what the pack lacks appears in English. The documentation, commit messages, identifiers, comments and docstrings are in English.
 
 ### Interface text
 
@@ -121,7 +121,7 @@ rich('Press <kbd>Ctrl+K</kbd> to search', { kbd: (chunks) => <kbd>{chunks}</kbd>
 import { t } from './i18n'; // outside a component (pure functions): the language active at the time of the call
 ```
 
-- **Plural:** `plural(count, form1, formN, parameters?)`. `{count}` receives the number, and the form comes from `Intl.PluralRules`. In Portuguese only 1 is singular (“0 arquivos”), as the interface has always written it.
+- **Plural:** `plural(count, form1, formN, parameters?)`. `{count}` receives the number, and the form comes from `Intl.PluralRules`. In Portuguese only 1 is singular (“0 arquivos”).
 - **Numbers:** a number passed as a parameter comes out in the format of the chosen language. For a number with no thousands separator (line, year), pass text: `String(line)`.
 - **Dates and times:** `formatDate(value, style)` (from `useI18n()` or from `src/i18n`) writes a moment in this computer's time zone and in the language's format: `'date'` (11/07/2026; 07/11/2026), `'day-time'` (11/18 1:56 PM; 18/11 13:56) and `'time'` (9:05 AM; 09:05). No screen assembles a date by hand.
 - **Rich text:** `<tag>…</tag>` in the phrase and one function per tag in `rich()`; a parameter of `rich()` also accepts an element. `t()` keeps only the tag's content, and the same phrase serves an `aria-label`.
@@ -194,7 +194,7 @@ The same terms in both languages, in labels, messages and documentation. These s
 | esperada; Marcar como esperada | expected; Mark as expected | |
 | referência ausente | broken reference | code `broken` |
 | Caminho (ferramenta A→B); Definir como A | Trace; Set as A | “path” is kept for the path of a file |
-| passo (uma seta do Caminho); etapa (coluna do mapa do Caminho) | step; File 1, File 2… | |
+| passo (uma seta do Caminho); etapa (um arquivo do Caminho) | step; file of the trace | |
 | Alterações; leitura salva; Salvar a leitura atual | Changes; saved scan; Save current scan | `delta` and `reference` in the code |
 | Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | the app's reading is a *scan*; what the model opens are *reads* |
 | outro tipo; não lido; falha de leitura | other type; not read; read failure | why a file has no references of its own: a type the reader does not look into, a text a limit kept out, a file it could not read; the words of the Summary |
