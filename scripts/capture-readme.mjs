@@ -1,6 +1,6 @@
 // Generates the README screenshots from a small synthetic agent, in an isolated server.
 // Usage: npm run build && node scripts/capture-readme.mjs
-// Output: test-results/readme/{structure,observation,audit}-{dark,light}.png (ignored by Git).
+// Output: test-results/readme/{structure,observation,audit,context}-{dark,light}.png (ignored by Git).
 // The fixture lives in a temporary directory with a neutral name; check the images before promoting one.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -49,16 +49,59 @@ Ready-made examples are in [examples](examples.md).
 1. Review the [style guide](style-guide.md).
 2. Prepare the notes in [release-notes.md](release-notes.md).
 `,
+  // What Claude Code loads by itself, for the Context view: an import, a skill, a rule with paths and two hooks.
+  'CLAUDE.md': `@AGENTS.md
+
+Publish only through the \`publish\` skill.
+`,
+  '.claude/skills/publish/SKILL.md': `---
+name: publish
+description: Publishes the documents once the launch plan is done.
+---
+
+# Publish
+
+1. Go through the [launch plan](../../../docs/launch.md).
+2. Run \`scripts/check-links.sh\` and fix what it reports.
+`,
+  '.claude/rules/docs.md': `---
+paths:
+  - "docs/**/*.md"
+---
+
+# Writing in docs/
+
+Follow the [style guide](../../docs/style-guide.md).
+`,
+  '.claude/settings.json': `{
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "startup", "hooks": [{ "type": "command", "command": "scripts/today.sh" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit", "hooks": [{ "type": "command", "command": "scripts/check-links.sh" }] }
+    ]
+  }
+}
+`,
+  '.claude/agents/reviewer.md': `---
+description: Reviews a document against the style guide before it is published.
+---
+
+Read the [style guide](../../docs/style-guide.md) and list what departs from it.
+`,
+  'scripts/today.sh': '#!/bin/sh\ndate +%F\n',
+  'scripts/check-links.sh': '#!/bin/sh\nexit 0\n',
 };
 
 // A fixed, neutral path (the inspector shows absolute paths); it is removed at the end.
-const base = join(tmpdir(), 'aae-captura');
+const base = join(tmpdir(), 'aae-capture');
 if (existsSync(base))
   throw new Error(`${base} already exists: delete it before generating the captures.`);
 const root = join(base, 'example', 'agent');
 for (const [name, text] of Object.entries(files)) {
   mkdirSync(dirname(join(root, name)), { recursive: true });
-  writeFileSync(join(root, name), text);
+  writeFileSync(join(root, name), text, { mode: name.endsWith('.sh') ? 0o755 : 0o644 });
 }
 const state = join(base, 'state');
 const out = join('test-results', 'readme');
@@ -86,29 +129,24 @@ try {
       }
     });
   });
-  for (const [theme, toggle] of [
-    ['dark', null],
-    ['light', 'Switch to light theme'],
-  ]) {
-    const storageState = {
-      cookies: [],
-      origins: [
-        {
-          origin: url,
-          localStorage: [
-            // Selecting a file does not open the inspector by itself (one click changes one thing), so the
-            // saved layout opens it, as a person who keeps it open would have it.
-            { name: 'aae-layout', value: JSON.stringify({ inspector: true, bottom: false }) },
-            // The first-run tour would open on the first view of the project.
-            { name: 'aae-tour', value: 'seen' },
-          ],
-        },
-      ],
-    };
+  // A page on the project, in the theme asked for. The layout says whether the inspector starts open.
+  const start = async (toggle, viewport, layout) => {
     const context = await browser.newContext({
       baseURL: url,
-      viewport: { width: 1536, height: 960 },
-      storageState,
+      viewport,
+      storageState: {
+        cookies: [],
+        origins: [
+          {
+            origin: url,
+            localStorage: [
+              { name: 'aae-layout', value: JSON.stringify(layout) },
+              // The first-run tour would open on the first view of the project.
+              { name: 'aae-tour', value: 'seen' },
+            ],
+          },
+        ],
+      },
     });
     const page = await context.newPage();
     await page.goto(url);
@@ -131,6 +169,24 @@ try {
         .getByRole('menuitem', { name: toggle, exact: true })
         .click();
     }
+    const mode = async (name) => {
+      const button = page.locator('#top-view-mode').getByRole('button', { name });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    };
+    return { context, page, mode };
+  };
+  for (const [theme, toggle] of [
+    ['dark', null],
+    ['light', 'Switch to light theme'],
+  ]) {
+    // Selecting a file does not open the inspector by itself (one click changes one thing), so the saved
+    // layout opens it, as a person who keeps it open would have it.
+    const { context, page, mode } = await start(
+      toggle,
+      { width: 1536, height: 960 },
+      { inspector: true, bottom: false },
+    );
     const select = async (query, name, relative) => {
       await page.keyboard.press('Control+k');
       await page.getByLabel('Search files').fill(query);
@@ -138,11 +194,6 @@ try {
       await expect(page.locator('.inspector .copy-path code')).toHaveText(join(root, relative));
       await page.getByLabel('Clear search').click();
       await page.waitForTimeout(800);
-    };
-    const mode = async (name) => {
-      const button = page.locator('#top-view-mode').getByRole('button', { name });
-      await button.click();
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
     };
     await select('AGENTS', 'AGENTS.md', 'AGENTS.md');
     await mode(/^Structure of /);
@@ -162,6 +213,22 @@ try {
     await page.waitForTimeout(1000);
     await page.screenshot({ path: join(out, `audit-${theme}.png`) });
     await context.close();
+
+    // The Context view of the root, with no file chosen, in a window low enough for its five sections.
+    const shorter = await start(
+      toggle,
+      { width: 1280, height: 600 },
+      { inspector: false, bottom: false },
+    );
+    await shorter.mode(/^Context of /);
+    await expect(shorter.page.getByRole('tab', { name: 'Claude Code' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(shorter.page.locator('.context-view')).toContainText('no name');
+    await shorter.page.waitForTimeout(800);
+    await shorter.page.screenshot({ path: join(out, `context-${theme}.png`) });
+    await shorter.context.close();
   }
 } finally {
   await browser.close();

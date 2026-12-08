@@ -6,7 +6,7 @@
 
 Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
 
-![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md that cites it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
+![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md and the publish skill that cite it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
 
 <sub>The map of one file, the observation for a missing reference and the line it comes from, in a small synthetic example agent.</sub>
 
@@ -27,6 +27,9 @@ An agent's architecture lives in files that cite each other: instructions, memor
 - **Edit (off by default).** In the inspector you can fix an existing Markdown document or a JSON configuration file such as `settings.json` or `.mcp.json`, in a project or among the files a harness reads outside it. Each project, and each place outside the projects, has its own permission to edit. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
 
+![Context view in the dark theme, Claude Code tab: CLAUDE.md and the AGENTS.md it imports at the start, with a SessionStart hook, a skill by description only, a rule with paths on demand, two hooks of settings.json under configuration, and a subagent with no name that does not enter](docs/images/context.png)
+
+<sub>The Context view of the same example: what a Claude Code session started at its root loads by itself.</sub>
 
 The interface is in English, with Portuguese under **More › Português**, and opens in the dark theme. The [user guide](docs/user-guide.md) walks through it in full.
 
