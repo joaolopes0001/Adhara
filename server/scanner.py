@@ -218,7 +218,51 @@ def printable(text):
     return text.encode('utf-8', 'backslashreplace').decode('utf-8')
 
 
+# Where a JSON text may hold the escape of a surrogate (`\\ud800` to `\\udfff`); a pair of them is one character.
+SURROGATE_ESCAPE = re.compile(r'\\u[dD][89a-fA-F]')
+
+
+class Escaped(str):
+    """A text of a JSON file that held a lone surrogate, written with the escape (`printable`). It is valid UTF-8 and
+    `utf8` still answers False for it: such a text names no file, and is never resolved as a path."""
+    __slots__ = ()
+
+
+def printable_json(value, text=None):
+    """A value `json.loads` gave, with every key and text that holds a lone surrogate replaced, in place, by its
+    `Escaped` form: what a JSON file says enters the model as valid UTF-8, the escape written as the file wrote it.
+    JSON accepts that escape and no encoder of UTF-8 does: every hash and identity made of a text of the model
+    would fail on it. `text`, the source, spares the walk when it has no such escape."""
+    def clean(item):
+        shown = printable(item)
+        return item if shown == item else Escaped(shown)
+
+    if text is not None and not SURROGATE_ESCAPE.search(text):
+        return value
+    if isinstance(value, str):
+        return clean(value)
+    pending = [value]
+    while pending:
+        holder = pending.pop()
+        if isinstance(holder, dict):
+            items = list(holder.items())
+            holder.clear()
+            for key, item in items:
+                holder[clean(key)] = clean(item) if isinstance(item, str) else item
+                pending.append(item)
+        elif isinstance(holder, list):
+            for index, item in enumerate(holder):
+                if isinstance(item, str):
+                    holder[index] = clean(item)
+                else:
+                    pending.append(item)
+    return value
+
+
 def utf8(text):
+    """Whether a text is valid UTF-8 as the file wrote it: not one with a lone surrogate, nor its `Escaped` form."""
+    if isinstance(text, Escaped):
+        return False
     try:
         text.encode('utf-8')
     except UnicodeEncodeError:
@@ -365,14 +409,20 @@ def json_string_locations(text):
 
 
 def parsed_json(text):
-    """(data, string locations, newline offsets) of a JSON text, or None when it is not valid JSON."""
+    """(data, string locations, newline offsets) of a JSON text, or None when it is not valid JSON; every text of
+    the data, and every key of a route, is valid UTF-8 (`printable_json`)."""
     if text is None:
         return None
     try:
-        data = json.loads(text)
+        data = printable_json(json.loads(text), text)
         locations = list(json_string_locations(text))
     except (ValueError, RecursionError):
         return None
+    if SURROGATE_ESCAPE.search(text):
+        # The routes name the keys as the data does. The values stay as the file gave them: each is a reference,
+        # and one with a lone surrogate is reported as invalid where it is resolved.
+        locations = [(tuple(printable_json(key) if isinstance(key, str) else key for key in route), item, offset)
+                     for route, item, offset in locations]
     return data, locations, [match.start() for match in re.finditer('\n', text)]
 
 
@@ -1178,9 +1228,19 @@ def read(roots, scope, conventions=True):
     pending_size = []
     total_bytes = 0
     edge_keys, cut_keys = set(), set()  # cut_keys: distinct relations left out by MAX_EDGES
+    unrelated = {'kept': 0, 'omitted': 0}  # the observations of `observe`
     def issue(code, message, node=None, line=None, **details):
         # Optional structured details never enter the id formula used by the interface.
         issues.append({'id': identity(code, message, node, line), 'code': code, 'message': message, 'node': node, 'line': line, **details})
+    def observe(code, message, node=None, line=None, **details):
+        """An observation on a reference that no relation carries (an ambiguous or an invalid reference, a hook
+        only in the local settings, the check of a manifest): at most MAX_EDGES of them, the others counted in
+        `unrelated`, so a text never adds observations without bound."""
+        if unrelated['kept'] >= MAX_EDGES:
+            unrelated['omitted'] += 1
+            return
+        unrelated['kept'] += 1
+        issue(code, message, node, line, **details)
     def signal(code, message, node=None, line=None, count=None, **details):
         # `count` (destinations, evidence locations or files) orders review lists; it never enters the id.
         # `details`: `to`, the destination of a repeated reference; `files`, the names a cycle lists (at most five).
@@ -1195,6 +1255,16 @@ def read(roots, scope, conventions=True):
                           'kind': typ or kind(p, (os.path.basename(outer), *(below(key, outer) or '').split('/')) if outer else None),
                           'status': status, 'root': owner, 'roots': memberships}
         return key
+    def beyond_cap(source, target, typ, line=0, raw='', origin=None):
+        """Whether MAX_EDGES leaves this relation out, counting it in `cut_keys`. Asked before the node of a target
+        that is no file of the inventory is created and before the observation of that reference is made: past the
+        cap neither exists, so a text never adds a node or an observation without its relation."""
+        key = (source, target, typ, line, origin or source, raw if typ == 'declared' else '')
+        if key in edge_keys or len(edges) < MAX_EDGES:
+            return False
+        cut_keys.add(key)
+        return True
+
     def add_edge(source, target, typ, line=0, evidence='', raw='', origin=None, resolved_by=None, declared=None, project=None):
         key = (source, target, typ, line, origin or source, raw if typ == 'declared' else '')
         if key in edge_keys:
@@ -1320,7 +1390,7 @@ def read(roots, scope, conventions=True):
                     except OSError:
                         link = False
                     try:
-                        is_dir = entry.is_dir()  # follows a link: an excluded name is skipped even as a link
+                        is_dir = entry.is_dir(follow_symlinks=False)  # the target of a link is never asked about
                     except OSError:
                         is_dir = False
                     try:
@@ -1334,7 +1404,7 @@ def read(roots, scope, conventions=True):
                         continue
                     if name == '.git':
                         git_entries[folder] = 'link' if link else 'folder' if is_dir else 'file' if regular(entry) else 'other'
-                    if not (is_dir and name in EXCLUDED):
+                    if not ((is_dir or link) and name in EXCLUDED):  # an excluded name is skipped as a link too
                         listing.append((name, 2 if link else 1 if is_dir else 0))
         except OSError as exc:
             walk_error(exc)
@@ -2147,7 +2217,7 @@ def read(roots, scope, conventions=True):
                 return  # the JSON reference pass already reported this value
             anchored_ = shown.startswith(('file:', '/', './', '../', '~'))
             form_ = 'path' if anchored_ or '/' in shown else 'name' if EXTENSION.search(shown.split('#')[0]) else 'word'
-            issue('invalid-reference', message, source, line, target=printable(shown),
+            observe('invalid-reference', message, source, line, target=printable(shown),
                   **({'evidence': printable(evidence)} if evidence is not None else {}), syntax=typ, form=form_)
         if not utf8(raw):
             # Only a JSON escape (`\udcff`) gives such a text: no file can have that name.
@@ -2324,6 +2394,10 @@ def read(roots, scope, conventions=True):
                 nodes[target]['status'] = status
         return target
 
+    def unplaced(result):
+        """Whether the target of a result would be a new placeholder that MAX_EDGES leaves with no relation."""
+        return bool(result) and result[0] is not None and result[3] != 'resolved' and result[0] not in nodes and len(edges) >= MAX_EDGES
+
     ignored = dict.fromkeys(IGNORED_REASONS, 0)
 
     def usable(raw, result, fence=None, count=True, code=False):
@@ -2466,8 +2540,13 @@ def read(roots, scope, conventions=True):
             said = harness.hook_evidence(event, matcher, command)
             evidence = excerpt(said, len(said) - len(command), len(command))
             if local and (event, command) not in shared:
-                issue('hook-local-only', say('Hook only in .claude/settings.local.json, a file kept out of version control: {command}', command=command),
+                observe('hook-local-only', say('Hook only in .claude/settings.local.json, a file kept out of version control: {command}', command=command),
                       source, line, target=command, event=event, evidence=evidence)
+            if not utf8(command):
+                # A lone surrogate in the command: what the harness would run is not a name a file can have.
+                observe('invalid-reference', say('Reference with a character that is not valid UTF-8: {raw}', raw=command),
+                        source, line, target=command, evidence=evidence, syntax='hook', form='path')
+                continue
             why, token, path, direct = harness.hook_target(command, project, plugin)
             if why in IGNORED_REASONS:
                 ignored[why] += 1
@@ -2479,6 +2558,8 @@ def read(roots, scope, conventions=True):
                     ignored['too-long'] += too_long(path)
                 continue
             _, mode, declaration, outcome, _, _, _ = result
+            if beyond_cap(source, result[0], 'hook', line):
+                continue
             target = settle(result)
             add_edge(source, target, 'hook', line, evidence, token, resolved_by=mode, declared=declaration)
             if outcome == 'missing':
@@ -2516,8 +2597,10 @@ def read(roots, scope, conventions=True):
                     message = (say('Ambiguous wiki reference: {raw}', raw=raw) if typ == 'wiki' else
                                say('Ambiguous reference: {raw} ({total} candidates in the inventory; none was chosen).', raw=raw, total=total) if not hidden else
                                say('Ambiguous reference: {raw} ({total} candidates, {hidden} beyond the inventory; none was chosen).', raw=raw, total=total, hidden=hidden))
-                    issue('ambiguous', message, source, line, target=raw, candidates=list(candidates[:MAX_CANDIDATES]),
+                    observe('ambiguous', message, source, line, target=raw, candidates=list(candidates[:MAX_CANDIDATES]),
                           candidatesTotal=total, **details)
+                    continue
+                if outcome != 'resolved' and beyond_cap(source, target, typ, line):
                     continue
                 target = settle(result)
                 if link:
@@ -2590,7 +2673,8 @@ def read(roots, scope, conventions=True):
                         raise ValueError(say('Logical object without a valid path.'))
                     # The JSON reference pass above already reported this value's issues.
                     found = usable(obj['path'], resolve(source, obj['path'], 'manifest', quiet=True), count=False)
-                    target = settle(found) if found else None
+                    # Past MAX_EDGES the reference pass left out the relation to a target that is no file: no object.
+                    target = settle(found) if found and not unplaced(found) else None
                     if target:
                         objects.append({'id': identity(source, obj['path']), 'name': printable(str(obj.get('name', Path(target).stem))), 'type': printable(str(obj.get('type', 'document'))), 'node': target, 'manifest': source})
                         members.add(target)
@@ -2607,10 +2691,14 @@ def read(roots, scope, conventions=True):
                         raise ValueError(say('Relationship with an invalid type: it must be text.'))
                     a = usable(rel['source'], resolve(source, rel['source'], 'manifest', quiet=True), count=False)
                     b = usable(rel['target'], resolve(source, rel['target'], 'manifest', quiet=True), count=False)
-                    start = settle(a) if a and b else None
-                    end = settle(b) if start else None
                     offset = locations[('relationships', index, 'source')]
                     line = bisect_right(newlines, offset) + 1
+                    if a and b and (unplaced(a) or a[0] is not None and unplaced(b)):
+                        # Its relation is left out, counted, and with it the placeholder of an end and the comparison.
+                        beyond_cap(a[0], b[0], 'declared', line, printable(rel.get('type', 'references')), origin=source)
+                        continue
+                    start = settle(a) if a and b else None
+                    end = settle(b) if start else None
                     evidence = f'{rel["source"]} → {rel["target"]} ({printable(rel.get("type", "references"))})'
                     if start and end:
                         # resolvedBy describes the target, as on extracted edges; absorption
@@ -2666,7 +2754,7 @@ def read(roots, scope, conventions=True):
                     found.update(posixpath.normpath(posixpath.join(root, written)) for root in nodes[source]['roots'])
             written_cache[source] = found
         return written_cache[source]
-    mirror_checks(linked, links, doubt, nodes, issue, written_destinations)
+    mirror_checks(linked, links, doubt, nodes, observe, written_destinations)
     # Resolution indexes and caches are not needed past this point.
     for table in (lookup_entries, option_cache, resolution_cache, hidden_counts, status_cache, skill_cache, headers,
                   hidden_names, wiki_index, name_index, suffix_index, lookup_dirs, lookup_names):
@@ -2708,6 +2796,9 @@ def read(roots, scope, conventions=True):
         issue('limit', say('Limit of {max} relations reached: relations beyond it left out of the scan: {omitted}; '
                             'reachability, the signals and the resolution counts are computed without them.',
                             max=number(MAX_EDGES), omitted=number(len(cut_keys))))
+    if unrelated['omitted']:
+        issue('limit', say('Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.',
+                           max=number(MAX_EDGES), omitted=number(unrelated['omitted'])), cut='observations')
     # Structural signals are review aids, kept out of issues: none of them is a defect.
     structure = structural_observations(edges, signal, endpoints)
     for item in scope_patterns:
@@ -2757,6 +2848,8 @@ def read(roots, scope, conventions=True):
                       'ignored': ignored, 'probe': {'maxLevels': PROBE_LEVELS, 'ancestors': [{**item, 'probes': probe_counts.get(item['root'], 0)} for item in probe_stats]},
                       # complete: no relation was left out by MAX_EDGES; omitted: distinct relations left out.
                       'relations': {'complete': not cut_keys, 'omitted': len(cut_keys), 'max': MAX_EDGES},
+                      # The observations no relation carries (`observe`): omitted, those left out by their cap.
+                      'observations': {'complete': not unrelated['omitted'], 'omitted': unrelated['omitted'], 'max': MAX_EDGES},
                       # Headers of Markdown not analysed, read for bare wikilinks (complete: within MAX_HEADER_BYTES).
                       'headers': {**header_use, 'max': MAX_HEADER_BYTES}},
             'policy': {'excluded': sorted(EXCLUDED), 'maxNodes': MAX_FILES, 'maxLookup': MAX_LOOKUP, 'maxFileBytes': MAX_BYTES, 'maxTextBytes': MAX_TEXT_TOTAL, 'ai': False}}

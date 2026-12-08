@@ -21,13 +21,19 @@ from workspace import SERVER_LOCK, ContentRefused, StateWriteError, Workspace, b
 from editing import EDITABLE, JSON_NAMES, MAX_BYTES as EDIT_MAX_BYTES, Refusal
 from protected import configure_state_dir, default_state_dir, describe
 from peer import peer_uid
-from texts import of, say, spelled
+from texts import is_text, of, say, spelled
 
 PRODUCT = 'adhara'  # The launcher reuses a server on the port only when /api/session answers this name.
 BODY_LIMIT = 256000
 # Only a save carries a document. 256 KiB of text escaped as JSON (`\u0001` is six bytes for one) still fits; the core
 # measures the text again after decoding.
 SAVE_ROUTE = '/api/edit/save'
+# The routes of the API, by name. The log names only these and the static files served: any other path was written
+# by whoever made the request, another site included, and goes in the log as `-`.
+ROUTES = frozenset({
+    '/', '/api/session', '/api/workspace', '/api/content', '/api/context', '/api/directories', SAVE_ROUTE, '/api/open',
+    '/api/close', '/api/forget', '/api/refresh', '/api/reorder', '/api/reference', '/api/note', '/api/expected',
+    '/api/edit/enable', '/api/edit/disable', '/api/edit/read', '/api/trace', '/api/blueprint', '/api/create'})
 SAVE_BODY_LIMIT = 2 * 1024 * 1024
 
 # System errors reach the interface in the server's own words, without the raw text or the path it names.
@@ -115,7 +121,7 @@ def log_detail(exc):
 def public_error(exc, body=None):
     """(message for the interface, technical detail for the server log or None).
 
-    Input errors are raised as ValueError with their text (`texts.say`) and pass through. A
+    Input errors are raised as ValueError with their text (`texts.say`), and only those pass through. A
     failed write of the app state says so and names the state directory (the app's own, never
     an inspected path). A KeyError for a field absent from the request body names the field.
     Anything else gets a message of this module; the detail logged is `log_detail`.
@@ -126,9 +132,10 @@ def public_error(exc, body=None):
         return SYSTEM_ERRORS.get(exc.errno, GENERIC_ERROR), log_detail(exc)
     if isinstance(exc, KeyError) and isinstance(body, dict) and exc.args and exc.args[0] not in body:
         return say('Required field missing: {field}.', field=exc.args[0]), None
-    if isinstance(exc, ValueError) and not isinstance(exc, UnicodeError):
+    if isinstance(exc, ValueError) and len(exc.args) == 1 and is_text(exc.args[0]):
         return of(exc), None
-    if isinstance(exc, (TypeError, UnicodeError)):
+    # A ValueError of another origin (the standard library, a codec) can carry what the client sent.
+    if isinstance(exc, (TypeError, ValueError)):
         return say('Invalid request: a field has an unexpected type or format.'), log_detail(exc)
     return GENERIC_ERROR, log_detail(exc)
 
@@ -187,13 +194,32 @@ def make_handler(workspace, static_dir, token):
                 super().log_message(fmt, *args)
 
         def route(self):
-            """The request path without query or fragment: never a value the client sent in them. For the log:
-            cut at `ROUTE_IN_LOG` characters, and absent for a request refused by its origin, whose path was
-            written by another site."""
+            """The request path without query or fragment, for the log: a route of the API or a static file
+            that was served, cut at `ROUTE_IN_LOG` characters. `-` for any other: a path that names nothing here
+            was written by whoever made the request, whatever its method and origin, and a request refused by
+            its origin never names its path."""
             if getattr(self, 'foreign', False):
                 return '-'
-            route = (getattr(self, 'path', '') or '').split('?', 1)[0].split('#', 1)[0]
+            # A static file goes by its own name below the static folder, never by the path as it was sent:
+            # `/any text/../app.js` is `/app.js`.
+            route = getattr(self, 'served', None) or (getattr(self, 'path', '') or '').split('?', 1)[0].split('#', 1)[0]
+            if route not in ROUTES and route != getattr(self, 'served', None):
+                return '-'
             return route if len(route) <= ROUTE_IN_LOG else route[:ROUTE_IN_LOG] + '…'
+
+        def parse_request(self):
+            self.foreign, self.served = False, None  # of this request, not of an earlier one of the connection
+            return super().parse_request()
+
+        def version_string(self):
+            return PRODUCT  # not the version of Python and of its HTTP module
+
+        def send_error(self, code, message=None, explain=None):
+            """What the base handler refuses by itself (a method not served, a request it cannot parse): the
+            status with the headers of every answer and no body, in place of its HTML page, which has none of
+            them."""
+            self.close_connection = True
+            self.send_data(b'', code, 'text/plain; charset=utf-8')
 
         def log_message(self, fmt, *args):
             # Request targets can contain local paths and arbitrary query values.
@@ -305,7 +331,9 @@ def make_handler(workspace, static_dir, token):
                     if not target.is_relative_to(static_dir.resolve()):
                         self.send_data({'error': say('Invalid path.')}, 403)
                         return
-                    if not target.is_file():
+                    if target.is_file():
+                        self.served = '/' + target.relative_to(static_dir.resolve()).as_posix()
+                    else:
                         target = static_dir / 'index.html'
                     self.send_data(target.read_bytes(), content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
             except ContextRefused as exc:

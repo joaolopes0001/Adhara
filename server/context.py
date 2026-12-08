@@ -130,6 +130,7 @@ UNSURE = {
     'outside-repository-root': 'Whether the harness reads it outside the repository root is not documented.',
     'cursor-rule-type': 'Its frontmatter is a case the documentation leaves out, or could not be read: how the rule loads is not known.',
     'hook-output': 'The output of its hooks enters the context during the session and is not seen.',
+    'hook-matcher': 'Its matcher is a regular expression, which the app does not evaluate.',
     'above-unread': 'Only the name is seen.',
     'codex-config-unparsed': 'Some keys of this file were not understood.',
     'external-refused': 'This file could not be read.',
@@ -231,14 +232,21 @@ def _hook(hook):
     return found
 
 
+# A hook matcher Claude Code takes as exact names (cc-hooks, "Matcher patterns"): only these characters. With any
+# other it is a JavaScript regular expression.
+MATCHER_NAMES = re.compile(r'[A-Za-z0-9_\- ,|]+')
+
+
 def _at_startup(matcher):
-    """Whether a SessionStart matcher holds for a new session (`startup`): empty, `*`, or a pattern that matches it."""
+    """Whether a SessionStart matcher holds for a new session (`startup`): True for none, `*`, or a list of exact
+    names (separated by `|` or `,`) with `startup` in it; False for a list without it; None for a regular
+    expression, which is not evaluated. A text that came from a file is never compiled as a pattern: its cost has
+    no bound, and a match holds every thread of the server."""
     if not matcher or matcher == '*':
         return True
-    try:
-        return re.fullmatch(matcher, 'startup') is not None
-    except re.error:
-        return True
+    if not isinstance(matcher, str) or not MATCHER_NAMES.fullmatch(matcher):
+        return None
+    return 'startup' in {name.strip() for name in matcher.replace(',', '|').split('|')}
 
 
 def _foreign(facts, keys, events):
@@ -1275,8 +1283,9 @@ class _Session:
 
     def _hook_outputs(self):
         """Claude Code's SessionStart hooks of the settings a session reads, whose output comes in before the first
-        prompt, each a start entry of unknown size (cc-hooks-context); the files with hooks whose output comes in
-        later are named in a notice. None when `disableAllHooks` is on."""
+        prompt, each a start entry of unknown size (cc-hooks-context); one whose matcher is a regular expression is
+        a line with the unknown condition `hook-matcher`. The files with hooks whose output comes in later are named
+        in a notice. None when `disableAllHooks` is on."""
         if self.name != 'claude-code':
             return []
         off, _, known = self._setting('disableAllHooks')
@@ -1290,13 +1299,15 @@ class _Session:
             for index, hook in enumerate(record['facts'].get('hooks') or ()):
                 if hook.get('event') in harness.HOOK_CONTEXT_SESSION and path not in later:
                     later.append(path)
-                if hook.get('event') != harness.HOOK_CONTEXT_START or not _at_startup(hook.get('matcher')):
+                holds = _at_startup(hook.get('matcher')) if hook.get('event') == harness.HOOK_CONTEXT_START else False
+                if holds is False:
                     continue
                 node = self.nodes.get(path)
                 entries.append({'id': f'{HOOK_OUTPUT["id"]}:{path}#{index}', 'path': path, 'node': node['id'] if node is not None else None,
                                 'rule': HOOK_OUTPUT['id'], 'kind': 'hooks', 'origin': self._origin(path), 'load': 'start',
                                 'grade': HOOK_OUTPUT['grade'], 'source': HOOK_OUTPUT['source'], 'bytes': None, 'lines': None,
-                                'hook': _hook(hook), '_sort': (0,), '_file': None})
+                                'hook': _hook(hook), '_sort': (0,), '_file': None,
+                                **({'conditions': [{'code': 'hook-matcher', 'state': 'unknown'}]} if holds is None else {})})
         if later:
             self._report('hook-output', later)
         return entries

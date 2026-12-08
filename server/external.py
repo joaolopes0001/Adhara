@@ -698,7 +698,7 @@ def json_text(path, text, state='read', whole=False):
     if state != 'read':
         return {'state': state, 'facts': {}}
     try:
-        value = json.loads(text)
+        value = scanner.printable_json(json.loads(text), text)
     except (ValueError, RecursionError):
         return {'state': 'unparsed', 'facts': {}}
     if not isinstance(value, dict):
@@ -749,7 +749,7 @@ def settings_text(text, state='read', whole=False):
     if state != 'read':
         return {'state': state, 'facts': {}}
     try:
-        value = json.loads(text)
+        value = scanner.printable_json(json.loads(text), text)
     except (ValueError, RecursionError):
         return {'state': 'unparsed', 'facts': {}}
     if not isinstance(value, dict):
@@ -770,7 +770,7 @@ def settings_text(text, state='read', whole=False):
         facts['outputStyle'] = value['outputStyle']
     if isinstance(value.get('autoMemoryEnabled'), bool):
         facts['autoMemoryEnabled'] = value['autoMemoryEnabled']
-    if _short(value.get('autoMemoryDirectory'), MAX_PATH):
+    if _short(value.get('autoMemoryDirectory'), MAX_PATH) and scanner.utf8(value['autoMemoryDirectory']):  # a path a folder can have
         facts['autoMemoryDirectory'] = value['autoMemoryDirectory']
     if isinstance(value.get('claudeMdExcludes'), list):
         facts['claudeMdExcludes'] = [item for item in value['claudeMdExcludes'][:MAX_ITEMS] if _short(item) is not None]

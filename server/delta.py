@@ -473,8 +473,9 @@ def _finding_key(item, root):
     code = item['code']
     key = (code, item['node'], item.get('line'), str(item.get('target')), str(item.get('scenarioId')), str(item.get('pattern')))
     if code == 'limit':
-        # On the folder of a root: the inventory limit, or the text budget, the one with counts.
-        return (*key, 'bytes' in item)
+        # On the folder of a root: the inventory limit, or the text budget, the one with counts. Of the whole scan:
+        # the cap of relations, or that of the observations no relation carries (`cut`).
+        return (*key, 'bytes' in item, str(item.get('cut')))
     if code == 'scope-unused-pattern':
         return (*key, str(item.get('scopeKind')))
     if code == 'manifest-mismatch':

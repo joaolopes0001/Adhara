@@ -5,6 +5,8 @@ import fcntl
 import json
 import os
 import re
+import stat
+import sys
 import tempfile
 import threading
 import time
@@ -12,7 +14,7 @@ import unicodedata
 from pathlib import Path
 
 from creation_texts import DEFAULT_LANGUAGE, LANGUAGES, TEXTS
-from scanner import DIRECTORY_FLAGS, LIST_TEXT, MAX_ROOTS, extract, kind as file_kind, open_regular_file, opened_only, pinned_directory, scan, within
+from scanner import DIRECTORY_FLAGS, LIST_TEXT, MAX_ROOTS, ReaderError, extract, kind as file_kind, open_regular_file, opened_only, pinned_directory, scan, within
 import context as sessions
 import delta as readings
 import editing
@@ -118,17 +120,34 @@ def guard_state(state_dir):
         raise ValueError(say('The app state cannot be kept here. {reason}', reason=PROTECTED_MESSAGE))
 
 
+def keep_private(directory):
+    """Take from group and others every permission on the state folder, when it belongs to this user: the folder
+    made with the umask of the session, and the one that was already there. The state names the folders the user
+    opened and holds the notes. A folder of another owner is left as it is; a failure goes to the log."""
+    try:
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            status = os.fstat(fd)
+            if status.st_uid == os.getuid() and stat.S_IMODE(status.st_mode) & 0o077:
+                os.fchmod(fd, 0o700)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        print(f'aae: state folder left with its permissions: {type(exc).__name__} [Errno {exc.errno}]', file=sys.stderr, flush=True)
+
+
 def hold_state(state_dir):
     """Take the state folder for this process: an exclusive lock on ``server.lock``, kept until the process ends.
 
     Returns the descriptor, or ``None`` while another process holds the lock: two servers on one state would each
     save their own copy of it over the other's. The lock ends with the process, even a killed one, and the descriptor
     is not inherited by child processes. The folder is checked against the protected paths before anything is
-    written in it.
+    written in it, and kept to its owner (`keep_private`).
     """
     directory = Path(state_dir).expanduser().resolve()
     guard_state(directory)
     directory.mkdir(parents=True, exist_ok=True)
+    keep_private(directory)
     fd = os.open(directory / SERVER_LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -178,12 +197,13 @@ class Workspace:
             self.restore_errors.append(_grants_message(dropped))
         valid, errors = self._available_roots(roots)
         self.restore_errors.extend(errors)
-        self.state['roots'] = valid
-        self.model = self._scan(valid)
         # References per root are saved in the state directory: restored cases compare with them already.
         self.store = readings.ReferenceStore(self.state_dir)
         self.references, self.current, self.delta, self.reference_status = {}, {}, None, {}
-        self._take(self._reading(self.model))
+        self.model, reading, errors = self._read(valid, starting=True)
+        self.restore_errors.extend(errors)
+        self.state['roots'] = [root['path'] for root in self.model['roots']]
+        self._take(reading)
 
     def _restore_paths(self, values):
         if not isinstance(values, list):
@@ -250,6 +270,47 @@ class Workspace:
     def _scan(self, roots):
         """The reading of the opened `roots`, with what the harnesses read outside them (`model.external`)."""
         return scan(roots, external=True, state_dirs=self._state_dirs())
+
+    def _read(self, roots, required=None, starting=False):
+        """(model, reading, errors) of `roots`: their scan and its comparison with the saved ones (`_reading`).
+
+        A root whose scan fails, alone, is left out with a warning, and the others are read without it: a file
+        that arrives in one opened project never keeps the server from starting nor closes the other projects.
+        The project stays in the saved list, closed. The failure of `required`, the folder being opened now, is
+        raised instead: nothing was open to keep. When the roots fail only together, the failure is raised too,
+        except with `starting`, where none is opened: the server always starts. The log gets the type of each
+        failure and where it was raised, never a text of a document.
+        """
+        def read(paths):
+            model = self._scan(paths)
+            return model, self._reading(model)
+
+        def left_out(root, exc):
+            found = exc if isinstance(exc, ReaderError) else ReaderError(exc)
+            print(f'aae: internal-error: {found.kind} in {found.where} (scan of an opened project)', file=sys.stderr, flush=True)
+            return say('The scan of {path} failed ({kind}); the project was not opened.', path=root, kind=found.kind)
+
+        try:
+            return *read(roots), []
+        except Exception as failure:
+            if required is not None:
+                read([required])  # its own failure is the answer, before any other root is read again
+            kept, errors = [], []
+            for root in roots:
+                try:
+                    if root != required:
+                        read([root])
+                    kept.append(root)
+                except Exception as exc:
+                    errors.append(left_out(root, exc))
+            try:
+                if len(kept) == len(roots):
+                    raise failure  # no root fails alone: there is none to leave out
+                return *read(kept), errors
+            except Exception as exc:
+                if not starting:
+                    raise
+                return *read([]), errors + [left_out(root, exc) for root in kept]
 
     def _annotated(self):
         """(issues, signals, facts) of the current model with stable keys; computed once per model.
@@ -487,13 +548,14 @@ class Workspace:
         self._persist(list(self.current), update=True)
         return self.snapshot()
 
-    def _commit(self, model, saved, errors=None, changes=None):
+    def _commit(self, model, saved, errors=None, changes=None, reading=None):
         state = {**self.state, 'roots': [r['path'] for r in model['roots']], 'savedCases': saved, **(changes or {})}
         for field in (REFUSALS, EDITING):
             if field in state and not state[field]:
                 del state[field]
         # Only a new scan is a new reading; forgetting a closed case keeps the delta.
-        reading = self._reading(model) if model is not self.model else None
+        if reading is None and model is not self.model:
+            reading = self._reading(model)
         self.save(state)
         self.state, self.model = state, model
         if reading is not None:
@@ -507,15 +569,16 @@ class Workspace:
         path = self._path(path, strict=True)
         previous, errors = self._available_roots([] if replace else [r['path'] for r in self.model['roots']])
         roots = list(dict.fromkeys(previous + [path]))
-        model = self._scan(roots)
+        model, reading, failed = self._read(roots, required=path)
         saved = list(dict.fromkeys(self.state['savedCases'] + [path]))
-        return self._commit(model, saved, errors)
+        return self._commit(model, saved, errors + failed, reading=reading)
 
     def close(self, path):
         path = self._path(path)
         roots = [r['path'] for r in self.model['roots'] if r['path'] != path]
         roots, errors = self._available_roots(roots)
-        return self._commit(self._scan(roots), self.state['savedCases'], errors)
+        model, reading, failed = self._read(roots)
+        return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def forget(self, path, notes=False, close=False):
         """Take a saved project out of the app: off the saved list, with its Changes baseline, its marks of
@@ -531,12 +594,13 @@ class Workspace:
             raise ValueError(say('The option to close the project must be a boolean.'))
         path = self._path(path)
         opened = [r['path'] for r in self.model['roots']]
-        model, errors = self.model, None
+        model, errors, reading = self.model, None, None
         if path in opened:
             if not close:
                 raise ValueError(say('Close the project before removing it from the saved list.'))
             roots, errors = self._available_roots([root for root in opened if root != path])
-            model = self._scan(roots)
+            model, reading, failed = self._read(roots)
+            errors = errors + failed
         expected = {root: entries for root, entries in self.state.get('expected', {}).items() if root != path}
         changes = {'expected': expected}
         if notes:
@@ -554,13 +618,13 @@ class Workspace:
             # A closed project has no bases in the model: read what it links to, alone.
             try:
                 held |= {item['path'] for item in self._scan([path]).get('external', ()) if item['role'] in {'memory', 'above'}}
-            except (OSError, ValueError):
-                pass
+            except (OSError, ValueError, ReaderError):
+                pass  # a project whose scan fails is forgotten all the same
         stale = held - linked
         grants = {root: item for root, item in self.state.get(EDITING, {}).items() if root != path and root not in stale}
         if grants != self.state.get(EDITING, {}):
             changes[EDITING] = grants
-        snapshot = self._commit(model, [saved for saved in self.state['savedCases'] if saved != path], errors, changes)
+        snapshot = self._commit(model, [saved for saved in self.state['savedCases'] if saved != path], errors, changes, reading=reading)
         self.references.pop(path, None)
         self.reference_status.pop(path, None)
         problem = self.store.delete(path)
@@ -572,7 +636,8 @@ class Workspace:
 
     def refresh(self):
         roots, errors = self._available_roots([r['path'] for r in self.model['roots']])
-        return self._commit(self._scan(roots), self.state['savedCases'], errors)
+        model, reading, failed = self._read(roots)
+        return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def reorder(self, order):
         """Persist the new order of the opened roots; only an exact permutation of the opened ones is accepted.
@@ -599,7 +664,8 @@ class Workspace:
         if order == current:
             return self.snapshot()
         roots, errors = self._available_roots(order)
-        return self._commit(self._scan(roots), self.state['savedCases'], errors)
+        model, reading, failed = self._read(roots)
+        return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def note(self, node, body):
         # Only a node of the projects' own reading: a path that only a file outside them named (a placeholder of

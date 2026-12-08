@@ -47,6 +47,10 @@ REWORDED = {
 BORN_IN_ENGLISH = {
     'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
         'O texto não é JSON válido: linha «line», coluna «column». Nada foi gravado.',
+    'The scan of {path} failed ({kind}); the project was not opened.':
+        'A leitura de «path» falhou («kind»); o projeto não foi aberto.',
+    'Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.':
+        'Limite de «max» observações sobre referências sem relação atingido: «omitted» observação(ões) além dele ficaram fora da leitura.',
 }
 # Strings of server/ that are Portuguese on purpose, by (file, text): data the reader recognizes or writes into a
 # snapshot, never a sentence for a person.

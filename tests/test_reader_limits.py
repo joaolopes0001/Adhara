@@ -268,20 +268,25 @@ class TextBudget(ReaderCase):
 
 
 class RelationCap(ReaderCase):
-    """Relations cut by MAX_EDGES: reference findings stay complete, `unreachable` is not conclusive."""
+    """Relations cut by MAX_EDGES: one left out takes the observation on its reference with it, the observations
+    that no relation carries have their own cap, and `unreachable` is not conclusive."""
 
     FILES = {'AGENTS.md': '[a](a.md)\n[falta](falta.md)\n`comum.md`\n', 'a.md': '[b](b.md)\n[falta2](falta2.md)\n', 'b.md': '# b\n',
              'x/comum.md': '# x\n', 'y/comum.md': '# y\n'}
 
-    def test_reference_findings_stay_complete_and_unreachable_is_not_conclusive(self):
+    def test_a_relation_left_out_takes_its_observation_and_unreachable_is_not_conclusive(self):
         make(self.root, self.FILES)
         whole = self.scan()
         with mock.patch.object(scanner, 'MAX_EDGES', 1):
             cut = self.scan()
         self.assertEqual(cut['stats']['relations'], {'complete': False, 'omitted': 3, 'max': 1})
-        references = lambda model: sorted(i['id'] for i in model['issues'] if i['code'] not in {'limit', 'unreachable'})
-        self.assertEqual(references(cut), references(whole))
-        self.assertIn('broken', {i['code'] for i in cut['issues']})
+        references = lambda model: sorted((i['code'], i['target']) for i in model['issues'] if i['code'] not in {'limit', 'unreachable'})
+        self.assertEqual(references(whole), [('ambiguous', 'comum.md'), ('broken', 'falta.md'), ('broken', 'falta2.md')])
+        # The two links to missing files are past the cap: no placeholder and no observation, and the cut is counted.
+        # The ambiguity, which has no relation, is within the cap of its own.
+        self.assertEqual(references(cut), [('ambiguous', 'comum.md')])
+        self.assertEqual([n['id'] for n in cut['nodes'] if n['kind'] == 'unresolved'], [])
+        self.assertEqual(cut['stats']['observations'], {'complete': True, 'omitted': 0, 'max': 1})
         # b.md is reached only through a relation the cap left out: reported, but not as a fact.
         unreachable = {below(i['node'], self.root): i for i in cut['issues'] if i['code'] == 'unreachable'}
         self.assertFalse(unreachable['b.md']['conclusive'])

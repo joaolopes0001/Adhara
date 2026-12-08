@@ -176,8 +176,11 @@ class ServerLogTests(unittest.TestCase):
         self.assertNotIn(self.marker, log)
         self.assertNotIn('Traceback', log)
         self.assertNotIn(str(self.base), log)
-        # One line per request, each with method and route; the accepted save really wrote the marker.
-        self.assertEqual(len(re.findall(r'\] "POST /api/[a-z/]+" \d{3} -$', log, re.MULTILINE)), requests)
+        # One line per request, each with method and route (`-` for a route that is not one of the server's); the
+        # accepted save really wrote the marker.
+        self.assertEqual(len(re.findall(r'\] "POST (?:/api/[a-z/]+|-)" \d{3} -$', log, re.MULTILINE)), requests)
+        self.assertEqual(len(re.findall(r'\] "POST -" \d{3} -$', log, re.MULTILINE)), 2)
+        self.assertNotIn('unknown', log)
         self.assertIn(self.marker, self.guide.read_text(encoding='utf-8'))
 
     def test_an_exception_that_escapes_a_request_is_one_line(self):

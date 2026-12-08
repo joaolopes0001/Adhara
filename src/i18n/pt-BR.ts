@@ -2371,4 +2371,10 @@ export const ptBRServer: Pack = {
     'Feche um projeto antes de criar outro (limite de {max}).',
   'Folder created at {path}, but the project could not be opened or saved. The files were kept. Use “Add folder” to open that path after solving the error: {error}':
     'Diretório criado em {path}, mas não foi possível abrir ou salvar o projeto. Os arquivos foram preservados. Use “Adicionar diretório” para abrir esse caminho após resolver o erro: {error}',
+  'Its matcher is a regular expression, which the app does not evaluate.':
+    'O matcher é uma expressão regular, que o app não avalia.',
+  'The scan of {path} failed ({kind}); the project was not opened.':
+    'A leitura de {path} falhou ({kind}); o projeto não foi aberto.',
+  'Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.':
+    'Limite de {max} observações sobre referências sem relação atingido: {omitted} observação(ões) além dele ficaram fora da leitura.',
 };

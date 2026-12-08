@@ -554,6 +554,30 @@ class ContextHooks(ClaudeTree):
         # The audit counts files only.
         self.assertNotIn('session-start-hook', repr(context.harness.always_loaded(self.model(self.top))))
 
+    def test_a_session_start_matcher_is_a_list_of_names_and_a_regular_expression_is_never_evaluated(self):
+        """As Claude Code documents its matchers: none or `*` holds for every session; one of only letters, digits,
+        `_`, `-`, spaces, `,` and `|` is a list of exact names; any other is a regular expression, which stays
+        unknown: its line is conditional, and the text of the file is never compiled."""
+        holds = ('', '*', 'startup', 'startup|resume', 'resume, startup', ' clear | startup ', 'compact,fork|startup')
+        not_at_start = ('resume', 'resume|clear', 'compact, fork', 'start', 'startup-x', 'STARTUP', '|', ' , ')
+        unknown = ('^startup$', 'start.*', 'resume.*', '(startup)', 'startup\tresume', 'startup;resume', '((((((.*)*)*)*)*)*)*x',
+                   'a{99999999999999999999}', '[', '(?P<n', 'startup\\b', '.')
+        for matchers, expected in ((holds, True), (not_at_start, False), (unknown, None)):
+            for matcher in matchers:
+                with self.subTest(matcher=matcher):
+                    self.assertIs(context._at_startup(matcher), expected)
+        self.write(self.top / '.claude/settings.json', json.dumps({'hooks': {'SessionStart': [
+            {'matcher': matcher, 'hooks': [{'type': 'command', 'command': f'echo {index}'}]}
+            for index, matcher in enumerate(('startup', 'resume', '^resume', '((((((.*)*)*)*)*)*)*x'))]}}))
+        result = self.resolve(self.top)
+        hooks = [entry for entry in result['start'] if entry['rule'] == 'session-start-hook']
+        self.assertEqual([entry['hook']['matcher'] for entry in hooks], ['startup', '^resume', '((((((.*)*)*)*)*)*)*x'])
+        self.assertNotIn('conditions', hooks[0])
+        for entry in hooks[1:]:
+            self.assertEqual(entry['conditions'], [{'code': 'hook-matcher', 'state': 'unknown', 'message': context.UNSURE['hook-matcher']}])
+        self.assertFalse(result['totals']['start']['complete'])
+        self.assertNotIn('session-start-hook', repr(context.harness.always_loaded(self.model(self.top))))
+
     def test_with_every_hook_off_none_comes_in(self):
         self.write(self.top / '.claude/settings.json', self.hooks({'SessionStart': ('startup', 'echo hi')}))
         self.write(self.top / '.claude/settings.local.json', '{"disableAllHooks": true}')

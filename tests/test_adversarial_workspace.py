@@ -280,7 +280,10 @@ class AdversarialHTTPTests(StorageFixture, unittest.TestCase):
     def request(self, method, route, body=None, headers=None):
         connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
         try:
-            connection.request(method, route, body=body, headers=headers or {})
+            try:
+                connection.request(method, route, body=body, headers=headers or {})
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # refused by its headers and closed before the whole body was sent: the answer is there to read
             response = connection.getresponse()
             return response.status, dict(response.getheaders()), response.read()
         finally:

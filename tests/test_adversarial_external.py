@@ -34,7 +34,7 @@ from workspace import Workspace  # noqa: E402
 from tests.test_api_context import Fixture as ServerFixture  # noqa: E402
 from tests.test_external_paths import Spy, within  # noqa: E402
 
-SECRET = 'sk-ant-api03-SINTETICO-0123456789'
+SECRET = 'canary-SYNTHETIC-0123456789'
 
 
 class Home(unittest.TestCase):
