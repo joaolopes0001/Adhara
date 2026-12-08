@@ -129,7 +129,7 @@ try {
       }
     });
   });
-  // A page on the project, in the theme asked for. The layout says whether the inspector starts open.
+  // The layout says whether the inspector starts open.
   const start = async (toggle, viewport, layout) => {
     const context = await browser.newContext({
       baseURL: url,
