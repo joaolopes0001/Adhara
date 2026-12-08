@@ -82,25 +82,17 @@ test('reference saved on disk: a restarted server compares with the reading of t
     'Leitura salva: 01/10 18:05',
   );
   await expect(page.locator('.changes-origin')).toHaveText('de uma sessão anterior');
-  await expect(page.locator('.changes-origin')).toHaveAttribute(
-    'title',
-    /Carregada do estado do aplicativo/,
-  );
+  // Where it came from is the word itself: no tooltip explains it.
+  await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
-  // The facts are in the collapsed "Sobre a leitura salva", which says "projeto".
-  await expect(page.locator('.changes-about')).toContainText(
-    'também depois de reiniciar o servidor; excluir o projeto a apaga',
-  );
+  // How the saved scan works is in the Help and the user guide, not in the panel.
+  await expect(page.locator('.changes-content details')).toHaveCount(0);
   await expect(page.locator('.changes-content')).not.toContainText('se perde ao reiniciá-lo');
   const relations = page.locator('.changes-section[aria-label="Relações"]');
   await expect(relations.locator('h3')).toContainText('1 adicionada · 1 removida');
   await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
-  await inBothThemes(
-    page,
-    ['.changes-origin', '.changes-times strong', '.changes-about summary'],
-    'reference-persisted',
-  );
+  await inBothThemes(page, ['.changes-origin', '.changes-times strong'], 'reference-persisted');
   // The help text says the reference survives a restart.
   await runMoreAction(page, 'Ajuda');
   await expect(page.locator('.help-content')).toContainText(
@@ -168,15 +160,15 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   );
   // The real server saves it (its state directory is writable): the warnings and the mark go away.
   await adopt.click();
-  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
+  await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
   await expect(adopt).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
-test('a save the state directory refuses: no confirmation, the warning says why, and the next save confirms', async ({
+test('a save the state directory refuses: the warning says why, and the next save clears it', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -196,13 +188,11 @@ test('a save the state directory refuses: no confirmation, the warning says why,
       'Leitura salva não gravada no diretório de estado do aplicativo',
     );
     await expect(page.locator('.changes-origin.unsaved')).toHaveText('não gravada');
-    await expect(page.locator('.changes-confirmation')).toHaveCount(0);
     await expect(page.locator('.changes-content')).not.toContainText('Referência');
   } finally {
     chmodSync(references, 0o700);
   }
   await adopt.click();
-  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
   expect(errors).toEqual([]);

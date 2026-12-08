@@ -87,7 +87,7 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
     'Rascunho da entrada, fora da raiz inspecionada.',
   );
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
 
   await inspector.getByRole('button', { name: 'Evidências', exact: true }).click();
   await inspector

@@ -13,8 +13,6 @@ export type ItemDecorations = {
   folderMarker?: (node: FileNode) => ReactNode;
   /** Items kept in the listing (the class filter); a folder stays while a descendant is kept. */
   include?: (node: FileNode) => boolean;
-  /** Name of the filter that `include` applies, as the summary of the Structure says it. */
-  filterName?: string;
   /** Discreet badge of a map tile: at most one per file; it opens the observations in the inspector. */
   badge?: (node: FileNode) => ReactNode;
 };

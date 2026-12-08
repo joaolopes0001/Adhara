@@ -171,13 +171,6 @@ export function FilterDialog({
               </select>
             </label>
           </div>
-          {draft.kind === 'paths' && (
-            <p>
-              {t(
-                'Union of one shortest path per pair. Intermediate files are included; arrows keep their original direction.',
-              )}
-            </p>
-          )}
           {/* Only with files in it: an empty list is not drawn as an empty box. */}
           {draft.files.length > 0 && (
             <div className="filter-files" aria-label={t('Filter files')}>
@@ -224,7 +217,6 @@ export function FilterDialog({
               >
                 <Plus size={14} />
                 <span className="list-item-text">
-                  <span className="list-item-name">{node.name}</span>
                   <small className="path-tail">
                     <bdi>{shownPath(model, node.path)}</bdi>
                   </small>
@@ -309,26 +301,25 @@ function FilterSummary({
 }) {
   const { t, plural, rich } = useI18n();
   const warnings = result.missing.length + result.disconnected.length;
+  const counts = (
+    <>
+      {plural(result.edges.size, '{count} relation', '{count} relations')} ·{' '}
+      {plural(result.nodes.size, '{count} element', '{count} elements')}
+      {warnings > 0 && ` · ${plural(warnings, '{count} warning', '{count} warnings')}`}
+      {result.limited && ` · ${t('partial result')}`}
+    </>
+  );
+  // Without anything to say below the counts, they stand alone instead of opening an empty box.
+  if (!(result.edges.size === 0 || result.limited || result.reversed.size > 0 || warnings > 0))
+    return (
+      <div className="filter-summary">
+        <p className="filter-summary-counts">{counts}</p>
+      </div>
+    );
   return (
     <details className="filter-summary">
-      <summary>
-        {plural(result.edges.size, '{count} relation', '{count} relations')} ·{' '}
-        {plural(result.nodes.size, '{count} element', '{count} elements')}
-        {warnings > 0 && ` · ${plural(warnings, '{count} warning', '{count} warnings')}`}
-        {result.limited && ` · ${t('partial result')}`}
-      </summary>
+      <summary>{counts}</summary>
       <div>
-        <p>
-          {t('{kind} · {direction}.', {
-            kind: filter.kind === 'paths' ? t('One shortest path per pair') : t('Direct relations'),
-            direction:
-              filter.direction === 'both'
-                ? t('both directions')
-                : filter.direction === 'incoming'
-                  ? t('incoming')
-                  : t('following the arrows'),
-          })}
-        </p>
         {result.edges.size === 0 && <p>{t('No relation found.')}</p>}
         {result.limited && (
           <p>
@@ -372,15 +363,6 @@ function FilterSummary({
             })}
           </p>
         )}
-        {model.issues.some((issue) => ['limit', 'unreadable'].includes(issue.code)) && (
-          <p>{t('Partial scan: a relation may be missing.')}</p>
-        )}
-        <p>{t('Filter files:')}</p>
-        {filter.files.map((path) => (
-          <code className="filter-origin" key={path} title={path}>
-            {shownPath(model, path)}
-          </code>
-        ))}
       </div>
     </details>
   );
@@ -419,7 +401,6 @@ export function FilterMap({
       <header>
         <Filter size={14} />
         <strong>{filter.name}</strong>
-        <span>{isolate ? t('Filtered view') : t('Highlight', { context: 'view' })}</span>
         <button className="icon-button" aria-label={close} title={close} onClick={onClose}>
           <X size={14} />
         </button>

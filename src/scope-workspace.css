@@ -67,12 +67,6 @@
   border-radius: 0;
   flex-shrink: 0;
 }
-.entry-directory-badge {
-  font-size: var(--fs-meta);
-  color: var(--scope-accent);
-  flex-shrink: 0;
-  margin-left: auto;
-}
 @media (max-height: 550px) {
   .scope-pane > .canvas-wrap {
     min-height: 60px;

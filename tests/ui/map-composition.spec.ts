@@ -272,11 +272,11 @@ test('nothing with text or a button lies over a card or over the map out of its 
         await page.getByLabel('Arquivo de origem A').fill(join(root, 'guia.md'));
         await page.getByLabel('Arquivo de destino B').fill(join(root, 'docs/nota-2.md'));
         await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-        await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
+        await expect(page.locator('.trace-summary')).toHaveText(/^\d+ passos?$/);
         await expect(page.locator('.trace-pane .map-controls')).toBeVisible();
         await expect.poll(() => overMaps(page)).toEqual([]);
         await expect.poll(() => cornerProblems(page)).toEqual([]);
-        await page.locator('.trace-clear').click();
+        await page.getByRole('button', { name: 'Limpar caminho', exact: true }).click();
         await page.getByRole('button', { name: 'Caminho', exact: true }).click();
         await page.screenshot({
           path: test.info().outputPath(`folder-map-${size.width}-${theme}.png`),
@@ -735,7 +735,9 @@ test('negative: a filter in front, then two projects one after the other', async
   await expect(page.getByLabel('Incluir convenções de escopo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
   const filter = page.locator('.map-workspace > .filter-pane');
-  await expect(filter.locator('header')).toContainText('Destaque');
+  // The header names the filter; the mode is in its close button.
+  await expect(filter.locator('header')).toContainText('Entrada');
+  await expect(filter.locator('header')).not.toContainText('Destaque');
   await expect(filter.locator('.map-controls')).toBeVisible();
   await filter.locator('.canvas-legend summary').click();
   await expect(filter.locator('.canvas-legend > div')).toContainText('Direção da referência');

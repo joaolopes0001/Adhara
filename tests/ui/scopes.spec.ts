@@ -63,17 +63,18 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page
     .locator('.tree-item')
-    .filter({ hasText: /^researchinstruções próprias$/ })
+    .filter({ hasText: /^research$/ })
     .click();
   await expect(location).toHaveText('research');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.getByText(/Aberta automaticamente/)).toHaveCount(0);
+  // The tree marks no folder with its own instructions: the Structure says it.
   await expect(
     page
       .locator('.tree-item')
-      .filter({ hasText: /^researchinstruções próprias$/ })
+      .filter({ hasText: /^research$/ })
       .locator('small'),
-  ).toHaveAttribute('title', 'Pasta com instruções próprias: CLAUDE.md');
+  ).toHaveCount(0);
   // The inspector of the folder has no action that opens a view of its own.
   await expect(page.locator('.inspector h2')).toHaveText('research');
   await expect(
@@ -158,16 +159,22 @@ test('a folder with its own entry opens in the same view, with paths, history an
     join(child, 'notes/details.md'),
   ].sort();
   expect(await mapOfContext()).toEqual([...without, join(child, 'CLAUDE.md')].sort());
+  // Reler, until the new reading is on the screen.
+  const reread = async () => {
+    const done = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
+    await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+    await done;
+    await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeEnabled();
+  };
   unlinkSync(join(child, 'CLAUDE.md'));
-  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
+  await reread();
   await expect(page.locator('.tree-item').filter({ hasText: /^research$/ })).toBeVisible();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   expect(await mapOfContext()).toEqual(without);
   writeFileSync(join(child, 'CLAUDE.md'), '# Restored child entry\n[Context](context.md)\n');
-  await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  await expect(
-    page.locator('.tree-item').filter({ hasText: /^researchinstruções próprias$/ }),
-  ).toBeVisible();
+  await reread();
+  await expect(page.locator('.tree-item').filter({ hasText: /^research$/ })).toBeVisible();
+  expect(await mapOfContext()).toEqual([...without, join(child, 'CLAUDE.md')].sort());
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(before);
   expect(errors).toEqual([]);

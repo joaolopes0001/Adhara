@@ -15,8 +15,7 @@ import {
   writeTree,
 } from './helpers';
 
-// The screen says only what the model gives: the reader's caveat "não conclusivo" on the line and in the
-// facts, where the reader looked (never a search it did not make), a destination above the opened folder with
+// The screen says only what the model gives: the reader's caveat "não conclusivo" on the line, said once, where the reader looked (never a search it did not make), a destination above the opened folder with
 // its repository and decoded path, the candidates past the inventory, and the counts of the footers and
 // markers. Each case has a control that must not get the caveat or the sentence.
 
@@ -78,10 +77,7 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   // "Leitura parcial" in the bottom bar, in the warning colour, names the cause in its tooltip; the
   // Summary counts the file the limit left out.
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
-  await expect(partialStatus(page)).toHaveAttribute(
-    'title',
-    'Leitura parcial (limite de texto): pode faltar observação.',
-  );
+  await expect(partialStatus(page)).toHaveAttribute('title', 'Leitura parcial (limite de texto)');
   await expectSummaryRow(page, 'scan', 'limit', '1');
 
   // The marker counts the problem only (1), and so do the tooltip and the name; the informative one is
@@ -97,24 +93,22 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
     '1 problema: referência ausente · 1 informativo: nome citado sem arquivo',
   );
 
-  // Inspector: the line says the caveat, the group header does not affirm without it, the facts say it.
+  // Inspector: the line says the caveat; neither the group header nor the facts repeat it.
   await selectFile(page, join(partial, 'orfa.md'));
-  const orphan = await openOccurrence(page, 'órfão · nenhum arquivo o cita');
+  const orphan = await openOccurrence(page, 'órfão');
   await expect(orphan.locator('.file-observation-open')).toContainText(
     'não conclusivo: leitura parcial',
   );
-  await expect(block(page).locator('.observation-group-head strong')).toHaveAttribute(
+  await expect(block(page).locator('.observation-group-head strong')).not.toHaveAttribute(
     'title',
-    /Não conclusivo: leitura parcial\.$/,
+    /Não conclusivo/,
   );
-  await expect(orphan.locator('.diagnosis-inconclusive')).toHaveText(
-    /^Não conclusivo: a leitura deste projeto é parcial/,
-  );
+  await expect(orphan.locator('.occurrence-detail')).not.toContainText(/não conclusivo/i);
   await expect(orphan.locator('.diagnosis-searched')).toHaveText(
     /^Seguiu as referências a partir de 1 ponto de partida do projeto e não chegou aqui\.$/,
   );
 
-  // Audit: the same mark on the line, the caveat in the facts and over the list of the type.
+  // Audit: the same mark on the line, and only there.
   await clickSummary(page, 'scan', 'limit');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
@@ -123,11 +117,9 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await expect(row.locator('.file-observation-open')).toContainText(
     'não conclusivo: leitura parcial',
   );
-  await expect(page.locator('.audit-type-meaning')).toContainText(
-    'Não conclusivo: leitura parcial.',
-  );
+  await expect(page.locator('.audit-type-meaning')).not.toContainText(/não conclusivo/i);
   await openAuditDetail(row);
-  await expect(row.locator('.diagnosis-inconclusive')).toBeVisible();
+  await expect(row.locator('.occurrence-detail')).not.toContainText(/não conclusivo/i);
 
   // The Structure: anywhere on a file's line selects it, as its name does. The folder opens in the mode
   // of its view (the map of the file chosen by the search); its Estrutura is one switch away.
@@ -147,13 +139,12 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await expect(summaryTool(page)).toBeVisible();
   await expect(partialStatus(page)).toHaveCount(0);
   await selectFile(page, join(complete, 'orfa.md'));
-  const sure = await openOccurrence(page, 'órfão · nenhum arquivo o cita');
+  const sure = await openOccurrence(page, 'órfão');
   await expect(sure.locator('.file-observation-open')).not.toContainText('não conclusivo');
   await expect(block(page).locator('.observation-group-head strong')).not.toHaveAttribute(
     'title',
     /Não conclusivo/,
   );
-  await expect(sure.locator('.diagnosis-inconclusive')).toHaveCount(0);
   expect(errors).toEqual([]);
   await close();
 });
@@ -512,7 +503,7 @@ test('observation facts: a reading cut by the inventory limit (mocked): "./" pas
   await expectSummaryRow(page, 'scan', 'inventory', '3.739');
   await expect(page.locator('.explorer-footer')).toHaveCount(0);
 
-  await page.locator('.error-banner').getByRole('button', { name: 'Ver limites' }).click();
+  await clickSummary(page, 'scan', 'inventory');
   // The limit of the inventory in its numbers, and the facts do not repeat the line.
   await showAudit(page, 'Avisos', 'limit');
   const limit = auditRow(page, 'Limite de 6.666 itens por projeto');
@@ -661,7 +652,7 @@ test('observation facts: in Alterações, a new observation that is not conclusi
   await page.getByRole('button', { name: 'Alterações', exact: true }).first().click();
   const rows = page.locator('.changes-section[aria-label="Observações"] .change-row');
   await expect(rows.filter({ hasText: 'orfa.md' })).toContainText(
-    'órfão · nenhum arquivo o cita · não conclusivo: leitura parcial',
+    'órfão · não conclusivo: leitura parcial',
   );
   // Control: an observation that is not about reachability (the limit of the big text) has no caveat.
   const others = rows.filter({ hasNotText: 'órfão' });

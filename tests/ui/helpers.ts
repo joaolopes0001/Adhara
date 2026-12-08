@@ -367,9 +367,11 @@ export async function scanCounts(page: Page) {
 export async function scanDone(page: Page) {
   await expect(page.locator('.status-bar')).not.toContainText('Lendo arquivos…');
 }
-/** Checks the line above the Scan tab ("Leitura de hoje, 10:00 · 2 projetos abertos · somente leitura"), then closes it. */
-export async function expectSummaryMode(page: Page, text: string | RegExp) {
+/** Checks that the Summary counts `count` open projects: its selector offers each one after "Todos os projetos", then closes it. */
+export async function expectSummaryProjects(page: Page, count: number) {
   await openSummary(page, 'scan');
-  await expect(page.locator('.summary-content .summary-meta')).toContainText(text);
+  const select = page.getByRole('combobox', { name: 'Projeto do resumo' });
+  if (count > 1) await expect(select.locator('option')).toHaveCount(count + 1);
+  else await expect(select).toHaveCount(0);
   await closeSummary(page);
 }

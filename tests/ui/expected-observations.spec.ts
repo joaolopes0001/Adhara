@@ -164,7 +164,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(chips.getByRole('button', { name: /^Com observações/ })).toHaveText(
       'Com observações · 1',
     );
-    await expectUnresolved(page, '2', 'destino escrito sem arquivo');
+    await expectUnresolved(page, '2', '');
     await expect(expectedSection).toHaveCount(0);
 
     // Two references on the same line: the accessible name of each line says code and destination; the
@@ -187,7 +187,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(form.getByLabel('Motivo (opcional)')).toBeFocused();
     // 500 characters counted as the server counts them (code points): an emoji is one.
     await form.getByLabel('Motivo (opcional)').fill('😀'.repeat(501));
-    await expect(form).toContainText('500/500');
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('😀'.repeat(500));
     // No sentence beyond the field: that the CLI keeps reporting it is in the user guide.
     await expect(form.locator('p')).toHaveCount(0);
@@ -200,15 +199,13 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     // 1. Mark with a reason: out of the main list and the counts, into "Esperadas" (collapsed).
     await markRelatorio.click();
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('');
+    // The field alone: no example in it and no count of characters.
+    await expect(form.getByLabel('Motivo (opcional)')).not.toHaveAttribute('placeholder', /.*/);
     await form.getByLabel('Motivo (opcional)').fill('Criado pelo agente durante a execução');
-    await expect(form).toContainText('37/500');
+    await expect(form).not.toContainText('/500');
     // No sentence about the CLI under the field.
     await expect(form).not.toContainText('aae');
-    await inBothThemes(
-      page,
-      ['.expected-form label', '.expected-form-field small'],
-      'expected-form',
-    );
+    await inBothThemes(page, ['.expected-form label'], 'expected-form');
     await form.getByRole('button', { name: 'Marcar como esperada', exact: true }).click();
     await expect(form).toHaveCount(0);
     await expect(audit.locator('.audit-expected-status')).toHaveText(
@@ -225,16 +222,11 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await openSummary(page, 'references');
     const unresolved = summaryRow(page, 'unresolved');
     await expect(unresolved.locator('.summary-number')).toHaveText('1');
-    await expect(unresolved.locator('.summary-detail')).toHaveText(
-      'destino escrito sem arquivo · +1 esperado',
-    );
-    // The Summary's link opens the unresolved references; its note says why the count went down.
+    await expect(unresolved.locator('.summary-detail')).toHaveText('+1 esperado');
+    // The Summary's link opens the unresolved references; why the count went down is in the user guide.
     await footer.click();
-    const note = audit.locator('.unresolved-note');
-    await expect(note).toContainText('Resumo: 1 destino distinto');
-    await expect(note).toContainText(
-      '1 destino cujas referências foram todas marcadas como esperadas fica fora da contagem',
-    );
+    await expect(audit.locator('.unresolved-note')).toHaveCount(0);
+    await expect(audit).not.toContainText('fica fora da contagem');
     await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
     await page.getByLabel('Tipo de observação').selectOption('');
     await expect(total).toHaveText('Todas 5');
@@ -300,8 +292,9 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       'aria-expanded',
       'true',
     );
+    // The group says "marked as expected": the note keeps the date, the reason and the undo.
     await expect(block.locator('.file-observation.expected .expected-note')).toHaveText(
-      /^Marcada como esperada em \d{2}\/\d{2}\/\d{4} \(sem motivo\)Desmarcar$/,
+      /^\d{2}\/\d{2}\/\d{4} \(sem motivo\)Desmarcar$/,
     );
     // Still explained after marking; for a plain file the declaration, opened on click, says why none fits.
     await expect(block.locator('.diagnosis-scope')).toHaveCount(0);
@@ -328,7 +321,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       'CLAUDE.md:6',
     );
     await expect(orphans).toHaveCount(0);
-    await expectUnresolved(page, '1', 'destino escrito sem arquivo · +1 esperado');
+    await expectUnresolved(page, '1', '+1 esperado');
 
     // A new observation marked as expected is "esperada" in Alterações, in the neutral tone.
     writeFileSync(claude, readFileSync(claude, 'utf8') + '[Novo](out/novo.md)\n');
@@ -349,7 +342,9 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(novo.locator('.change-tag')).toHaveClass(/expected/);
     await expect(novo).toContainText('marcada como esperada em');
     await expect(novo).toContainText('Saída do agente');
-    await expect(changes.locator('h3')).toContainText('0 novas · 1 esperada');
+    // A term at zero is not written.
+    await expect(changes.locator('h3')).toContainText('1 esperada');
+    await expect(changes.locator('h3')).not.toContainText('0 novas');
     const fileSection = page.locator('.changes-section[aria-label="Arquivos"]');
     const color = (locator: Locator) =>
       locator.evaluate((element) => getComputedStyle(element).color);
@@ -373,7 +368,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     ).toBeVisible();
     await expect(expectedSection.locator('summary')).toContainText('Esperadas (2)');
     await expect(orphans.locator('summary')).toContainText('Marcações sem observação (1)');
-    await expectUnresolved(page, '2', 'destino escrito sem arquivo · +1 esperado');
+    await expectUnresolved(page, '2', '+1 esperado');
     // Reopened after visiting Alterações (or the Summary): the sections start collapsed again; the counts in the header
     // (expected apart from the marks without observation) open them and scroll to them.
     await expect(orphans).not.toHaveAttribute('open', /.*/);
@@ -394,7 +389,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
         '.expected-note',
         '.expected-note q',
         '.audit-orphan small',
-        '.expected-chip',
       ],
       'expected-sections',
     );
@@ -426,13 +420,13 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(summary).toContainText('1 esperada');
     await expect(summary).not.toContainText('sem observação correspondente');
     // The Summary counts the target again at once, before any new reading.
-    await expectUnresolved(page, '3', 'destino escrito sem arquivo');
+    await expectUnresolved(page, '3', '');
     // The confirmation speaks of this reading: an edit on disk and a new reading clear it.
     await expect(audit.locator('.audit-expected-status')).toContainText('Marcação removida');
     writeFileSync(join(root, 'notas/nova.md'), '# Nova\n');
     await reread();
     await expect(audit.locator('.audit-expected-status')).toHaveCount(0);
-    await expectUnresolved(page, '3', 'destino escrito sem arquivo');
+    await expectUnresolved(page, '3', '');
 
     // 5. Restart the server with the same state: the mark is still there.
     await stopServer(server.child);
@@ -445,7 +439,15 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expectedSection.locator('summary').click();
     await expect(expectedSection.locator('.audit-expected-item')).toHaveCount(1);
     await expect(expectedSection.locator('.audit-expected-item')).toContainText('notas/solto.md');
-    await expect(expectedSection.locator('.expected-note')).toContainText('(sem motivo)');
+    // In the section of the expected ones each line says when it was marked, and nothing about a missing
+    // reason.
+    await expect(expectedSection.locator('.expected-note')).toContainText(
+      'Marcada como esperada em',
+    );
+    await expect(expectedSection.locator('.expected-note')).not.toContainText('sem motivo');
+    // The line itself does not say "esperada" again: the section does.
+    await expect(expectedSection.locator('.audit-row.expected')).not.toContainText('esperada');
+    await expect(expectedSection.locator('.audit-row.expected svg')).toHaveCount(1);
     await expect(treeRow(solto).locator('.observation-marker')).toHaveCount(0);
 
     // The declared-scope snippet: for a missing destination, never for an ambiguity.

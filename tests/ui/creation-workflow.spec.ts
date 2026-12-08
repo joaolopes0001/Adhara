@@ -24,10 +24,19 @@ test('creation workflow: changing a proposal during slow review cannot authorize
   await runProjectsAction(page, 'Nova arquitetura');
   await page.getByLabel('Pasta pai').fill(parent);
   await page.getByLabel('Nome da nova pasta').fill('orion-original');
+  // The form says files, as the rest of the Portuguese pack, never "nós".
+  await expect(page.locator('.create-form .section-heading h3')).toHaveText([
+    'Arquivos',
+    'Relações',
+  ]);
+  await expect(page.locator('.create-form .section-heading button')).toHaveText([
+    'Adicionar arquivo',
+    'Conectar arquivos',
+  ]);
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await expect.poll(() => reviewed).toBe(true);
   await page.getByLabel('Nome da nova pasta').fill('orion-revisado');
-  await page.getByLabel('Nome do nó 1', { exact: true }).fill('auditor');
+  await page.getByLabel('Nome do arquivo 1', { exact: true }).fill('auditor');
   release();
   await expect(page.getByRole('alert')).toContainText('Revise');
   await expect(page.getByRole('button', { name: 'Criar e abrir' })).toHaveCount(0);
@@ -44,7 +53,7 @@ test('creation workflow: changing a proposal during slow review cannot authorize
     'AGENTS.md',
     'CLAUDE.md',
   ]);
-  await expect(page.locator('.modal-footer')).toContainText('5 arquivos');
+  await expect(page.locator('.modal-footer')).not.toContainText('5 arquivos');
   expect(readdirSync(parent)).toEqual([]);
   await page.getByRole('button', { name: 'Criar e abrir' }).click();
   await expect(page.locator('.tree-root').filter({ hasText: 'orion-revisado' })).toBeVisible();
@@ -77,7 +86,7 @@ test('creation workflow: removing the previously previewed file keeps the next r
     .click();
   await expect(page.locator('.blueprint pre')).toContainText('# regras');
   await page.getByRole('button', { name: 'Voltar', exact: true }).click();
-  await page.getByRole('button', { name: 'Remover nó 3', exact: true }).click();
+  await page.getByRole('button', { name: 'Remover arquivo 3', exact: true }).click();
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await expect(page.locator('.blueprint pre')).toContainText('# orion');
   await expect(page.locator('.blueprint nav button.active')).toHaveText('AGENTS.md');
@@ -108,10 +117,10 @@ test('creation workflow: the description becomes the Map line and an empty one b
   await openCreation(page);
   await page.getByLabel('Pasta pai').fill(parent);
   await page.getByLabel('Nome da nova pasta').fill('orion');
-  await expect(page.getByLabel('Descrição do nó 1', { exact: true })).toHaveValue(
+  await expect(page.getByLabel('Descrição do arquivo 1', { exact: true })).toHaveValue(
     'o que este agente faz e o que entrega; abra ao assumir este papel.',
   );
-  await expect(page.getByLabel('Descrição do nó 1', { exact: true })).toHaveAttribute(
+  await expect(page.getByLabel('Descrição do arquivo 1', { exact: true })).toHaveAttribute(
     'placeholder',
     'Quando abrir',
   );
@@ -124,12 +133,12 @@ test('creation workflow: the description becomes the Map line and an empty one b
     'assistente',
   );
   await page
-    .getByLabel('Descrição do nó 2', { exact: true })
+    .getByLabel('Descrição do arquivo 2', { exact: true })
     .fill('  decisões do projeto; leia antes de decidir de novo.  ');
-  await page.getByLabel('Descrição do nó 3', { exact: true }).fill('');
+  await page.getByLabel('Descrição do arquivo 3', { exact: true }).fill('');
   // Renaming keeps the description of its file.
-  await page.getByLabel('Nome do nó 2', { exact: true }).fill('memoria');
-  await expect(page.getByLabel('Descrição do nó 2', { exact: true })).toHaveValue(
+  await page.getByLabel('Nome do arquivo 2', { exact: true }).fill('memoria');
+  await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(
     '  decisões do projeto; leia antes de decidir de novo.  ',
   );
   const request = page.waitForRequest('**/api/blueprint');
@@ -142,8 +151,9 @@ test('creation workflow: the description becomes the Map line and an empty one b
     '',
   ]);
   await expect(page.locator('.blueprint nav button.active')).toHaveText('AGENTS.md');
-  // The review shows the count alone, and does not repeat the subtitle of the form.
-  await expect(page.locator('.modal-footer > span')).toHaveText('5 arquivos');
+  // The review lists the files, without a count under them, and the form had no subtitle.
+  await expect(page.locator('.blueprint nav button')).toHaveCount(5);
+  await expect(page.locator('.modal-footer > span')).toHaveText('');
   await expect(page.getByRole('dialog')).not.toContainText('Cada nó vira um arquivo');
   const preview = page.locator('.blueprint pre');
   await expect(preview).toContainText('## Mapa');
@@ -188,16 +198,15 @@ test('creation workflow: the starter text follows the interface language', async
   await expect(dialog.getByLabel('Relation 2 target').locator('option:checked')).toHaveText(
     'assistant',
   );
-  await expect(dialog).toContainText(
-    'Each file below is created on disk; each relation becomes a Markdown link.',
-  );
+  await expect(dialog).not.toContainText('Each file below is created on disk');
   // A new file starts without a description; the placeholder names the field.
   await dialog.getByRole('button', { name: 'Add file' }).click();
   await expect(dialog.getByLabel('File 4 description', { exact: true })).toHaveValue('');
   const request = page.waitForRequest('**/api/blueprint');
   await dialog.getByRole('button', { name: 'Review files' }).click();
   expect((await request).postDataJSON().language).toBe('en');
-  await expect(page.locator('.modal-footer > span')).toHaveText('6 files');
+  await expect(page.locator('.blueprint nav button')).toHaveCount(6);
+  await expect(page.locator('.modal-footer > span')).toHaveText('');
   await expect(dialog).not.toContainText('Each file below');
   const preview = page.locator('.blueprint pre');
   await expect(preview).toContainText('## Map');
@@ -221,24 +230,24 @@ test('creation workflow: a refused description keeps the form and creates nothin
   await page.getByLabel('Pasta pai').fill(parent);
   await page.getByLabel('Nome da nova pasta').fill('orion');
   const refused = 'leia `memory/x.md` antes';
-  await page.getByLabel('Descrição do nó 2', { exact: true }).fill(refused);
+  await page.getByLabel('Descrição do arquivo 2', { exact: true }).fill(refused);
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await expect(page.getByRole('alert')).toContainText('Descrição de contexto');
   await expect(page.getByRole('alert')).toContainText('crase');
   await expect(page.getByRole('button', { name: 'Criar e abrir' })).toHaveCount(0);
-  await expect(page.getByLabel('Descrição do nó 2', { exact: true })).toHaveValue(refused);
+  await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(refused);
   await expect(page.getByLabel('Nome da nova pasta')).toHaveValue('orion');
   expect(readdirSync(parent)).toEqual([]);
   // The field takes one line: a pasted line break does not reach the request.
-  await page.getByLabel('Descrição do nó 2', { exact: true }).fill('');
-  await page.getByLabel('Descrição do nó 2', { exact: true }).focus();
+  await page.getByLabel('Descrição do arquivo 2', { exact: true }).fill('');
+  await page.getByLabel('Descrição do arquivo 2', { exact: true }).focus();
   await page.keyboard.insertText('decisões em vigor;\nleia antes de mudar.');
-  await expect(page.getByLabel('Descrição do nó 2', { exact: true })).not.toHaveValue(/\n/);
+  await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).not.toHaveValue(/\n/);
   // A pasted tab becomes a space too, instead of a refusal from the server.
-  await page.getByLabel('Descrição do nó 3', { exact: true }).fill('');
-  await page.getByLabel('Descrição do nó 3', { exact: true }).focus();
+  await page.getByLabel('Descrição do arquivo 3', { exact: true }).fill('');
+  await page.getByLabel('Descrição do arquivo 3', { exact: true }).focus();
   await page.keyboard.insertText('regras\tem vigor');
-  await expect(page.getByLabel('Descrição do nó 3', { exact: true })).toHaveValue(
+  await expect(page.getByLabel('Descrição do arquivo 3', { exact: true })).toHaveValue(
     'regras em vigor',
   );
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
@@ -252,28 +261,33 @@ test('creation workflow: tab order runs through each file, and removing a file k
 }) => {
   await page.goto('/');
   await openCreation(page);
-  await page.getByLabel('Nome do nó 1', { exact: true }).focus();
-  for (const label of ['Tipo do nó 1', 'Descrição do nó 1', 'Remover nó 1', 'Nome do nó 2']) {
+  await page.getByLabel('Nome do arquivo 1', { exact: true }).focus();
+  for (const label of [
+    'Tipo do arquivo 1',
+    'Descrição do arquivo 1',
+    'Remover arquivo 1',
+    'Nome do arquivo 2',
+  ]) {
     await page.keyboard.press('Tab');
     await expect(page.getByLabel(label, { exact: true })).toBeFocused();
   }
-  await page.getByRole('button', { name: 'Adicionar nó' }).click();
-  await page.getByLabel('Descrição do nó 4', { exact: true }).fill('quarto');
+  await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
+  await page.getByLabel('Descrição do arquivo 4', { exact: true }).fill('quarto');
   // Removing a file in the middle keeps the descriptions of the others with their files.
-  await page.getByRole('button', { name: 'Remover nó 2', exact: true }).click();
-  await expect(page.getByLabel('Nome do nó 2', { exact: true })).toHaveValue('regras');
-  await expect(page.getByLabel('Descrição do nó 2', { exact: true })).toHaveValue(
+  await page.getByRole('button', { name: 'Remover arquivo 2', exact: true }).click();
+  await expect(page.getByLabel('Nome do arquivo 2', { exact: true })).toHaveValue('regras');
+  await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(
     'regras que o trabalho deve seguir; leia antes de concluir uma tarefa.',
   );
-  await expect(page.getByLabel('Descrição do nó 3', { exact: true })).toHaveValue('quarto');
-  await expect(page.getByRole('button', { name: 'Remover nó 2', exact: true })).toBeFocused();
+  await expect(page.getByLabel('Descrição do arquivo 3', { exact: true })).toHaveValue('quarto');
+  await expect(page.getByRole('button', { name: 'Remover arquivo 2', exact: true })).toBeFocused();
   // Removing the last one moves the focus to the button that took its place.
-  await page.getByRole('button', { name: 'Remover nó 3', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Remover nó 2', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Remover arquivo 3', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Remover arquivo 2', exact: true })).toBeFocused();
   // With one file left its button is disabled, and the focus goes to the name.
-  await page.getByRole('button', { name: 'Remover nó 2', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Remover nó 1', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('Nome do nó 1', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Remover arquivo 2', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Remover arquivo 1', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Nome do arquivo 1', { exact: true })).toBeFocused();
 });
 
 for (const theme of ['dark', 'light'])
@@ -288,7 +302,8 @@ for (const theme of ['dark', 'light'])
       await page.setViewportSize(size);
       await page.goto('/');
       await openCreation(page);
-      for (let n = 4; n <= 8; n++) await page.getByRole('button', { name: 'Adicionar nó' }).click();
+      for (let n = 4; n <= 8; n++)
+        await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
       const facts = await page.evaluate(() => {
         const boxes = Array.from(document.querySelectorAll<HTMLElement>('.primitive-file'));
         const form = document.querySelector<HTMLElement>('.create-form')!;
@@ -344,11 +359,11 @@ for (const theme of ['dark', 'light'])
       await page.goto('/');
       await openCreation(page);
       for (let n = 4; n <= files; n++)
-        await page.getByRole('button', { name: 'Adicionar nó' }).click();
+        await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
       await page.getByRole('button', { name: 'Revisar arquivos' }).click();
       await expect(page.locator('.blueprint pre')).toContainText('# minha-arquitetura');
       // The review area gives up height: the dialog itself does not scroll, and the footer, with
-      // the count and both buttons, is in view without scrolling; the list and the text scroll inside.
+      // both buttons, is in view without scrolling; the list and the text scroll inside.
       expect(
         await page.locator('.modal').evaluate((modal) => ({
           scroll: modal.scrollHeight - modal.clientHeight,
@@ -357,8 +372,9 @@ for (const theme of ['dark', 'light'])
       ).toEqual({ scroll: 0, top: 0 });
       for (const name of ['Voltar', 'Criar e abrir'])
         await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(page.locator('.modal-footer > span')).toBeInViewport({ ratio: 1 });
-      await expect(page.locator('.modal-footer > span')).toContainText(`${files + 2} arquivos`);
+      // No count in the footer: the list beside the text shows every file.
+      await expect(page.locator('.modal-footer > span')).toHaveText('');
+      await expect(page.locator('.blueprint nav button')).toHaveCount(files + 2);
       if (files === 8)
         expect(
           await page
@@ -395,7 +411,7 @@ test('creation workflow: renaming a file through the name of another moves no re
 }) => {
   await page.goto('/');
   await openCreation(page);
-  const name = (n: number) => page.getByLabel(`Nome do nó ${n}`, { exact: true });
+  const name = (n: number) => page.getByLabel(`Nome do arquivo ${n}`, { exact: true });
   const start = ['assistente reads contexto', 'regras governs assistente'];
   // Typing assistente2 over regras passes through "assistente".
   await name(3).fill('');
@@ -435,7 +451,7 @@ test('creation workflow: renaming a file through the name of another moves no re
   await expect(page.getByLabel('Destino da relação 2').locator('option:checked')).toHaveText(
     'guia',
   );
-  await page.getByRole('button', { name: 'Remover nó 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Remover arquivo 2', exact: true }).click();
   expect(await reviewedRelations(page)).toEqual(['regras governs guia']);
 });
 
@@ -491,7 +507,7 @@ for (const files of [8, 40])
     await page.goto('/');
     await openCreation(page);
     for (let n = 4; n <= files; n++)
-      await page.getByRole('button', { name: 'Adicionar nó' }).click();
+      await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
     await page.getByRole('button', { name: 'Revisar arquivos' }).click();
     const nav = page.locator('.blueprint nav');
     const active = nav.locator('button.active');

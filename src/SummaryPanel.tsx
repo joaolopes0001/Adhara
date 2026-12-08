@@ -283,24 +283,6 @@ export function SummaryContent({
             time: formatDate(at, 'time'),
           })
       : '';
-    const editingOn = model.roots.filter((root) => model.editing[root.path]);
-    const mode = only
-      ? model.editing[only.path]
-        ? t('editing on')
-        : t('read-only')
-      : !editingOn.length
-        ? t('read-only')
-        : editingOn.length === 1
-          ? t('editing on in {project}', { project: editingOn[0].name })
-          : plural(
-              editingOn.length,
-              'editing on in {count} project',
-              'editing on in {count} projects',
-            );
-    const state = t('{projects} · {mode}', {
-      projects: plural(model.roots.length, '{count} project open', '{count} projects open'),
-      mode,
-    });
     const extensions = facts.extensions.slice(0, EXTENSIONS_SHOWN).map((item) =>
       t('{extension} {count}', {
         extension: item.extension || t('no extension'),
@@ -331,8 +313,9 @@ export function SummaryContent({
         {
           key: 'limit',
           name: t('Not read', { context: 'files' }),
-          detail:
-            facts.limitedBy.length === 1 && facts.limitedBy[0] === 'size'
+          detail: !facts.limited
+            ? undefined
+            : facts.limitedBy.length === 1 && facts.limitedBy[0] === 'size'
               ? t('larger than the size limit')
               : facts.limitedBy.length === 1
                 ? t('beyond the text budget of the scan')
@@ -346,7 +329,6 @@ export function SummaryContent({
               {
                 key: 'unreadable',
                 name: t('Read failures'),
-                detail: t('failed to open, list or decode'),
                 number: formatNumber(facts.failed),
                 tone: 'warning' as const,
                 onSelect: () => onLimits('unreadable'),
@@ -373,7 +355,6 @@ export function SummaryContent({
             {
               key: 'unlisted',
               name: t('Listing failures'),
-              detail: t('failed to open, list or decode'),
               number: formatNumber(facts.unlisted),
               tone: 'warning' as const,
               onSelect: () => onLimits('unreadable'),
@@ -385,7 +366,6 @@ export function SummaryContent({
             {
               key: 'inventory',
               name: t('Items not listed'),
-              detail: t('item limit of the scan'),
               number: cut.atLeast
                 ? t('at least {count}', { count: cut.omitted })
                 : formatNumber(cut.omitted),
@@ -397,20 +377,15 @@ export function SummaryContent({
       {
         key: 'symlinks',
         name: t('Symlinks'),
-        detail: t('listed, not followed'),
         number: formatNumber(facts.symlinks),
       },
     ].filter((row) => row.number !== formatNumber(0));
     return (
       <>
-        <p className="summary-meta">{when ? t('{when} · {mode}', { when, mode: state }) : state}</p>
+        {when && <p className="summary-meta">{when}</p>}
         <Block
           id="files"
-          title={
-            only
-              ? t('Files listed in {project}', { project: only.name })
-              : t('Files listed in the open projects')
-          }
+          title={t('Files listed')}
           number={formatNumber(facts.listed)}
           rows={files}
         />
@@ -440,16 +415,9 @@ export function SummaryContent({
         key: 'unresolved',
         name: t('Targets not found'),
         detail: facts.expected
-          ? plural(
-              facts.expected,
-              'written target with no file · +{count} expected',
-              'written target with no file · +{count} expected',
-            )
-          : t('written target with no file'),
+          ? plural(facts.expected, '+{count} expected', '+{count} expected')
+          : undefined,
         number: formatNumber(facts.notFound),
-        title: t(
-          'Opens in the Audit the references without a target found (missing, names without a file and ambiguous), with file and line.',
-        ),
         onSelect: facts.notFound || facts.expected ? onUnresolved : undefined,
       },
       ...(relationsCut?.complete === false
@@ -467,16 +435,7 @@ export function SummaryContent({
     ].filter((row) =>
       row.key === 'unresolved' ? facts.notFound || facts.expected : row.number !== formatNumber(0),
     );
-    const blocks = [
-      <Block
-        key="project"
-        id="project-references"
-        title={
-          only ? t('In the project {project}', { project: only.name }) : t('In the open projects')
-        }
-        rows={project}
-      />,
-    ];
+    const blocks = [<Block key="project" id="project-references" rows={project} />];
     // The folder of the view, when it is of the project shown.
     const folderNode = folder ? nodes.get(folder) : undefined;
     if (
@@ -592,9 +551,7 @@ export function SummaryContent({
             {
               key: 'arrive',
               name: t('Arrive from outside'),
-              detail: arriveWords
-                ? t('written in other files · {places}', { places: arriveWords })
-                : t('written in other files'),
+              detail: arriveWords,
               number: formatNumber(totals.inbound),
               ...(arriving.length
                 ? { expanded: !!open[arriveKey], onToggle: () => toggle(arriveKey) }
@@ -672,11 +629,15 @@ export function SummaryContent({
 export function SummaryPopover({
   anchor,
   title,
+  heading = title,
   onClose,
   children,
 }: {
   anchor: RefObject<HTMLButtonElement | null>;
+  /** The whole title, the name of the box. */
   title: string;
+  /** The title on screen, when the project selector already says the project. */
+  heading?: string;
   onClose: (focus: boolean) => void;
   children: ReactNode;
 }) {
@@ -731,7 +692,7 @@ export function SummaryPopover({
       onBlur={leave}
     >
       <div className="summary-popover-title">
-        <strong>{title}</strong>
+        <strong>{heading}</strong>
       </div>
       {children}
     </div>

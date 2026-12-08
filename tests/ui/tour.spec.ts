@@ -24,21 +24,19 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const TEXTS = {
   en: {
-    explorer: 'Explorer: shows or hides the tree of folders and files.',
-    'view-mode': 'Structure lists folders and files; Map draws the references between them.',
+    'view-mode':
+      'Structure lists folders and files; Map draws the references between them; Context, what each harness loads.',
     tools:
       'Trace: a path between two files. Audit: the observations. Changes: since the saved scan. Filters: files on the map.',
-    status:
-      'Summary: what the scan read (Scan) and the References. What each harness loads is in the Context view.',
+    status: 'Summary: what the scan read (Scan) and the References.',
     more: 'More: panels, theme, language, Quick tour and Help.',
   },
   pt: {
-    explorer: 'Explorador: mostra ou recolhe a árvore de pastas e arquivos.',
-    'view-mode': 'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles.',
+    'view-mode':
+      'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles; Contexto, o que cada harness carrega.',
     tools:
       'Caminho: entre dois arquivos. Auditoria: as observações. Alterações: desde a leitura salva. Filtros: arquivos no mapa.',
-    status:
-      'Resumo: o que a leitura leu (Leitura) e as Referências. O que cada harness carrega está na vista Contexto.',
+    status: 'Resumo: o que a leitura leu (Leitura) e as Referências.',
     more: 'Mais: painéis, tema, idioma, Tour rápido e Ajuda.',
   },
 } as const;
@@ -50,7 +48,7 @@ type Step = keyof (typeof TEXTS)['en'];
  */
 async function expected(page: Page, lang: 'en' | 'pt' = 'en', absent: Step[] = []) {
   const status = await page.locator('[data-tour="status"]').first().isVisible();
-  return (['explorer', 'view-mode', 'tools', 'status', 'more'] as const)
+  return (['view-mode', 'tools', 'status', 'more'] as const)
     .filter((id) => (id !== 'status' || status) && !absent.includes(id))
     .map((id) => [id, TEXTS[lang][id]] as const);
 }
@@ -264,7 +262,9 @@ test('the steps: in the order of the window, the cutout on each control, Previou
   await expect(card(page)).toHaveAttribute('role', 'dialog');
   await expect(card(page)).toHaveAttribute('aria-modal', 'true');
   await expect(card(page)).toHaveAccessibleName('Quick tour');
-  await expect(card(page)).toHaveAccessibleDescription(`${TEXTS.en.explorer} 1 of ${steps.length}`);
+  await expect(card(page)).toHaveAccessibleDescription(
+    `${TEXTS.en['view-mode']} 1 of ${steps.length}`,
+  );
   // Four dimmed rectangles and the clear cutout, all hidden from reading aloud.
   await expect(page.locator('.tour-shade')).toHaveCount(5);
   await expect(page.locator('.tour-shade:not([aria-hidden="true"])')).toHaveCount(0);
@@ -333,7 +333,7 @@ test('every name in bold on a card is a control of the window today: the tools, 
     await page.locator('.app-header').getByRole('button', { name: more, exact: true }).click();
     const items = await page.getByRole('menuitem').allTextContents();
     await page.keyboard.press('Escape');
-    // A button with only an icon is named by its label (the Explorer).
+    // A button with only an icon is named by its label.
     const buttons = await page
       .locator('button:visible')
       .evaluateAll((list) =>
@@ -432,12 +432,12 @@ test('Done, Skip and Esc count as seen: the tour does not come back, the focus g
   await enterProject(page);
   await expect(card(page)).toBeVisible();
   await primary(page).click();
-  await expect(card(page)).toHaveAttribute('data-step', 'view-mode');
+  await expect(card(page)).toHaveAttribute('data-step', 'tools');
   await page.reload();
   expect(await stored(page)).toBeNull();
   await enterProject(page);
   await expect(card(page)).toBeVisible();
-  await expect(card(page)).toHaveAttribute('data-step', 'explorer');
+  await expect(card(page)).toHaveAttribute('data-step', 'view-mode');
   await card(page).getByRole('button', { name: 'Skip' }).click();
   expect(await stored(page)).toBe('seen');
   await page.evaluate(() => localStorage.setItem('aae-tour', 'anything'));
@@ -532,7 +532,7 @@ test('in Portuguese and in both themes: the names of the card, its text readable
         return 'rgb(255, 255, 255)';
       };
       const tour = document.querySelector('.tour-card')!;
-      const control = [...document.querySelectorAll('[data-tour="view-mode"]')]
+      const control = [...document.querySelectorAll('[data-tour="tools"]')]
         .map((element) => element.getBoundingClientRect())
         .find((rect) => rect.width > 0)!;
       const bar = document.querySelector('.app-header')!.getBoundingClientRect();
@@ -565,8 +565,7 @@ test('the window takes no clicks while the tour is on, the control in the cutout
 }) => {
   const close = await enter(page, project());
   const steps = await expected(page);
-  await primary(page).click();
-  await onStep(page, steps, 1);
+  await onStep(page, steps, 0);
   const map = page.locator('#top-view-mode').getByRole('button', { name: /^Map of / });
   const box = (await map.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -575,7 +574,7 @@ test('the window takes no clicks while the tour is on, the control in the cutout
   const row = (await file.boundingBox())!;
   await page.mouse.click(row.x + 10, row.y + row.height / 2);
   await expect(page.locator('.inspector')).toHaveCount(0);
-  await onStep(page, steps, 1);
+  await onStep(page, steps, 0);
   await expect(primary(page)).toBeFocused();
   // A click on the card's text keeps the focus in the card.
   await card(page).locator('p').click();
@@ -808,7 +807,7 @@ test('while the tour is on the shortcuts of the window do nothing: Ctrl+B, Ctrl+
   // What each shortcut would change: the explorer, its search, the place (Alt+← goes back to Home).
   const window = () =>
     page.evaluate(() => ({
-      explorer: document.querySelector('[data-tour="explorer"]')?.getAttribute('aria-pressed'),
+      explorer: document.querySelector('.explorer-toggle')?.getAttribute('aria-pressed'),
       home: !!document.querySelector('.home-list'),
       place: document.querySelector('.breadcrumbs [aria-current="location"]')?.textContent,
       search: document.activeElement?.id === 'workspace-search',
@@ -818,7 +817,7 @@ test('while the tour is on the shortcuts of the window do nothing: Ctrl+B, Ctrl+
   await primary(page).click();
   await expect(primary(page)).toBeFocused();
   const before = await window();
-  expect(before).toMatchObject({ home: false, search: false, step: 'view-mode' });
+  expect(before).toMatchObject({ home: false, search: false, step: 'tools' });
   for (const key of ['Control+b', 'Control+k', 'Alt+ArrowLeft', 'Alt+ArrowRight']) {
     await page.keyboard.press(key);
     // Past the explorer's slide and the frame in which Ctrl+K would focus the search.
@@ -919,8 +918,7 @@ test('a step whose control is not on the screen is skipped: two projects, the co
   await page.getByLabel('Target file B').fill(join(gama, 'docs/guide.md'));
   const steps = await expected(page);
   await quickTour(page);
-  await primary(page).click();
-  await onStep(page, steps, 1);
+  await onStep(page, steps, 0);
   expect(
     await page.evaluate(() => {
       const cutout = document.querySelector('.tour-cutout')!.getBoundingClientRect();
@@ -939,7 +937,7 @@ test('a step whose control is not on the screen is skipped: two projects, the co
   await expect(page.getByRole('region', { name: 'Trace', exact: true })).toBeVisible();
   await expect(page.locator('.view-mode')).toHaveCount(0);
   const left = await expected(page, 'en', ['view-mode']);
-  await onStep(page, left, 1);
+  await onStep(page, left, 0);
   await page.keyboard.press('Escape');
   await quickTour(page);
   await onStep(page, left, 0);
@@ -966,7 +964,7 @@ test('the status step is skipped while the window has no Summary button, and tak
   );
   await quickTour(page);
   const without = await expected(page);
-  expect(without.map(([id]) => id)).toEqual(['explorer', 'view-mode', 'tools', 'more']);
+  expect(without.map(([id]) => id)).toEqual(['view-mode', 'tools', 'more']);
   for (const index of without.keys()) {
     await onStep(page, without, index);
     await primary(page).click();
@@ -982,13 +980,13 @@ test('the status step is skipped while the window has no Summary button, and tak
   });
   await quickTour(page);
   const steps = await expected(page);
-  expect(steps.map(([id]) => id)).toEqual(['explorer', 'view-mode', 'tools', 'status', 'more']);
-  for (let step = 0; step < 3; step++) await primary(page).click();
-  await onStep(page, steps, 3);
+  expect(steps.map(([id]) => id)).toEqual(['view-mode', 'tools', 'status', 'more']);
+  for (let step = 0; step < 2; step++) await primary(page).click();
+  await onStep(page, steps, 2);
   const at = await expectPlaced(page, 'status');
   expect(at.card.bottom).toBeLessThanOrEqual(at.anchor.top);
   await primary(page).click();
-  await onStep(page, steps, 4);
+  await onStep(page, steps, 3);
   await close();
 });
 

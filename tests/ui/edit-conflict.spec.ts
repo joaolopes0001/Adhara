@@ -95,13 +95,11 @@ test('edit conflict: the file changed on disk after it was opened; nothing is ov
     writeFileSync(file, '# Notas\n\nUm.\nDois.\nTrês, deles.\n');
     await page.getByRole('button', { name: 'Gravar', exact: true }).click();
     const panel = conflict(page);
-    // The sentence in the state line; the save that met the conflict opens its dialog, which says
-    // nothing was overwritten, with Decidir depois focused.
+    // The sentence in the state line; the save that met the conflict opens its dialog, under its title
+    // alone, with Decidir depois focused.
     await saysConflict(page);
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText(
-      'Outro programa gravou notas.md depois que você o abriu. Nada foi sobrescrito.',
-    );
+    await expect(panel).not.toContainText('Outro programa gravou');
     await expect(panel.getByRole('button', { name: 'Decidir depois' })).toBeFocused();
     // Nothing was overwritten.
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nUm.\nDois.\nTrês, deles.\n');

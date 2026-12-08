@@ -69,7 +69,7 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await a.fill('loja/CLAUDE.md');
   await b.fill('docs/arquitetura.md');
   await b.press('Enter');
-  await expect(summary).toContainText('Caminho encontrado · 1 passo');
+  await expect(summary).toHaveText('1 passo');
   // Without the prefix, and Enter in the other field.
   await a.fill('CLAUDE.md');
   await expect(summary).toHaveCount(0);
@@ -123,7 +123,8 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await b.fill('docs/arquitetura.md');
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   const choices = page.locator('#trace-start-message');
-  await expect(choices).toContainText('2 arquivos correspondem a este caminho. Escolha um:');
+  // The candidates alone: no count and no "Escolha um".
+  await expect(choices).not.toContainText('Escolha');
   await expect(choices.getByRole('button')).toHaveText(['loja/CLAUDE.md', 'playground/CLAUDE.md']);
   await expect(page.locator('.error-banner')).toHaveCount(0);
   for (const [theme, next] of [
@@ -193,8 +194,8 @@ test('trace fields show the end of a long path: the project-relative path, the a
     field.evaluate(
       (input: HTMLInputElement) => input.scrollLeft + input.clientWidth >= input.scrollWidth - 1,
     );
-  const tooltip = (path: string) =>
-    new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`);
+  // The tooltip of a field is the absolute path of the file it found, and nothing else.
+  const tooltip = (path: string) => new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 
   // "Definir como A" from the inspector fills the path relative to the project, which shows the name.
   // The first click on the file in the tree selects it; a second one on it opens the inspector. The app
@@ -218,7 +219,7 @@ test('trace fields show the end of a long path: the project-relative path, the a
   await expect.poll(() => showsEnd(b)).toBe(true);
   await expect(b).toHaveAttribute('title', tooltip(record));
   await b.press('Enter');
-  await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado · 1 passo');
+  await expect(page.locator('.trace-summary')).toHaveText('1 passo');
   expect(errors).toEqual([]);
   await api.close();
 });
@@ -303,11 +304,11 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await reread();
   await expect(tree.locator('.root-overview strong')).toHaveText(['loja', 'loja']);
   await expect(a).toHaveValue(join(v1, 'CLAUDE.md'));
-  await expect(a).toHaveAttribute('title', new RegExp(`^${join(v1, 'CLAUDE.md')}\\n`));
+  await expect(a).toHaveAttribute('title', join(v1, 'CLAUDE.md'));
   await b.fill(join(v1, 'docs/d.md'));
   await b.press('Enter');
   await expect(page.locator('#trace-start-message')).toHaveCount(0);
-  await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado · 1 passo');
+  await expect(page.locator('.trace-summary')).toHaveText('1 passo');
   expect(errors).toEqual([]);
   await api.close();
 });

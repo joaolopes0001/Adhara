@@ -1027,6 +1027,63 @@ test('the linked roots: each base with the files the harness reads, opened in th
 });
 
 /** A server of this test only: `--port 0`, the synthetic HOME, the URL printed at start. */
+test('a SessionStart hook whose matcher is a regular expression is a conditional row whose only tooltip is its condition, as a conditional file; a hook of a plain matcher keeps its command and file in its tooltip', async ({
+  page,
+}) => {
+  const other = join(home, 'w', 'ganchos');
+  const settings = join(other, '.claude', 'settings.json');
+  writeTree(other, {
+    'CLAUDE.md': '# Hooks\n',
+    '.claude/settings.json': JSON.stringify({
+      hooks: {
+        SessionStart: [
+          { matcher: '^resume', hooks: [{ type: 'command', command: 'echo regex' }] },
+          { matcher: 'startup', hooks: [{ type: 'command', command: 'echo plain' }] },
+        ],
+      },
+    }),
+  });
+  const { token } = await (await fetch(`${server.url}/api/session`)).json();
+  const post = (route: string, body: object) =>
+    fetch(`${server.url}/api/${route}`, {
+      method: 'POST',
+      headers: { 'X-AAE-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  expect((await post('open', { path: other })).status).toBe(200);
+  try {
+    await page.goto(`${server.url}/?lang=en`);
+    await enterProject(page, 'ganchos');
+    await page.locator('#top-view-mode button').nth(2).click();
+    await harness(page, 'Claude Code').click();
+    await expect(page.locator('.context-list[aria-busy="false"]')).toBeVisible();
+    const hook = (command: string) =>
+      section(page, 'start').locator('.context-row', {
+        has: page.locator('.context-path.is-command', { hasText: command }),
+      });
+    const conditional = hook('echo regex');
+    await expect(conditional).toHaveClass(/is-conditional/);
+    // No native tooltip on the row or inside it: the app's tooltip alone says the condition.
+    expect(
+      await conditional.evaluate(
+        (row) =>
+          [row, ...row.querySelectorAll('*')].filter((item) => item.hasAttribute('title')).length,
+      ),
+    ).toBe(0);
+    await conditional.focus();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'Its matcher is a regular expression, which the app does not evaluate.',
+    );
+    await expect(hook('echo plain')).not.toHaveClass(/is-conditional/);
+    await expect(hook('echo plain').locator('.context-path')).toHaveAttribute(
+      'title',
+      `echo plain\n${settings}`,
+    );
+  } finally {
+    await post('forget', { path: other, close: true });
+  }
+});
+
 async function startServer(state: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),

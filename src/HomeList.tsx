@@ -95,7 +95,9 @@ export default function HomeList({
               aria-label={
                 open ? t('Show project {name}', { name }) : t('Open project {name}', { name })
               }
-              title={`${path}\n${open ? t('Show its structure') : available ? t('Open this project') : t('The folder no longer exists or cannot be read')}`}
+              title={
+                available ? path : `${path}\n${t('The folder no longer exists or cannot be read')}`
+              }
               disabled={!open && (!available || busy)}
               onClick={go}
             >
@@ -119,7 +121,6 @@ export default function HomeList({
               <Count
                 value={fact.files}
                 label={plural(fact.files, '{count} file', '{count} files')}
-                title={plural(fact.files, '{count} file', '{count} files')}
               />
               <Count
                 value={fact.instructions.length}
@@ -174,19 +175,15 @@ export default function HomeList({
           <div className="structure-grid">
             <span className="structure-summary">
               <span>
-                {plural(model.roots.length, '{count} open project', '{count} open projects')}
                 {cap && (
-                  <>
-                    {' · '}
-                    <button
-                      className="home-cap"
-                      title={capFact ? `${capFact.text} · ${capFact.base}` : undefined}
-                      aria-label={t('Relation limit reached. Open the Audit with all projects')}
-                      onClick={() => onAuditIssue(cap)}
-                    >
-                      {t('relation limit reached')}
-                    </button>
-                  </>
+                  <button
+                    className="home-cap"
+                    title={capFact ? `${capFact.text} · ${capFact.base}` : undefined}
+                    aria-label={t('Relation limit reached. Open the Audit with all projects')}
+                    onClick={() => onAuditIssue(cap)}
+                  >
+                    {t('relation limit reached')}
+                  </button>
                 )}
               </span>
             </span>
@@ -199,11 +196,7 @@ export default function HomeList({
             <span className="structure-heading is-number" aria-hidden="true">
               {t('Instructions')}
             </span>
-            <span
-              className="structure-heading is-number"
-              aria-hidden="true"
-              title={t('Problems and warnings of the Audit in the files of the project')}
-            >
+            <span className="structure-heading is-number" aria-hidden="true">
               {t('Observations')}
             </span>
             <span />
@@ -211,11 +204,7 @@ export default function HomeList({
         </div>
         <ul className="structure-list structure-root">
           {model.roots.map((root) => row(root.path, root.name, true, true))}
-          {closed.length > 0 && (
-            <li className="home-group">
-              {t('Saved and closed · {count}', { count: closed.length })}
-            </li>
-          )}
+          {closed.length > 0 && <li className="home-group">{t('Saved and closed')}</li>}
           {closed.map((item) => row(item.path, item.name, false, item.available))}
         </ul>
       </div>

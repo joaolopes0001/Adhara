@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   closeSummary,
-  expectSummaryMode,
+  expectSummaryProjects,
   openSummary,
   ownServerEnv,
   sessionHeaders,
@@ -138,7 +138,7 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     'longo',
   ]);
   await expect(homeList(page).locator('.structure-grid')).toHaveText(
-    /4 projetos abertos\s*Pasta\s*Arquivos\s*Instruções\s*Observações/,
+    /^\s*Pasta\s*Arquivos\s*Instruções\s*Observações\s*$/,
   );
   // Files, instruction files and observations of each project (the folder of a missing target is no file).
   const numbers = async (path: string) =>
@@ -158,7 +158,7 @@ test('Home is the list of projects: open ones with their numbers, then the saved
   );
   await expect(row(page, paths.outro).locator('.observation-marker')).toHaveCount(0);
   // Below, the saved and closed ones, with only name and folder; an unavailable folder says so.
-  await expect(homeList(page).locator('.home-group')).toHaveText('Salvos e fechados · 2');
+  await expect(homeList(page).locator('.home-group')).toHaveText('Salvos e fechados');
   await expect(page.locator('.home-row.is-closed .structure-open > span')).toHaveText([
     'fechado',
     'sumido',
@@ -360,17 +360,16 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect((await box(dialog)).width).toBe(420);
   await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await expect(dialog.locator('.confirm-body > p').first()).toHaveText(
-    'O projeto sai do aplicativo. A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
+    'A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
   );
-  // The option, unchecked, with the real number of notes; the sentence says what happens.
+  // The option, unchecked, with the real number of notes; unchecked, no sentence.
   const option = dialog.getByRole('checkbox', {
     name: 'Apagar também as 2 anotações deste projeto',
   });
   await expect(option).not.toBeChecked();
   const consequence = dialog.locator('.confirm-consequence > span:not([aria-hidden])');
-  await expect(consequence).toHaveText(
-    'As 2 anotações ficam guardadas e voltam se você adicionar loja de novo.',
-  );
+  await expect(consequence).toHaveCount(0);
+  await expect(dialog).not.toContainText('ficam guardadas');
   await page.screenshot({ path: test.info().outputPath('forget-dialog-dark.png') });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -383,7 +382,7 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect(await state(call)).toEqual(start);
   await forgetButton(row(page, paths.loja), 'loja').click();
   await expect(option).not.toBeChecked();
-  // Checking the box changes the sentence, never the height of the dialog nor the place of the buttons.
+  // Checking the box shows its sentence, never changing the height of the dialog nor the place of the buttons.
   const places = async () => [
     await box(dialog),
     await box(dialog.getByRole('button', { name: 'Cancelar' })),
@@ -527,12 +526,8 @@ test('the view of a project has no window controls: another project chosen in th
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await expect(page.locator('.inspector').getByRole('button', { name: /ao lado/ })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('view-without-window-controls.png') });
-  // Fechar, in the project menu of the tree, closes the project and keeps it saved.
-  await page.getByLabel('Ações do projeto outro', { exact: true }).click();
-  await page
-    .locator('.root-menu[open]')
-    .getByRole('button', { name: 'Fechar', exact: true })
-    .click();
+  // Fechar, in the tree, closes the project and keeps it saved.
+  await page.getByRole('button', { name: 'Fechar outro', exact: true }).click();
   await expect(page.locator(`[data-root-header="${paths.outro}"]`)).toHaveCount(0);
   const closed = await state(call);
   expect(closed.roots).toEqual([paths.loja]);
@@ -657,7 +652,7 @@ test('switch to another project and back, read again, forget it from Home: the v
   await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(pane(paths.outro)).toBeVisible();
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
-  await expectSummaryMode(page, '2 projetos abertos');
+  await expectSummaryProjects(page, 2);
   await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
   await expect(pane(paths.loja)).toBeVisible();
   // Forgotten from Home: back from Home shows loja, and outro is nowhere.
@@ -852,12 +847,12 @@ test('the new text is English in the code, with the Portuguese of the pack', asy
   await expect(page.locator('.breadcrumbs')).toHaveText('Home');
   await expect(
     page.getByRole('region', { name: 'Projects' }).locator('.structure-grid'),
-  ).toHaveText(/1 open project\s*Folder\s*Files\s*Instructions\s*Observations/);
-  await expect(page.locator('.home-group')).toHaveText('Saved and closed · 1');
+  ).toHaveText(/^\s*Folder\s*Files\s*Instructions\s*Observations\s*$/);
+  await expect(page.locator('.home-group')).toHaveText('Saved and closed');
   await page.getByRole('button', { name: 'Forget project loja…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Forget loja?', exact: true });
   await expect(dialog).toContainText(
-    'The project leaves the app. Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
+    'Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
   );
   await expect(
     dialog.getByRole('checkbox', { name: 'Also erase the 1 note of this project' }),
@@ -867,5 +862,5 @@ test('the new text is English in the code, with the Portuguese of the pack', asy
   await page.keyboard.press('Escape');
   await runMenuAction(page, 'More', 'Português');
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
-  await expect(page.locator('.home-group')).toHaveText('Salvos e fechados · 1');
+  await expect(page.locator('.home-group')).toHaveText('Salvos e fechados');
 });

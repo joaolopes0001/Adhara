@@ -82,7 +82,7 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await page.getByRole('button', { name: 'Anotações', exact: true }).click();
     await page.getByLabel('Anotação do arquivo').fill('Anotação salva do caso A');
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
-    await expect(page.locator('.save-status')).toContainText('Salvo');
+    await expect(page.locator('.save-status')).toHaveText('');
     await page.getByLabel('Anotação do arquivo').fill('Rascunho do caso A');
     const rootA = page.locator('.root-section').filter({
       has: page.getByRole('button', { name: 'Voltar ao projeto caso-a', exact: true }),
@@ -100,7 +100,8 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await page.getByRole('button', { name: 'Fechar caso-a', exact: true }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
     await choose(page, a);
-    await expect(page.getByRole('dialog')).toContainText('Salvo · fechado');
+    await expect(page.getByRole('dialog')).toContainText('Fechado');
+    await expect(page.getByRole('dialog')).not.toContainText('Salvo ·');
     await expectDialogTextContrast(page);
     await page.screenshot({ path: test.info().outputPath('saved-cases-desktop-dark.png') });
     await page.getByRole('button', { name: 'Trocar', exact: true }).click();
@@ -116,7 +117,7 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
       'Anotação salva do caso A',
     );
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
-    await expect(page.locator('.save-status')).toContainText('Salvo');
+    await expect(page.locator('.save-status')).toHaveText('');
     await page.reload();
     // The reload opens on Home, the list of projects: the tree is in a project.
     await enterProject(page);

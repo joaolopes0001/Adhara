@@ -76,7 +76,7 @@ test('language: the dialogs of opening and creating are in English in a new prof
   await expect(add.getByRole('button', { name: 'Go' })).toBeVisible();
   await expect(add.getByRole('button', { name: 'Up', exact: true })).toBeVisible();
   await expect(add.getByRole('button', { name: 'Open this folder' })).toBeVisible();
-  await expect(add.getByText(/^\d+ folders?$/)).toBeVisible();
+  await expect(add.getByText(/^\d+ folders?$/)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(add).toHaveCount(0);
 

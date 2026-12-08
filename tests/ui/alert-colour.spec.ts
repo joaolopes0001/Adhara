@@ -166,7 +166,7 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     await noAlertIcon([structure, page.locator('.explorer'), page.locator('.status-bar'), summary]);
     await closeSummary(page);
 
-    // Inspector: the counts by tone in their colours, the word of each group's tone in its colour.
+    // Inspector: the counts by tone in their colours; the title of a group does not repeat its tone.
     await selectFile(page, join(root, 'AGENTS.md'));
     const block = page.locator('.inspector .file-observations');
     await expect(block.locator('.observations-count')).toHaveText([
@@ -178,17 +178,11 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
       expect(await colorOf(block.locator(`.observations-count.tone-${tone}`))).toBe(
         await toneColor(page, tone),
       );
-    await expect(block.locator('.observation-group-tone')).toHaveText([
-      'problema',
-      'aviso',
-      'informativo',
-    ]);
-    for (const [index, tone] of (['problem', 'warning', 'info'] as const).entries())
-      expect(await colorOf(block.locator('.observation-group-tone').nth(index))).toBe(
-        await toneColor(page, tone),
-      );
+    await expect(block.locator('.observation-group-head')).toHaveCount(3);
+    for (const head of await block.locator('.observation-group-head').all())
+      await expect(head).not.toContainText(/problema|aviso|informativo/);
     // Problem and warning have the same weight and differ only in hue, as they did under the same
-    // triangle: their words are what sets them apart without the colour.
+    // triangle: the words of the counts are what sets them apart without the colour.
     await noAlertIcon([block, page.locator('.inspector-identity')]);
     // Without the icon, the title of a group stays on one axis with its lines' targets.
     const left = async (locator: Locator) => (await locator.boundingBox())!.x;
@@ -308,16 +302,9 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
       .getByRole('button', { name: /^Estrutura de / })
       .click();
 
-    // The line of a file not read, under its name: its words in the warning colour in both themes (the
-    // light theme mutes the other lines of the identity, and must not mute this one).
+    // A file not read by its size has no line of its own under its name: its observation says it.
     await selectFile(page, join(root, 'grande.md'));
-    const note = page.locator('.inspector .analysis-note');
-    await expect(note).toHaveText('não lido: limite de tamanho (1 MiB)');
-    for (const next of ['claro', 'escuro']) {
-      expect(await colorOf(note)).toBe(await toneColor(page, 'warning'));
-      expect(await readable(note)).toBeGreaterThanOrEqual(4.5);
-      await runMoreAction(page, `Ativar tema ${next}`);
-    }
+    await expect(page.locator('.inspector .analysis-note')).toHaveCount(0);
   } finally {
     await close();
   }
@@ -377,7 +364,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
       .getByRole('button', { name: /^Estrutura de / })
       .click();
 
-    // The evidence of a relation to a missing file: the title of its observation, the tone in words.
+    // The evidence of a relation to a missing file: the title of its observation, with no tone word.
     await selectFile(page, join(root, 'AGENTS.md'));
     await page.getByRole('button', { name: 'Relações', exact: true }).click();
     await page
@@ -388,7 +375,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
       .click();
     const title = page.locator('.evidence-diagnosis .observation-title');
     await expect(title.locator('strong')).toHaveText('Referência ausente');
-    expect(await colorOf(title.locator('.tone-chip'))).toBe(await toneColor(page, 'problem'));
+    await expect(title).toHaveText('Referência ausente');
     await noAlertIcon([title]);
 
     // Changes: the projects open are not those of the saved scan. What was not compared is a state, said in

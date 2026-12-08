@@ -7,9 +7,9 @@ import { closeAllProjects, enterProject, sessionHeaders, showMap } from './helpe
 
 // The bottom bar keeps the tools people use with their names; the panel controls, the theme and the
 // help live in the "Mais" menu of the top bar, each with icon and text. The tool panel opens tall.
-async function openFixture(page: Page) {
+async function openFixture(page: Page, entry = '# Entrada\n[Nota](nota.md)\n') {
   const root = mkdtempSync(join(tmpdir(), 'aae-dock-menu-'));
-  writeFileSync(join(root, 'AGENTS.md'), '# Entrada\n[Nota](nota.md)\n');
+  writeFileSync(join(root, 'AGENTS.md'), entry);
   writeFileSync(join(root, 'nota.md'), '# Nota\n');
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -174,4 +174,42 @@ test('dock: without a saved size the tool panel opens 420 px tall', async ({ pag
     '420',
   );
   expect(Math.round((await panel.boundingBox())!.height)).toBe(420);
+});
+
+test('dock: a tool panel has no strip above its content; its × closes it from the right end of the first line, in both window sizes', async ({
+  page,
+}) => {
+  // A missing target, so that the Audit has its tabs.
+  await openFixture(page, '# Entrada\n[Nota](nota.md)\n[Falta](falta.md)\n');
+  const dock = page.getByRole('navigation', { name: 'Ferramentas' });
+  for (const size of [
+    { width: 1512, height: 671 },
+    { width: 749, height: 396 },
+  ]) {
+    await page.setViewportSize(size);
+    for (const [tool, line, first] of [
+      ['Auditoria', '.audit-summary', '.audit-levels'],
+      ['Alterações', '.changes-summary', '.changes-actions'],
+      ['Caminho', '.trace-bar', '.trace-field'],
+    ]) {
+      await dock.getByRole('button', { name: tool, exact: true }).click();
+      const panel = page.locator('.tool-panel');
+      await expect(panel).toBeVisible();
+      const close = panel.locator(line).getByRole('button', { name: 'Recolher painel inferior' });
+      await expect(close).toHaveCount(1);
+      const [x, row, top, box] = await Promise.all([
+        close.boundingBox(),
+        panel.locator(line).locator(first).first().boundingBox(),
+        panel.locator(line).boundingBox(),
+        panel.boundingBox(),
+      ]);
+      // Nothing above the first line but the panel's border.
+      expect(top!.y - box!.y).toBeLessThanOrEqual(2);
+      // On the line of the first control, centred on it, and the rightmost thing of the panel.
+      expect(Math.abs(x!.y + x!.height / 2 - (row!.y + row!.height / 2))).toBeLessThanOrEqual(1);
+      expect(box!.x + box!.width - (x!.x + x!.width)).toBeLessThanOrEqual(16);
+      await close.click();
+      await expect(panel).toHaveCount(0);
+    }
+  }
 });

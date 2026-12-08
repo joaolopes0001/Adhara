@@ -175,7 +175,6 @@ test('model resolution: root-relative and unique-name references are shown on th
   await expect(page.locator('.explorer .tree-item', { hasText: 'run.md' })).toHaveCount(0);
   await page.locator('.explorer .tree-item', { hasText: 'workspace' }).click();
   await expect(page.locator('.directory-overview h2')).toHaveText('workspace');
-  await expect(page.locator('.directory-child')).toHaveText(['README.md']);
   unchanged(root, listing);
   expect(errors).toEqual([]);
 });
@@ -255,21 +254,18 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await expect(auditRows(page)).toHaveCount(5);
 
   // (c) Unreachable candidates: orphan with its referenced ancestor folder, island, and review framing.
-  // The meaning once above the list; the counts of the reachability in "Como estes números são contados".
+  // The meaning once above the list; the counts of the reachability in one line at the end of it.
   await expect(page.locator('.audit-type-meaning')).toHaveText(
     observationCodes.unreachable.meaning,
   );
-  await page.locator('.audit-counting > summary').click();
-  const reach = page.locator('.reachability-note');
+  const reach = page.locator('.audit-counting');
   await expect(reach).toContainText('2 pontos de partida');
   await expect(reach).toContainText('1 isento pelo escopo declarado');
   await expect(reach).not.toContainText('análise');
   const orphan = auditRow(page, 'órfão').filter({
     has: page.locator('.file-observation-line[aria-label="Abrir notes/orphan.md"]'),
   });
-  await expect(orphan.locator('.file-observation-text')).toHaveText(
-    'órfão · nenhum arquivo o cita',
-  );
+  await expect(orphan.locator('.file-observation-text')).toHaveText('órfão');
   await expect(
     auditFiles(page).filter({ hasText: 'archive/a.md' }).locator('.file-observation-text'),
   ).toHaveText('só 1 arquivo sem caminho o cita');
@@ -280,7 +276,7 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
     for (const selector of [
       '.audit-level',
       '.audit-type-meaning',
-      '.audit-counting > p',
+      '.audit-counting',
       '.audit-scope > summary',
       '.audit-scope li .audit-tag',
       '.audit-scope li.unused > span:not(.audit-tag)',
@@ -344,9 +340,10 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
   ).toEqual(['', 'cycle', 'repeated-reference']);
   await expect(page.locator('.audit-line.signal')).toHaveCount(3);
-  await expect(page.locator('.audit-type-meaning')).toHaveText(
-    'Ciclos, referências repetidas e muitas saídas, fora da contagem de observações; não provam defeito.',
-  );
+  // The tab and the selector name the patterns: no sentence explains them, and no line repeats the icon of
+  // the tab.
+  await expect(page.locator('.audit-type-meaning')).toHaveCount(0);
+  await expect(page.locator('.audit-line.signal > svg')).toHaveCount(0);
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 8');
   await signalType.selectOption('cycle');
   await openAllAuditFiles(page);
@@ -447,7 +444,7 @@ test('audit panel: a model without signals, scope or the newer stats blocks stil
   await expect(auditRows(page)).toHaveCount(2);
   await expect(page.locator('.audit-scope')).toHaveCount(0);
   await showAudit(page, 'Informativos', 'unreachable');
-  await expect(page.locator('.reachability-note')).toContainText(
+  await expect(page.locator('.audit-counting')).toContainText(
     'a alcançabilidade não foi calculada',
   );
   await expect(page.locator('.audit-line.tone-info')).toHaveCount(1);

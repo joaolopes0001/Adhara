@@ -114,6 +114,10 @@ html .summary-number.tone-problem {
 html .summary-row.is-nested {
   padding-left: 44px;
 }
+/* The block of the project has no heading: its rows start at the edge of the headings. */
+html .summary-block[data-block='project-references'] .summary-row {
+  padding-left: 12px;
+}
 html .summary-path {
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
@@ -198,6 +202,9 @@ html .summary-popover .summary-row {
   }
   html .summary-row.is-nested {
     padding-left: 40px;
+  }
+  html .summary-block[data-block='project-references'] .summary-row {
+    padding-left: 10px;
   }
   html[data-theme] .summary-heading {
     padding: 4px 10px 2px;

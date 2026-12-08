@@ -178,7 +178,7 @@ The same terms in both languages, in labels, messages and documentation. These s
 | projeto salvo; excluir × fechar | saved project; forget × close | close (Fechar) only takes it off the screen; forget takes it out of the app |
 | projeto pai / projeto interno; nível | parent project / nested project; level | |
 | Instruções (classe) / ponto de entrada (papel) | Instructions / entry point | both are `entry` in the contract |
-| instruções próprias | own instructions | a folder with its own AGENTS.md or CLAUDE.md, the same words in the tree, the Structure and the map |
+| instruções próprias | own instructions | a folder with its own AGENTS.md or CLAUDE.md, the same words in the Structure and the map |
 | vista; Mapa, Estrutura; Início | view; Map, Structure; Home | Home is the list of projects |
 | explorador, inspetor, painel inferior | explorer, inspector, bottom panel | |
 | Memória, Skill, Agente, Manifesto, Outros | Memory, Skill, Agent, Manifest, Other | file classes; Agent is a sub-agent (`agent` in the contract) |

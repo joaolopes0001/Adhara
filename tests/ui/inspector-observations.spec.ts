@@ -220,28 +220,21 @@ test('inspector observations: candidates counted by the total, line addresses an
   await expect(block.locator('.file-observation')).toHaveCount(0);
   await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
   await expect(block.locator('.observation-group-head svg')).toHaveCount(1);
-  const muted = await block
-    .locator('.observations-count')
-    .evaluate((element) => getComputedStyle(element).color);
-  expect(
-    await block
-      .locator('.observation-group-tone')
-      .evaluate((element) => getComputedStyle(element).color),
-  ).toBe(muted);
 
-  // Header: the path in one line, cut at the start; the whole path in the tooltip and the copy.
+  // Header: the path in one line, cut at the start; the whole path, alone, in the tooltip and the copy.
   const copy = page.locator('.inspector .copy-path');
-  await expect(copy).toHaveAttribute('title', new RegExp(`^${join(root, 'docs/so-info.md')}`));
+  await expect(copy).toHaveAttribute('title', join(root, 'docs/so-info.md'));
   const box = await copy.boundingBox();
   expect(box!.height).toBeLessThan(24);
   await expect(page.locator('.inspector .file-details')).toHaveCount(0);
   await expect(page.locator('.inspector .source-path')).toHaveCount(0);
-  await expect(page.locator('.inspector-name .type-label')).toHaveText('Arquivo');
-  // A file left out by its size says so next to its name, as a warning line.
+  // A plain file has no type word next to its name; its icon and the File tab say it.
+  await expect(page.locator('.inspector-name .type-label')).toHaveCount(0);
+  await expect(page.locator('.inspector-name h2')).not.toHaveAttribute('title', /.*/);
+  // A file left out by its size: its observation says so, not a line next to its name.
   await selectFile(page, join(root, 'docs/grande.md'));
-  await expect(page.locator('.inspector .analysis-note')).toHaveText(
-    'não lido: limite de tamanho (1 MiB)',
-  );
+  await expect(page.locator('.inspector .analysis-note')).toHaveCount(0);
+  await expect(block.locator('.observation-group-head strong')).toHaveText(['Limite de leitura']);
   await expect(page.locator('.inspector .preview-note')).toHaveText('prévia limitada a 1 MiB');
   for (const [name, text] of Object.entries(tree))
     expect(readFileSync(join(root, name), 'utf8')).toBe(text);

@@ -83,12 +83,13 @@ test('a folder with one unread file referenced from outside: the box from outsid
   const script = card(view, join(root, 'tools/run.py'));
   await expect(script.locator('.item-facts')).toHaveText('other type');
   await expect(view.locator('.folder-lane')).toHaveText(
-    'No references between the items of this folder. None of its files was read for references.',
+    'No references between the items of this folder.',
   );
   // The counts of the Summary: the items, then the references from outside as a figure of their own.
   expect(await folderSummary(page)).toMatchObject({ items: '1', written: '0', arrive: '3' });
   const box = view.locator('.react-flow__node-inbound');
-  await expect(box.locator('.tile-name')).toHaveText('Point to this folder3');
+  // The title alone: each group says its own count.
+  await expect(box.locator('.tile-name')).toHaveText('Point to this folder');
   const group = box.locator('.inbound-group[data-kind="project"]');
   await expect(group.locator('.outside-kind')).toHaveText('Elsewhere in this project · 3');
   await expect(group.locator('.tile-path')).toHaveText(['docs/plan.md', 'AGENTS.md']);

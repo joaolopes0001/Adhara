@@ -234,7 +234,8 @@ test('model extensions from a newer backend: unresolved-name issues, skill-relat
   // One group per file, with the path relative to the project (the absolute path in the tooltip).
   const heads = auditFiles(page).locator('.observation-group-head');
   await expect(heads.locator('strong')).toHaveText(['z-hub.md', 'AGENTS.md']);
-  await expect(heads.locator('.observation-group-count')).toHaveText(['· 2', '· 1']);
+  // A group of one line says no count.
+  await expect(heads.locator('.observation-group-count')).toHaveText(['· 2']);
   await expect(heads.last()).toHaveAttribute('title', entry);
   await expect(auditRows(page).locator('.file-observation-line')).toHaveText(['L2', 'L5', 'L3']);
   await expect(auditRows(page).last().locator('.file-observation-line')).toHaveAttribute(
@@ -290,12 +291,12 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
-  // A reference set by this server is saved in the app state: it survives a restart.
+  // A reference set by this server is saved in the app state: it survives a restart, which the user
+  // guide says, not the panel.
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
+  await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
-  await expect(page.locator('.changes-content')).toContainText(
-    'também depois de reiniciar o servidor',
-  );
+  await expect(page.locator('.changes-content')).not.toContainText('reiniciar');
   expect((await workspace()).delta.roots[0]).toMatchObject({
     referenceOrigin: 'first-reading',
     referenceSaved: true,
@@ -315,13 +316,19 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   );
   const after = audit('depois.json');
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  const notice = page.locator('.change-notice');
-  await expect(notice).toContainText('1 relação adicionada · 1 relação removida');
+  // No notice under the bar: the count of Alterações, with the detail in its tooltip.
+  await expect(page.locator('.bar-notices')).toHaveCount(0);
+  const changesTool = page
+    .locator('.dock-tools')
+    .getByRole('button', { name: 'Alterações', exact: true });
+  await expect(changesTool).toHaveAttribute(
+    'title',
+    /^1 relação adicionada · 1 relação removida · .* desde a leitura salva$/,
+  );
   await page
-    .locator('.app-header')
-    .screenshot({ path: test.info().outputPath('change-notice-dark.png') });
-  await notice.locator('button').first().click();
-  await expect(notice).toHaveCount(0);
+    .locator('.app-footer')
+    .screenshot({ path: test.info().outputPath('changes-count-dark.png') });
+  await changesTool.click();
 
   const relations = page.locator('.changes-section[aria-label="Relações"]');
   await expect(relations.locator('h3')).toContainText('1 adicionada · 1 removida');
@@ -370,7 +377,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
       '.change-row small',
       '.changes-section h3',
       '.changes-section h3 > span',
-      '.changes-about summary',
       '.dock-count',
     ]) {
       expect(
@@ -402,8 +408,8 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   expect(current).toContain('Leitura atual:');
   const reference = await page.locator('.changes-times > span').first().textContent();
   await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
-  await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
+  await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
   await expect(
     page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
   ).toHaveCount(0);

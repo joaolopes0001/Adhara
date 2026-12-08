@@ -157,6 +157,10 @@
   padding: 6px 10px;
   cursor: pointer;
 }
+.filter-summary > p.filter-summary-counts {
+  margin: 0;
+  padding: 6px 10px;
+}
 .filter-summary > div {
   max-height: 210px;
   overflow: auto;
@@ -170,9 +174,6 @@
 .filter-summary code {
   font-size: var(--fs-meta);
   overflow-wrap: anywhere;
-}
-.filter-origin {
-  display: block;
 }
 /* The row takes the height the dialog leaves it: the list of files found gives way first (down to its
    least height), so the fields under it stay whole; past that, the editor scrolls. */
@@ -346,7 +347,8 @@
   .filter-pane > .canvas-wrap {
     min-height: 60px;
   }
-  .filter-summary summary {
+  .filter-summary summary,
+  .filter-summary > p.filter-summary-counts {
     padding: 4px 8px;
   }
 }

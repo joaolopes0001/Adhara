@@ -48,7 +48,10 @@ test('Paleta da marca, temas persistentes e evidência estrutural da auditoria',
   await expect(auditTab(page, 'Padrões')).toHaveText('Padrões 2');
   await showAudit(page, 'Padrões', 'repeated-reference');
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);
-  await expect(page.getByLabel('Tipo de padrão')).toContainText('Todos os padrões (2)');
+  // The tab says the total; the first option of the selector does not repeat it.
+  await expect(page.getByLabel('Tipo de padrão').locator('option').first()).toHaveText(
+    'Todos os padrões',
+  );
   await page.getByLabel('Tipo de padrão').selectOption('cycle');
   await openAllAuditFiles(page);
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);

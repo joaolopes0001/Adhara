@@ -544,9 +544,6 @@ section.linked-roots > button.linked-heading:hover {
 html[data-theme='dark'] section.linked-roots > button.linked-heading {
   background: var(--dark-panel);
 }
-.linked-heading span {
-  flex: 1;
-}
 .linked-truncated {
   margin: 0;
   padding: 2px var(--space-3) 4px 52px;

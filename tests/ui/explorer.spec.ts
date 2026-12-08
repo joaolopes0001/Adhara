@@ -139,10 +139,10 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await runProjectsAction(page, 'Nova arquitetura');
   await page.getByLabel('Pasta pai').fill(folder);
   await page.getByLabel('Nome da nova pasta').fill('created-architecture');
-  await page.getByRole('button', { name: 'Adicionar nó' }).click();
-  await page.getByRole('textbox', { name: 'Nome do nó 4' }).fill('pesquisa');
-  await page.getByLabel('Tipo do nó 4').selectOption('tool');
-  await page.getByRole('button', { name: 'Conectar nós' }).click();
+  await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
+  await page.getByRole('textbox', { name: 'Nome do arquivo 4' }).fill('pesquisa');
+  await page.getByLabel('Tipo do arquivo 4').selectOption('tool');
+  await page.getByRole('button', { name: 'Conectar arquivos' }).click();
   await page.getByLabel('Destino da relação 3').selectOption('pesquisa');
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   await expect(page.locator('.blueprint')).toContainText('tool/pesquisa.md');
@@ -291,9 +291,8 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
     .find(Boolean);
   if (firstLine) await expect(page.locator('.source-code')).toContainText(firstLine.slice(0, 60));
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  await expect(page.locator('.audit-counting > summary')).toHaveText(
-    'Como estes números são contados',
-  );
+  await expect(page.locator('.audit-content')).toBeVisible();
+  await expect(page.locator('details.audit-counting')).toHaveCount(0);
   if ((model.issues as { code: string }[]).some((issue) => issue.code === 'limit')) {
     await showAudit(page, 'Avisos', 'limit');
     await expect(page.locator('.audit-content')).toContainText('limite');

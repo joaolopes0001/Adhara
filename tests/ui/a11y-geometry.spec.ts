@@ -330,6 +330,11 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
     'Sinais',
     'ilha',
     'Remover da tela',
+    'casinha',
+    'Legenda nomeia',
+    'um projeto por vez',
+    'Uma leitura parcial aparece',
+    'menu do projeto',
   ])
     expect(text, stale).not.toContain(stale);
   // A topic opens with a click and the focus stays inside the dialog.

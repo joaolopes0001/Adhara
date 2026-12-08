@@ -98,7 +98,7 @@ test('edit with a server of its own: the permission survives a reload and a rest
     server = await startServer(state, server.port);
     // The annotation saves: the refused session is renewed and the request repeated once.
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
-    await expect(page.locator('.note-editor .save-status')).toHaveText('Salvo neste computador');
+    await expect(page.locator('.note-editor .save-status')).toHaveText('');
     // The document saves too, with the text kept.
     await page.locator('.inspector').getByRole('button', { name: 'Arquivo', exact: true }).click();
     await expect(editorText(page, 'doc.md')).toHaveValue('# Doc\n\nDepois do reinício.\n');
@@ -193,9 +193,11 @@ test('edit with a server of its own: a protected project refuses with the explan
     await page.locator('.inspector .edit-button').click();
     const dialog = permissionDialog(page, 'guardado');
     await dialog.getByRole('button', { name: 'Permitir edição' }).click();
-    await expect(dialog.getByRole('alert')).toContainText('A edição também respeita essa lista.');
     await expect(dialog.getByRole('alert')).toContainText(
-      'A proteção vale também para você aqui no aplicativo.',
+      'Este caminho está protegido por AAE_PROTECTED_PATHS ou por protected-paths.txt.',
+    );
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Tirar da lista a entrada que protege este projeto libera a edição',
     );
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancelar' }).click();

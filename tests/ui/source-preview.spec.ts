@@ -97,7 +97,7 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(lines).toHaveCount(101);
   await expect(highlight).toHaveCount(0);
   await expect(inspector.getByRole('status').filter({ hasText: 'A linha' })).toHaveText(
-    `A linha ${EVIDENCE.toLocaleString('pt-BR')} não existe na versão do arquivo no disco, que termina na linha 101: ele mudou depois da leitura. Releia os projetos.`,
+    `A linha ${EVIDENCE.toLocaleString('pt-BR')} não existe na versão do arquivo no disco, que termina na linha 101: ele mudou depois da leitura.`,
   );
   expect(errors).toEqual([]);
 });

@@ -446,11 +446,19 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-status')).toHaveText('Gravando…');
       await same('saving');
       release();
-      await expect(page.locator('.editor-status')).toContainText('Gravado · +1 −1 · L7 resolvida');
+      // The observation stays in its line, marked resolved; the region keeps its height. The state line
+      // says it too only while that line is out of view.
+      await expect(page.locator('.file-observation-resolved')).toHaveText('resolvida');
+      const rowInView =
+        !!before.row &&
+        before.row.y >= before.area.y - 0.5 &&
+        before.row.y + before.row.height <= before.area.y + before.area.height + 0.5;
+      await expect(page.locator('.editor-status')).toContainText(
+        rowInView ? 'Gravado · +1 −1' : 'Gravado · +1 −1 · L7 resolvida',
+      );
+      if (rowInView) await expect(page.locator('.editor-status')).not.toContainText('resolvida');
       await page.unroute('**/api/edit/save');
       const saved = await same('saved');
-      // The observation stays in its line, marked resolved; the region keeps its height.
-      await expect(page.locator('.file-observation-resolved')).toHaveText('resolvida');
       expect(saved.row).toEqual(before.row);
       note(`save-outcome ${W}`, {
         observations: saved.observations,
@@ -672,7 +680,9 @@ for (const size of WINDOWS) {
           pt ? 'relendo' : 'rescanning the',
         );
         await save();
-        await expect(page.locator('.editor-status')).toContainText(
+        // The stale scan is said by the notice under the bar, not in the state line.
+        await expect(page.locator('.stale-notice')).toBeVisible();
+        await expect(page.locator('.editor-status')).not.toContainText(
           pt ? 'leitura desatualizada' : 'stale scan',
         );
         await page.unroute('**/api/refresh');

@@ -34,7 +34,7 @@ export function HelpDialog({
           </p>
           <p>
             {rich(
-              'The house button shows <b>Home</b>. <b>Close</b>, in the project menu of the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.',
+              '<b>Close</b>, in the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -59,16 +59,6 @@ export function HelpDialog({
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
-          <p>
-            {rich('<b>Legend</b> names the colors and the arrows of the map.', {
-              b: (chunks) => <strong>{chunks}</strong>,
-            })}
-          </p>
-          <p>
-            {t(
-              'A folder with its own AGENTS.md or CLAUDE.md opens in the same view; the center shows one project at a time.',
-            )}
-          </p>
         </details>
         <details>
           <summary>{t('Inspector')}</summary>
@@ -81,15 +71,6 @@ export function HelpDialog({
           <p>
             {rich(
               '<b>Edit</b> makes a Markdown or JSON settings file editable, after turning editing on in the project; in JSON, Esc then Tab leaves the text. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.',
-              { b: (chunks) => <strong>{chunks}</strong> },
-            )}
-          </p>
-        </details>
-        <details>
-          <summary>{t('Summary')}</summary>
-          <p>
-            {rich(
-              '<b>Summary</b>, in the top bar: the numbers of the scan, in <b>Scan</b> and <b>References</b>. What each harness loads is in the <b>Context</b> view.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -176,10 +157,7 @@ export function HelpDialog({
             )}
             {policy?.excluded.length
               ? ` ${t('Ignored folders: {folders}.', { folders: policy.excluded.join(', ') })}`
-              : ''}{' '}
-            {t(
-              'A partial scan shows in the bottom bar, which opens the Summary, or in a strip that opens the Audit.',
-            )}
+              : ''}
           </p>
         </details>
       </div>

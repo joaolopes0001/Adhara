@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { expectSummaryMode, readable, scanDone, selectFile, summaryTool } from './helpers';
+import { readable, scanDone, selectFile, summaryTool } from './helpers';
 import { runMoreAction } from './more-menu';
 import {
   editProject,
@@ -46,10 +46,9 @@ test('edit: the permission once per project, the editor at the observation, a di
   const guide = join(root, 'docs/guia.md');
   const cleanup = await openForEditing(page, root);
   try {
-    // Read-only by default: the Summary says so, and nothing edits until asked.
+    // Read-only by default: the bottom bar has no editing, and nothing edits until asked.
     const bar = page.locator('.status-bar');
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
-    await expectSummaryMode(page, / · somente leitura$/);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
     // A JSON file that no harness names: Editar is unavailable, with the names it takes.
@@ -82,7 +81,7 @@ test('edit: the permission once per project, the editor at the observation, a di
       'Até 3 arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
     );
     await expect(dialog).toContainText(
-      'A permissão fica ligada neste projeto até você desligar na barra inferior; o app não guarda versões anteriores, então use o Git para ter histórico.',
+      'A permissão fica ligada neste projeto; o app não guarda versões anteriores.',
     );
     await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
     // Esc closes it, and nothing was enabled.
@@ -119,9 +118,10 @@ test('edit: the permission once per project, the editor at the observation, a di
       '# Guia\n\nPrimeiro passo.\n\nLeia [o anexo](certo.md) depois.\n\nFim.\n',
     );
     // The reading after the save: the observation corrected went away, the editor stayed; in the
-    // inspector its line stays, marked resolved.
-    await expect(outcome(page)).toContainText('L5 resolvida');
+    // inspector its line stays, marked resolved, and while it is in view the state line does not say it too.
     await expect(page.locator('.inspector .file-observation-resolved')).toHaveText('resolvida');
+    await expect(outcome(page)).toHaveText(/^Gravado · \+1 −1/);
+    await expect(outcome(page)).not.toContainText('L5 resolvida');
     // A state is said by its words: no check mark before "Gravado" nor before "resolvida".
     await expect(outcome(page).locator('svg.lucide-check')).toHaveCount(0);
     await expect(page.locator('.inspector .file-observation-resolved svg')).toHaveCount(0);
@@ -215,6 +215,12 @@ test('edit limits: Markdown up to the size the server gives opens and saves; one
       await expect(edit).toHaveAttribute('aria-disabled', 'true');
       await expect(edit).toHaveAttribute('title', title);
     }
+    // A symbolic link is not followed: its type says it, with no state next to it and no sentence in the
+    // place of the text.
+    await selectFile(page, join(root, 'atalho.md'));
+    await expect(page.locator('.inspector-name .type-label')).toHaveText('Link simbólico');
+    await expect(page.locator('.inspector-name .file-status')).toHaveCount(0);
+    await expect(page.locator('.inspector .panel-empty')).toHaveCount(0);
     // Exactly the limit is editable; one byte less opens, changes a character and saves at the same size.
     await selectFile(page, join(root, 'exato.md'));
     await expect(edit).not.toHaveAttribute('aria-disabled');
@@ -313,9 +319,11 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     const text = await startEditing(page, 'guia.md');
     await text.fill(files['docs/guia.md'].replace('anexo-ausente.md', 'certo.md'));
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1 · leitura desatualizada');
-    for (const name of ['Reler', 'Desfazer'])
-      await expect(outcome(page).getByRole('button', { name })).toBeVisible();
+    // The stale scan is said once, by the notice under the bar, with its Reler.
+    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).not.toContainText('leitura desatualizada');
+    await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
+    await expect(outcome(page).getByRole('button', { name: 'Reler' })).toHaveCount(0);
     expect(readFileSync(guide, 'utf8')).toContain('(certo.md)');
     // The notice under the bar, from any tool; the observation is still in the old reading.
     const notice = page.locator('.stale-notice');
@@ -325,9 +333,9 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Problemas');
     await expect(auditRow(page, 'anexo-ausente.md')).toHaveCount(1);
-    // Reler in the strip reads the projects and reports.
+    // Reler in the notice reads the projects, and the state line reports.
     // Entered by Editar (no observation chosen): the count of the resolved ones.
-    await outcome(page).getByRole('button', { name: 'Reler' }).click();
+    await notice.getByRole('button', { name: 'Reler' }).click();
     await expect(outcome(page)).toContainText('1 resolvida');
     await expect(notice).toHaveCount(0);
     await expect(auditRow(page, 'anexo-ausente.md')).toHaveCount(0);
@@ -684,7 +692,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
   }
 });
 
-test('edit reading: the reading after a save keeps the traced path and the history, and raises no "Desde a leitura salva" notice', async ({
+test('edit reading: the reading after a save keeps the traced path and the history, and raises no notice under the bar', async ({
   page,
 }) => {
   const root = editProject(files);
@@ -698,7 +706,7 @@ test('edit reading: the reading after a save keeps the traced path and the histo
     await page.getByLabel('Arquivo de destino B').fill('projeto/docs/guia.md');
     await page.getByLabel('Arquivo de destino B').press('Enter');
     const summary = page.locator('.trace-summary');
-    await expect(summary).toContainText('Caminho encontrado · 1 passo');
+    await expect(summary).toHaveText('1 passo');
     await selectFile(page, guide);
     const back = page.getByRole('button', { name: 'Voltar seleção' });
     await expect(back).toBeEnabled();
@@ -707,7 +715,7 @@ test('edit reading: the reading after a save keeps the traced path and the histo
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('1 resolvida');
     // Traced again on the new reading, the same A and B.
-    await expect(summary).toContainText('Caminho encontrado · 1 passo');
+    await expect(summary).toHaveText('1 passo');
     await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('projeto/AGENTS.md');
     await expect(back).toBeEnabled();
     await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('guia.md');

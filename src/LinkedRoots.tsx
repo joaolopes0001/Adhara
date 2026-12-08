@@ -21,7 +21,7 @@ export default function LinkedRoots({
   selected: string;
   select: (id: string) => void;
 }) {
-  const { t, formatNumber } = useI18n();
+  const { t } = useI18n();
   const [shut, setShut] = useState(() => window.innerHeight < 600);
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const chosen = model.nodes.find((node) => node.id === selected);
@@ -56,7 +56,6 @@ export default function LinkedRoots({
           <ChevronDown size={12} aria-hidden="true" />
         )}
         <span>{t('Linked to {project}', { project: project.name })}</span>
-        <small>{formatNumber(linked.length)}</small>
       </button>
       {!shut && (
         <div className="linked-list">

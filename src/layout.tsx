@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { reducedMotion } from './theme';
-import { t } from './i18n';
 
 type Layout = {
   explorer: boolean;
@@ -197,7 +196,7 @@ export function ResizeHandle({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      title={t('{label} · drag or use the arrow keys · double-click to restore', { label })}
+      title={label}
       onDoubleClick={() => clamp(reset)}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

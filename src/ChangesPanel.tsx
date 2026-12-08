@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronRight, FileText, GitBranch, History, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ChevronRight, FileText, GitBranch, History, ShieldCheck } from 'lucide-react';
 import type { Delta, DeltaFile, DeltaFinding, DeltaRelation, DeltaRoot, Model } from './types';
 import { relations as relationKinds, statuses, unresolvedLabels } from './types';
 import {
@@ -252,43 +251,37 @@ function Row({
   );
 }
 
-function More({ shown, total, limit }: { shown: number; total: number; limit: number }) {
+function More({ shown, total }: { shown: number; total: number }) {
   const { t } = useI18n();
   return total > shown ? (
-    <p className="changes-more">
-      {t(
-        'Showing {shown} of {total}. Each list keeps up to {limit} items; the totals count all of them.',
-        { shown, total, limit },
-      )}
-    </p>
+    <p className="changes-more">{t('Showing {shown} of {total}.', { shown, total })}</p>
   ) : null;
 }
 
 /**
  * "Changes" tool: what differs between the reference scan of each opened root and the current one.
  * A scan is what the server read from disk; the tool never says who changed a file or why.
- * The app never rescans by itself: "Rescan now" does what the Rescan button at the top does.
+ * The app never rescans by itself.
  */
 export default function ChangesPanel({
   model,
   busy,
   onAdopt,
-  onReread,
   onOpenFile,
   onOpenEdge,
+  close,
 }: {
   model: Model;
   busy: boolean;
   onAdopt: () => Promise<boolean>;
-  onReread: () => void;
   /** Opens a file, at a line when there is one; `target`: the destination written there, to mark. */
   onOpenFile: (path: string, line?: number, target?: string) => void;
   onOpenEdge: (edge: string) => void;
+  /** The panel's ×, after the button of the top line. */
+  close?: ReactNode;
 }) {
   const { t, plural, rich } = useI18n();
   const delta = model.delta;
-  // The time of the saved scan just adopted; the sentence is written when drawn.
-  const [confirmation, setConfirmation] = useState('');
   const nodes = nodeIndex(model);
   if (!delta)
     return (
@@ -331,24 +324,18 @@ export default function ChangesPanel({
       : persisted
         ? t('from an earlier session and of this one')
         : t('of this session');
-  const sourceTitle =
-    persisted === delta.roots.length
-      ? t('Loaded from the app state: set before the server restarted.')
-      : persisted
-        ? t(
-            'Some projects have a saved scan from an earlier session and others one of this session; the origin of each is below.',
-          )
-        : unsaved
-          ? t('Set in this server session.')
-          : t(
-              'Set in this server session and saved in the app state: it stays valid after a restart.',
-            );
   const nameOf = (path: string) => delta.roots.find((root) => root.path === path)?.name ?? path;
-  // The line per project only says what the header does not: it appears when the projects differ in the
-  // time shown or in the origin, and names the origin only when that differs.
+  // The line per project only says what the header does not: the projects whose time or origin differ from
+  // it, with the origin named only when the projects differ in it.
   const times = new Set(delta.roots.map((root) => readingTime(root.referenceAt)));
   const origins = new Set(delta.roots.map((root) => originLabel(root)));
-  const perProject = times.size > 1 || origins.size > 1;
+  const headerTime = readingTime(delta.reference.at);
+  const asHeader = (root: DeltaRoot) =>
+    readingTime(root.referenceAt) === headerTime &&
+    (!persisted || persisted === delta.roots.length) &&
+    (!unsaved || unsaved === delta.roots.length);
+  const perProject =
+    times.size > 1 || origins.size > 1 ? delta.roots.filter((root) => !asHeader(root)) : [];
   const partialRoots = [
     ...new Set(
       findings.context
@@ -362,15 +349,6 @@ export default function ChangesPanel({
   // Projects whose relations and observations were not compared (saved scan read with other open projects).
   const skipped = notCompared(delta);
   const allSkipped = skipped.length === delta.roots.length;
-  const skippedNote = skipped.length
-    ? multi && !allSkipped
-      ? t('not compared in {projects}', { projects: joinList(skipped.map((root) => root.name)) })
-      : t('not compared')
-    : '';
-  async function adopt() {
-    const at = delta!.current.at;
-    if (await onAdopt()) setConfirmation(at);
-  }
   function fileRow(item: DeltaFile, kind: 'added' | 'removed' | 'changed') {
     const sizes = { before: String(item.before ?? '?'), after: String(item.after ?? '?') };
     const detail =
@@ -558,9 +536,7 @@ export default function ChangesPanel({
                 strong: (chunks) => <strong>{chunks}</strong>,
               },
             )}
-            <span className="changes-origin" title={sourceTitle}>
-              {source}
-            </span>
+            <span className="changes-origin">{source}</span>
             {unsaved > 0 && (
               <span
                 className="changes-origin unsaved"
@@ -578,10 +554,6 @@ export default function ChangesPanel({
           </span>
         </span>
         <span className="changes-actions">
-          <button className="primary changes-reread" disabled={busy} onClick={onReread}>
-            <RefreshCw className={busy ? 'spin' : ''} size={12} />
-            {t('Rescan now')}
-          </button>
           <button
             className="changes-adopt"
             disabled={busy || (fresh && !unsaved)}
@@ -590,25 +562,18 @@ export default function ChangesPanel({
                 ? t('Try saving the current scan again')
                 : fresh
                   ? t('The current scan is already saved')
-                  : t(
-                      'Future rescans will be compared with the current scan, which is saved in the app state',
-                    )
+                  : undefined
             }
-            onClick={() => void adopt()}
+            onClick={() => void onAdopt()}
           >
             {t('Save current scan')}
           </button>
+          {close}
         </span>
       </div>
-      {/* Only once the state holds it: a write that failed is the warning below, never "saved". */}
-      {confirmation && !unsaved && (
-        <p className="changes-confirmation" role="status">
-          {t('Scan from {time} saved.', { time: readingTime(confirmation) })}
-        </p>
-      )}
-      {perProject && (
+      {perProject.length > 0 && (
         <p className="audit-note changes-roots">
-          {delta.roots
+          {perProject
             .map((root) =>
               origins.size > 1
                 ? t('{name}: saved scan from {time} ({origin})', {
@@ -646,21 +611,13 @@ export default function ChangesPanel({
             </span>
           </p>
         ))}
-      <details className="changes-about">
-        <summary>{t('About the saved scan')}</summary>
-        <p>
-          {t(
-            'Saved at the first scan of each project; only “Save current scan” replaces it. Kept in the app state, without the text of the documents, also after the server restarts; forgetting the project deletes it.',
-          )}
-        </p>
-      </details>
       {findings.error && (
         <p className="audit-note changes-warning" role="alert">
           <span>{serverText(findings.error, findings.errorPhrase)}</span>
         </p>
       )}
       {/* A partial comparison is said once, naming the projects it applies to. */}
-      {partialRoots.length > 0 && (
+      {partialRoots.length > 0 && findings.totals.resolved > 0 && (
         <p className="audit-note changes-warning changes-partial">
           <span>
             {multi
@@ -718,11 +675,11 @@ export default function ChangesPanel({
               </span>
             </h3>
             {files.changed.map((item) => fileRow(item, 'changed'))}
-            <More shown={files.changed.length} total={files.totals.changed} limit={delta.limit} />
+            <More shown={files.changed.length} total={files.totals.changed} />
             {files.added.map((item) => fileRow(item, 'added'))}
-            <More shown={files.added.length} total={files.totals.added} limit={delta.limit} />
+            <More shown={files.added.length} total={files.totals.added} />
             {files.removed.map((item) => fileRow(item, 'removed'))}
-            <More shown={files.removed.length} total={files.totals.removed} limit={delta.limit} />
+            <More shown={files.removed.length} total={files.totals.removed} />
             {files.unverified > 0 && (
               <p className="changes-more">
                 {plural(
@@ -738,74 +695,48 @@ export default function ChangesPanel({
               <GitBranch size={13} />
               {t('Relations')}
               <span>
-                {allSkipped ? (
-                  skippedNote
-                ) : (
-                  <>
-                    {plural(relations.totals.added, '{count} added', '{count} added', {
-                      context: 'relation',
-                    })}{' '}
-                    ·{' '}
-                    {plural(relations.totals.removed, '{count} removed', '{count} removed', {
-                      context: 'relation',
-                    })}
-                    {skippedNote && ` · ${skippedNote}`}
-                  </>
-                )}
+                {!allSkipped &&
+                  [
+                    relations.totals.added &&
+                      plural(relations.totals.added, '{count} added', '{count} added', {
+                        context: 'relation',
+                      }),
+                    relations.totals.removed &&
+                      plural(relations.totals.removed, '{count} removed', '{count} removed', {
+                        context: 'relation',
+                      }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
               </span>
             </h3>
             {relations.added.map((item) => relationRow(item, 'added'))}
-            <More
-              shown={relations.added.length}
-              total={relations.totals.added}
-              limit={delta.limit}
-            />
+            <More shown={relations.added.length} total={relations.totals.added} />
             {relations.removed.map((item) => relationRow(item, 'removed'))}
-            <More
-              shown={relations.removed.length}
-              total={relations.totals.removed}
-              limit={delta.limit}
-            />
-            {!relations.totals.added &&
-              !relations.totals.removed &&
-              !skipped.length &&
-              !relations.unanalysed &&
-              !relations.uncompared && (
-                <p className="changes-more">
-                  {t(
-                    'No explicit relation added or removed. Changing only the line of a reference does not count as a change.',
-                  )}
-                </p>
-              )}
+            <More shown={relations.removed.length} total={relations.totals.removed} />
           </section>
           <section className="changes-section" aria-label={t('Observations')}>
             <h3>
               <ShieldCheck size={13} />
               {t('Observations')}
               <span>
-                {allSkipped ? (
-                  skippedNote
-                ) : (
-                  <>
-                    {plural(findings.totals.new - expectedNew, '{count} new', '{count} new')}
-                    {expectedNew
-                      ? ` · ${plural(expectedNew, '{count} expected', '{count} expected')}`
-                      : ''}{' '}
-                    · {plural(findings.totals.resolved, '{count} resolved', '{count} resolved')} ·{' '}
-                    {t('{count} unchanged', { count: findings.persisting })}
-                    {skippedNote && ` · ${skippedNote}`}
-                  </>
-                )}
+                {!allSkipped &&
+                  [
+                    findings.totals.new - expectedNew &&
+                      plural(findings.totals.new - expectedNew, '{count} new', '{count} new'),
+                    expectedNew && plural(expectedNew, '{count} expected', '{count} expected'),
+                    findings.totals.resolved &&
+                      plural(findings.totals.resolved, '{count} resolved', '{count} resolved'),
+                    findings.persisting && t('{count} unchanged', { count: findings.persisting }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
               </span>
             </h3>
             {findings.new.map((item) => findingRow(item, 'added'))}
-            <More shown={findings.new.length} total={findings.totals.new} limit={delta.limit} />
+            <More shown={findings.new.length} total={findings.totals.new} />
             {findings.resolved.map((item) => findingRow(item, 'removed'))}
-            <More
-              shown={findings.resolved.length}
-              total={findings.totals.resolved}
-              limit={delta.limit}
-            />
+            <More shown={findings.resolved.length} total={findings.totals.resolved} />
           </section>
         </>
       )}

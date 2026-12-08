@@ -16,7 +16,6 @@ import type { Diagnosis as DiagnosisData, Tone } from './observations';
 import {
   countTone,
   describeMarker,
-  groupMeaning,
   groupObservations,
   inconclusiveNote,
   inconclusive,
@@ -25,18 +24,12 @@ import {
   shortText,
   showsMarker,
   strongestTone,
-  toneLabel,
 } from './observations';
 import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
 import { observationKey } from './editing';
 import { formatNumber, useI18n } from './i18n';
 import { messageText } from './serverText';
 import type { Translator } from './i18n';
-
-function ToneChip({ tone }: { tone: Tone }) {
-  useI18n();
-  return <em className={`tone-chip tone-${tone}`}>{toneLabel(tone).toLowerCase()}</em>;
-}
 
 /**
  * The number of a marker, in the colour of its strongest tone: problems and warnings only. An item with
@@ -205,9 +198,6 @@ export function Diagnosis({
       )}
       {message && <p className="diagnosis-message">{message}</p>}
       {searched && <p className="diagnosis-searched">{searched}</p>}
-      {diagnosis.inconclusive && (
-        <p className="diagnosis-message diagnosis-inconclusive">{diagnosis.inconclusive}</p>
-      )}
       {!!listed && (
         <div className="diagnosis-candidates-block">
           {(candidatesTotal ?? listed) > listed && (
@@ -482,7 +472,6 @@ export function ObservationTitle({ code, form }: { code: string; form?: string }
   return (
     <span className={`observation-title tone-${info.tone}`}>
       <strong title={info.meaning}>{info.title}</strong>
-      <ToneChip tone={info.tone} />
     </span>
   );
 }
@@ -511,8 +500,7 @@ const EXPECTED = '\nexpected';
  * order (`L7  missing.md`): the line number goes to the line in the text, the rest opens the facts of that
  * occurrence, one at a time. Eight per group, then "Show more". Only the first group opens by itself, and
  * never an informative one; observations marked as expected come last, collapsed. `openId` is the open
- * occurrence (also set from outside, by "View detail"), and `focus` changes each time it should be brought into
- * view. Render it with `key` = the item, so a new selection starts from the defaults.
+ * occurrence. Render it with `key` = the item, so a new selection starts from the defaults.
  */
 export function FileObservations({
   items,
@@ -521,7 +509,6 @@ export function FileObservations({
   onHidden,
   openId,
   onOpen,
-  focus,
   diagnoseItem,
   version,
   withheld = false,
@@ -538,7 +525,6 @@ export function FileObservations({
   onHidden: (hidden: boolean) => void;
   openId: string;
   onOpen: (id: string) => void;
-  focus: number;
   diagnoseItem: (item: Issue) => DiagnosisData;
   version?: string;
   /** The file's text is not served (a JSON or TOML outside the projects): its lines are not asked for. */
@@ -579,7 +565,7 @@ export function FileObservations({
     });
   // Reasons typed in a form closed by the declaration, kept until it opens again.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  // An occurrence opened from outside ("View detail") or just marked as expected: its group opens and shows it.
+  // An occurrence just marked as expected: its group opens and shows it.
   useEffect(() => {
     if (!openId) return;
     const group = groups.find((each) => each.items.some((item) => item.id === openId));
@@ -590,16 +576,7 @@ export function FileObservations({
       ...previous,
       [group.key]: Math.max(previous[group.key] ?? PAGE, Math.ceil((index + 1) / PAGE) * PAGE),
     }));
-  }, [openId, focus, items.length, marked.length]);
-  useEffect(() => {
-    if (!focus || !openId) return;
-    const frame = requestAnimationFrame(() =>
-      root.current
-        ?.querySelector(`[data-observation="${CSS.escape(openId)}"]`)
-        ?.scrollIntoView({ block: 'nearest' }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [focus, openId]);
+  }, [openId, items.length, marked.length]);
   if (!items.length && !marked.length) return null;
   const tones = (['problem', 'warning', 'info'] as Tone[])
     .map((tone) => [tone, items.filter((item) => issueInfo(item).tone === tone).length] as const)
@@ -669,14 +646,11 @@ export function FileObservations({
                   <ChevronRight size={14} aria-hidden="true" />
                 )}
                 {isExpected && <BadgeCheck size={14} aria-hidden="true" />}
-                <strong title={isExpected ? undefined : groupMeaning(group.info, group.items)}>
-                  {title}
-                </strong>
-                <span className="observation-group-count">
-                  · {formatNumber(group.items.length)}
-                </span>
-                {!isExpected && (
-                  <span className="observation-group-tone">{toneLabel(tone).toLowerCase()}</span>
+                <strong title={isExpected ? undefined : group.info.meaning}>{title}</strong>
+                {group.items.length > 1 && (
+                  <span className="observation-group-count">
+                    · {formatNumber(group.items.length)}
+                  </span>
                 )}
               </button>
               {open && (
@@ -706,9 +680,7 @@ export function FileObservations({
                                 L{item.line}
                               </button>
                             ) : (
-                              <span className="file-observation-line" aria-hidden="true">
-                                —
-                              </span>
+                              <span className="file-observation-line" aria-hidden="true" />
                             )}
                             <button
                               className="file-observation-open"
@@ -721,7 +693,7 @@ export function FileObservations({
                               title={
                                 unsure
                                   ? t('{text} · {note}', { text: what, note: inconclusiveNote() })
-                                  : what
+                                  : undefined
                               }
                               onClick={() => onOpen(detail ? '' : item.id)}
                             >
@@ -759,6 +731,7 @@ export function FileObservations({
                                 <ExpectedNote
                                   mark={mark}
                                   subject={subject}
+                                  dated
                                   onUndo={async () => {
                                     await expected.unmark(item);
                                     focusIn(item.id, '.file-observation-open');

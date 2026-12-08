@@ -40,7 +40,7 @@ export function MenuButton({
   label: string;
   /** What the button shows when it is the label's words with a part styled apart; `label` names the menu. */
   content?: ReactNode;
-  title: string;
+  title?: string;
   icon: LucideIcon;
   arrow?: boolean;
   active?: boolean;

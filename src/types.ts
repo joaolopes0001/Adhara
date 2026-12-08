@@ -568,9 +568,20 @@ export const kinds: Record<string, string> = labels({
   unresolved: () => t('Reference'),
   symlink: () => t('Symlink'),
 });
-/** Type of a logical object: the reader's own (skill, agent) in the interface language; a declared one as written. */
+/** Type of a logical object: the four the reader and creation know, in the interface language; any other as written. */
 export function objectType(type: string) {
-  return type === 'skill' ? t('Skill') : type === 'agent' ? t('Agent') : type;
+  switch (type) {
+    case 'skill':
+      return t('Skill');
+    case 'agent':
+      return t('Agent');
+    case 'workflow':
+      return t('Workflow');
+    case 'document':
+      return t('Document');
+    default:
+      return type;
+  }
 }
 export const relations: Record<string, string> = labels({
   markdown: () => t('Markdown link'),
@@ -598,8 +609,8 @@ export const resolutions: Record<string, string> = labels({
   'frontmatter-name': () => t('by the name declared in the frontmatter'),
   skill: () => t("by the Skill's root"),
   root: () => t('by the open project'),
-  'root-dot': () => t('by the open project (./ read from the root)'),
-  'root-up': () => t('by the open project (../ read from the root)'),
+  'root-dot': () => t('by the open project, ./ read from the root'),
+  'root-up': () => t('by the open project, ../ read from the root'),
   extension: () => t('by adding the extension'),
   basename: () => t('by unique name'),
   suffix: () => t('by unique suffix'),
@@ -623,11 +634,11 @@ function resolutionExplanation(mode: string) {
       );
     case 'root-dot':
       return t(
-        "A ./ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from the open project, like a working directory. A ./ Markdown link has no such fallback.",
+        "A ./ mention that does not exist from the source file's folder; it was resolved from the open project, like a working directory. A ./ Markdown link has no such fallback.",
       );
     case 'root-up':
       return t(
-        "A ../ mention (in backticks or in the text) that does not exist from the source file's folder; it was resolved from an open project that contains the source, like a working directory. A ../ Markdown link has no such fallback.",
+        "A ../ mention that does not exist from the source file's folder; it was resolved from an open project that contains the source, like a working directory. A ../ Markdown link has no such fallback.",
       );
     case 'extension':
       return t(

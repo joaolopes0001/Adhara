@@ -277,23 +277,19 @@ test('the band of the evidence keeps its form and language when a save takes its
     await page
       .getByRole('button', { name: language === 'pt' ? 'Ir para a linha 7' : 'Go to line 7' })
       .click();
+    // The evidence is written in the selected file: the band keeps only its way out, in the language.
     const band = page.locator('.inspector-scroll > .source-context');
-    const before =
-      language === 'pt'
-        ? 'Evidência de AGENTS.md → ausente.md · linha 7'
-        : 'Evidence of AGENTS.md → ausente.md · line 7';
-    await expect(band).toContainText(before);
+    const clear = language === 'pt' ? 'Limpar destaque' : 'Clear highlight';
+    await expect(band).toHaveText(clear);
     const height = (await band.boundingBox())!.height;
     await page.locator('.inspector .edit-button').click();
     await expect(page.locator('.editor-text')).toBeVisible();
     await page.keyboard.type('hostil.md');
     await page.keyboard.press('Control+s');
-    // The same words, in the same language (with "· resolvida" only where it fits the height).
+    // The same form, in the same language, at the same height; "resolvida" is said by the list.
     await expect(page.locator('.inspector-scroll > .held-band')).toHaveCount(1);
-    await expect(band).toContainText(before);
-    await expect(band.getByRole('button')).toHaveText(
-      language === 'pt' ? 'Limpar destaque' : 'Clear highlight',
-    );
+    await expect(band).toHaveText(clear);
+    await expect(band.getByRole('button')).toHaveText(clear);
     expect((await band.boundingBox())!.height).toBe(height);
     await close();
   }

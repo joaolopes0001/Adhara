@@ -282,10 +282,11 @@ test('when a note appears, nothing already on the screen moves: neither the obse
     expect(await where()).toEqual(before);
     await page.unrouteAll();
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('L5 resolvida');
-    // The observation was resolved: its line stays in the inspector, marked, so neither the
-    // observations nor the editor moved.
+    // The observation was resolved: its line stays in the inspector, marked (and in view, so the state
+    // line does not say it too), so neither the observations nor the editor moved.
     await expect(page.locator('.inspector .file-observation-resolved')).toHaveText('resolvida');
+    await expect(outcome(page)).toContainText('Gravado');
+    await expect(outcome(page)).not.toContainText('resolvida');
     expect(await where()).toEqual(before);
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });

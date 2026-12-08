@@ -140,10 +140,7 @@ test('language: a new profile is in English, with nothing stored and no raw phra
   const close = await openProject(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(menuButton(page, 'More')).toHaveAttribute(
-    'title',
-    'Panels, theme, language and help',
-  );
+  await expect(menuButton(page, 'More')).not.toHaveAttribute('title');
   await checkMenu(page, 'More', english, toPortuguese);
   // The default is not written: only a choice is.
   expect(await stored(page)).toBeNull();
@@ -162,7 +159,7 @@ test('language: switching renders again at once, without reloading, and persists
 
   await runMenuAction(page, 'More', 'Português');
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
-  await expect(menuButton(page, 'Mais')).toHaveAttribute('title', 'Painéis, tema, idioma e ajuda');
+  await expect(menuButton(page, 'Mais')).toBeVisible();
   expect(await stored(page)).toBe('pt');
   // The same document: the change did not reload the page.
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
@@ -368,7 +365,7 @@ test('language: the audit and the changes are in English, and switching renders 
   await expect(page.locator('.changes-times')).toContainText(`Current scan: ${month}/${day} `);
   await expect(page.locator('.changes-empty')).toHaveText('No changes.');
   await expect(
-    page.locator('.tool-panel').getByRole('button', { name: 'Rescan now' }),
+    page.locator('.tool-panel').getByRole('button', { name: 'Save current scan' }),
   ).toBeVisible();
   expect(await rawPhrases(page)).toEqual([]);
   expect(errors).toEqual([]);
@@ -559,7 +556,9 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.locator('#trace-start').fill('AGENTS.md');
   await page.locator('#trace-end').fill('common.md');
   await page.locator('#trace-end').press('Enter');
-  await expect(page.getByText('2 files match this path. Choose one:')).toBeVisible();
+  // The candidates alone, under the field: the screen does not count them nor ask to choose.
+  await expect(page.locator('#trace-start-message button')).toHaveCount(2);
+  await expect(page.locator('#trace-start-message')).not.toContainText('Choose');
   await expect(page.getByText('No file at this path. With that ending:')).toBeVisible();
   await noPortuguese(page, 'Trace › candidates and no file');
   await page.locator('#trace-start').fill(`${root}/notes.md`);
@@ -570,7 +569,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.locator('#trace-start').fill(`${root}/AGENTS.md`);
   await page.locator('#trace-end').fill(`${root}/docs/guide.md`);
   await page.locator('#trace-end').press('Enter');
-  await expect(page.locator('.trace-summary')).toContainText('Trace found · 1 step');
+  await expect(page.locator('.trace-summary')).toHaveText('1 step');
   await noPortuguese(page, 'Trace › found');
 
   await page.locator('.dock-tools').getByRole('button', { name: 'Audit' }).click();
@@ -589,13 +588,14 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
     page.getByRole('button', { name: 'Map filters' }).click(),
   );
 
-  // A change on disk, read again: the notice under the bar and the Changes with a change.
-  await page.locator('.dock-tools').getByRole('button', { name: 'Changes' }).click();
+  // A change on disk, read again: the count of Changes, its tooltip, and the Changes with a change.
+  const changesTool = page.locator('.dock-tools').getByRole('button', { name: 'Changes' });
+  await changesTool.click();
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\n[Guide](docs/guide.md)\n');
   await page.getByRole('button', { name: 'Rescan projects' }).click();
-  await expect(page.locator('.change-notice')).toContainText('Since the saved scan:');
-  await noPortuguese(page, 'The notice of changes');
-  await page.locator('.change-notice button').first().click();
+  await expect(changesTool).toHaveAttribute('title', /^1 file changed since the saved scan/);
+  await noPortuguese(page, 'The count of changes');
+  await changesTool.click();
   await noPortuguese(page, 'Changes, with changes');
 
   await page.locator('.breadcrumb-root').click();
@@ -610,8 +610,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await noPortuguese(page, 'Another project in the centre');
 
   // Closing a project from the tree: the notice that offers to reopen it.
-  await page.getByLabel('Actions for project other', { exact: true }).click();
-  await page.locator('.root-menu[open]').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close other', exact: true }).click();
   await expect(page.locator('.removed-notice')).toBeVisible();
   await noPortuguese(page, 'The notice of a closed project');
 
@@ -626,7 +625,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   rmSync(base, { recursive: true, force: true });
 });
 
-test('language: a new profile sees no Portuguese in the strip of a scan cut by the item limit and in its limits (mocked)', async ({
+test('language: a new profile sees no Portuguese in a scan cut by the item limit, in the Summary and in its limits (mocked)', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -650,10 +649,13 @@ test('language: a new profile sees no Portuguese in the strip of a scan cut by t
   });
   await page.goto('/');
   await enterProject(page, 'cut');
-  const strip = page.locator('.error-banner');
-  await expect(strip.locator('.strip-action')).toBeVisible();
-  await noPortuguese(page, 'The strip of a scan cut by the item limit');
-  await strip.locator('.strip-action').click();
+  // No strip: the bottom bar says it, and opens the Summary on the row of the items not listed.
+  await expect(page.locator('.error-banner')).toHaveCount(0);
+  await partialStatus(page).click();
+  const row = page.locator('.summary-content [data-row="inventory"]');
+  await expect(row).toBeVisible();
+  await noPortuguese(page, 'The Summary of a scan cut by the item limit');
+  await row.getByRole('button').click();
   await expect(page.locator('.tool-panel')).toBeVisible();
   await noPortuguese(page, 'The limits in the Audit');
   expect(errors).toEqual([]);
@@ -724,7 +726,7 @@ test('language: a new profile sees no Portuguese in the editor: permission, draf
   await close();
 });
 
-test('language: switching without reloading rewrites the notices kept on the screen, both ways', async ({
+test('language: switching without reloading rewrites the changes said in the tooltip of Changes, both ways', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -737,21 +739,17 @@ test('language: switching without reloading rewrites the notices kept on the scr
   writeFileSync(join(root, 'extra.md'), '# Extra\n');
   writeFileSync(join(root, 'AGENTS.md'), '# Notice\n\n[Notes](notes.md)\n[Extra](extra.md)\n');
   await page.getByRole('button', { name: 'Rescan projects' }).click();
-  const notice = page.locator('.change-notice').first();
-  const words = 'Since the saved scan: 1 relation added · 1 file changed · 1 file added';
+  const tool = page.locator('.dock-tools button').nth(2);
+  const words = '1 relation added · 1 file changed · 1 file added since the saved scan';
   const palavras =
-    'Desde a leitura salva: 1 relação adicionada · 1 arquivo alterado · 1 arquivo adicionado';
-  await expect(notice).toHaveText(words);
+    '1 relação adicionada · 1 arquivo alterado · 1 arquivo adicionado desde a leitura salva';
+  await expect(page.locator('.bar-notices')).toHaveCount(0);
+  await expect(tool).toHaveAttribute('title', words);
   await runMenuAction(page, 'More', 'Português');
-  // The whole notice in Portuguese, the words of the changes too, in the text and in the title.
-  await expect(notice).toHaveText(palavras);
-  await expect(notice.locator('button').first()).toHaveAttribute(
-    'title',
-    `${palavras}. Abrir Alterações`,
-  );
+  // The whole tooltip in Portuguese, the words of the changes too.
+  await expect(tool).toHaveAttribute('title', palavras);
   await runMenuAction(page, 'Mais', 'English');
-  await expect(notice).toHaveText(words);
-  await expect(notice.locator('button').first()).toHaveAttribute('title', `${words}. Open Changes`);
+  await expect(tool).toHaveAttribute('title', words);
   expect(await portugueseOnScreen(page)).toEqual([]);
   expect(errors).toEqual([]);
   await close();

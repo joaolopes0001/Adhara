@@ -30,8 +30,6 @@ function causeWord(cause: PartialCause) {
 export type PartialReading = {
   partial: boolean;
   causes: PartialCause[];
-  /** The inventory limit left folders out: the only cause shown as a strip across the window. */
-  inventoryCut: Model['stats']['inventory'] | null;
 };
 
 /** The ids of the files outside the projects (`model.external`). */
@@ -39,11 +37,10 @@ const listedIds = (model: Model) =>
   new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
 
 export function partialReading(model: Model | undefined): PartialReading {
-  if (!model) return { partial: false, causes: [], inventoryCut: null };
+  if (!model) return { partial: false, causes: [] };
   const causes = new Set<PartialCause>();
   const inventory = model.stats.inventory;
-  const inventoryCut = inventory && !inventory.complete ? inventory : null;
-  if (inventoryCut) causes.add('inventory');
+  if (inventory && !inventory.complete) causes.add('inventory');
   if (model.stats.relations?.complete === false) causes.add('relations');
   // The files outside the projects (`listRoot`) are not part of the scan of a project, as in the CLI.
   const listed = listedIds(model);
@@ -62,16 +59,13 @@ export function partialReading(model: Model | undefined): PartialReading {
   return {
     partial,
     causes: causeOrder.filter((cause) => causes.has(cause)),
-    inventoryCut,
   };
 }
 
-/** The tooltip of “Partial scan” in the bottom bar: the causes found, and what they mean for absent observations. */
+/** The tooltip of “Partial scan” in the bottom bar: the causes found; none without a cause. */
 export function describePartial(reading: PartialReading) {
   const words = causeOrder.filter((cause) => reading.causes.includes(cause)).map(causeWord);
-  return words.length
-    ? t('Partial scan ({causes}): an observation may be missing.', { causes: words.join(', ') })
-    : t('Partial scan: an observation may be missing.');
+  return words.length ? t('Partial scan ({causes})', { causes: words.join(', ') }) : undefined;
 }
 
 /** One cause of a partial scan as the Summary lists it: the fact with its count, and its base. */
@@ -167,19 +161,4 @@ export function listingCauses(node: FileNode) {
 /** "at least " when the count of items left out below a folder is a minimum (`omittedMinimum`). */
 export function omittedAtLeast(node: FileNode) {
   return node.omittedMinimum ? t('at least') + ' ' : '';
-}
-
-/** The strip's sentence when the inventory limit left items out of the reading. */
-export function describeInventoryCut(inventory: NonNullable<PartialReading['inventoryCut']>) {
-  return inventory.lookupComplete
-    ? plural(
-        inventory.omitted,
-        'Partial scan: {count} item not listed.',
-        'Partial scan: {count} items not listed.',
-      )
-    : plural(
-        inventory.omitted,
-        'Partial scan: at least {count} item not listed.',
-        'Partial scan: at least {count} items not listed.',
-      );
 }

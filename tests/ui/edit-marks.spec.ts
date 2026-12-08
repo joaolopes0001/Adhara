@@ -444,7 +444,8 @@ for (const size of WINDOWS) {
       );
       const on = await boxes(page);
       expect(on).toEqual(before);
-      await expect(statusText(page)).toHaveText('Não gravado · +1 −1');
+      // The count of the signs alone: the bottom bar says that the text is not saved.
+      await expect(statusText(page)).toHaveText('+1 −1');
       // The old line right above the new one, the part that differs underlined in both; the old
       // one muted and without number.
       const rows = await marked(page);
@@ -636,7 +637,7 @@ for (const size of WINDOWS) {
         return { plus: of('+').length, minus: of('−').length, added: of('+'), removed: of('−') };
       };
       const draft = await signs();
-      await expect(statusText(page)).toHaveText(`Não gravado · +${draft.plus} −${draft.minus}`);
+      await expect(statusText(page)).toHaveText(`+${draft.plus} −${draft.minus}`);
       expect([draft.plus, draft.minus]).toEqual([2, 1]);
       // Saving with the changes in view moves no row and no sign.
       const rowsBefore = await drawn();
@@ -872,7 +873,7 @@ test('the first and the last line removed, and a change of trailing space only',
   // The last line of text removed, at the end, before the empty last line.
   const last = rows.findIndex((row) => row.text === lines.at(-2));
   expect(rows[last]).toMatchObject({ kind: 'removed', line: undefined });
-  await expect(statusText(page)).toHaveText('Não gravado · +1 −3');
+  await expect(statusText(page)).toHaveText('+1 −3');
   expect(rows.filter((row) => row.sign === '+')).toHaveLength(1);
   expect(rows.filter((row) => row.sign === '−')).toHaveLength(3);
   // In the light theme, the light-theme colors.

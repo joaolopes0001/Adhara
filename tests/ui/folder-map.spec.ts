@@ -121,6 +121,12 @@ async function internalOnCards(scope: Locator) {
   return facts.reduce((sum, text) => sum + Number(/(\d+) dentro/.exec(text)?.[1] ?? 0), 0);
 }
 
+/** The references that leave the folder: the counts of the groups of "Esta pasta aponta para", summed. */
+async function outsideTotal(scope: Locator) {
+  const kinds = await scope.locator('.outside-group .outside-kind').allTextContents();
+  return kinds.reduce((sum, text) => sum + Number(text.split('· ').at(-1)), 0);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -163,7 +169,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     .evaluateAll((groups) =>
       groups.map((group) => Number(group.getAttribute('data-count'))),
     )) as number[];
-  const outside = Number(await view.locator('.outside-total').textContent());
+  const outside = await outsideTotal(view);
   expect(drawn.reduce((a, b) => a + b, 0) + outside + (await internalOnCards(view))).toBe(written);
 
   // The summed arrows, from the files of one item to the files of another.
@@ -237,12 +243,10 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     .click();
   const list = view.getByRole('region', { name: 'Referências da seta' });
   await expect(list.locator('> div > button')).toHaveCount(12);
-  // Where the arrow leaves and arrives, relative to the project, after its name; the absolute path is the
-  // tooltip.
-  await expect(list.locator(':scope > p')).toHaveText(['aurora/hub.md', '→ aurora/hub']);
-  await expect(list.locator(':scope > p').first()).toHaveAttribute('title', at('hub.md'));
-  await expect(list.locator(':scope > p').last()).toHaveAttribute('title', at('hub'));
-  await expect(list.locator('> div > button').first()).toContainText('hub.md · linha 2');
+  // The title names where the arrow leaves and arrives: no line repeats them, and, with one source file,
+  // each reference says only its line.
+  await expect(list.locator(':scope > p')).toHaveCount(0);
+  await expect(list.locator('> div > button strong').first()).toHaveText('linha 2');
   await expect(list.locator('> div > button').first()).toContainText(
     '[Destino 0](hub/destino-00.md)',
   );
@@ -287,10 +291,11 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   const facts = (relative: string) => card(view, at(relative)).locator('.item-facts');
   await expect(facts('fluxos')).toHaveText('2 arquivos · 2 dentro');
   await expect(facts('convencao')).toHaveText('2 arquivos · instruções próprias');
-  // Its tooltip names them, as the tree and the Structure do.
-  expect(
-    (await card(view, at('convencao')).locator('.item-tile').getAttribute('title'))!.split('\n'),
-  ).toContain('Pasta com instruções próprias: CLAUDE.md');
+  // Its tooltip is the path alone: the Structure names the files of its own instructions.
+  await expect(card(view, at('convencao')).locator('.item-tile')).toHaveAttribute(
+    'title',
+    at('convencao'),
+  );
   await expect(facts('equipes')).toHaveText('2 arquivos · 1 dentro');
   await expect(facts('hub')).toHaveText('12 arquivos');
   await expect(facts('AGENTS.md')).toHaveText('Instruções');
@@ -621,7 +626,7 @@ test('no conventions; a filter and a trace take the place of the folder map; the
           groups.map((group) => Number(group.getAttribute('data-count'))),
         )) as number[]
     ).reduce((a, b) => a + b, 0) +
-    Number(await view.locator('.outside-total').textContent()) +
+    (await outsideTotal(view)) +
     (await internalOnCards(view));
   await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
   await expect(page.locator('.convention-toggle')).toHaveCount(0);
@@ -635,14 +640,14 @@ test('no conventions; a filter and a trace take the place of the folder map; the
   await page.getByLabel('Arquivo de origem A').fill(at('AGENTS.md'));
   await page.getByLabel('Arquivo de destino B').fill(at('memory/decisoes.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-  await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
+  await expect(page.locator('.trace-summary')).toHaveText(/^\d+ passos?$/);
   // A state is said by its words: no check mark before them.
   await expect(page.locator('.trace-summary > svg')).toHaveCount(0);
   // A trace into the nested project: each project is a box with its name, the absolute path in its
   // tooltip, with no line that says how it is nested.
   await page.getByLabel('Arquivo de destino B').fill(at('equipes/pesquisa/nota.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-  await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
+  await expect(page.locator('.trace-summary')).toHaveText(/^\d+ passos?$/);
   await expect(page.locator('.trace-pane .root-title')).toHaveText(['aurora', 'pesquisa']);
   expect(
     await page
@@ -652,7 +657,7 @@ test('no conventions; a filter and a trace take the place of the folder map; the
   expect((await page.locator('.trace-pane .root-tile').allTextContents()).join(' ')).not.toContain(
     root,
   );
-  await page.locator('.trace-clear').click();
+  await page.getByRole('button', { name: 'Limpar caminho', exact: true }).click();
   await expect(view.locator('.folder-map')).toBeVisible();
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
 
@@ -807,7 +812,7 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   // Files not read: cards all the same, under the sentence; the reference of AGENTS.md reaches the map
   // in the box from outside.
   await expect(view.locator('.folder-lane')).toHaveText(
-    'Nenhuma referência entre os itens desta pasta. Nenhum dos arquivos dela foi lido em busca de referências.',
+    'Nenhuma referência entre os itens desta pasta.',
   );
   await expect(view.locator('.react-flow__node-file .item-facts')).toHaveText([
     'outro tipo',
@@ -920,13 +925,40 @@ test('a file whose text failed to be read says ↗ – on its card, as the Struc
   const view = await mapOf(page, [root]);
   const failed = card(view, join(root, 'b.md'));
   await expect(failed.locator('.item-facts')).toContainText('falha de leitura');
-  const counts = failed.locator('.tile-foot > span[title]');
+  const counts = failed.locator('.tile-foot > span[aria-label]');
   await expect(counts).toHaveText(/^↙ 1\s+↗ –$/);
-  await expect(counts).toHaveAttribute('title', /aponta para: falha de leitura$/);
+  // The words of the numbers for a screen reader; no tooltip repeats them.
+  await expect(counts).toHaveAttribute('aria-label', /aponta para: falha de leitura$/);
+  await expect(counts).not.toHaveAttribute('title', /.*/);
   // A file read whole keeps its number.
-  await expect(card(view, join(root, 'AGENTS.md')).locator('.tile-foot > span[title]')).toHaveText(
-    /^↙ 0\s+↗ 1$/,
+  await expect(
+    card(view, join(root, 'AGENTS.md')).locator('.tile-foot > span[aria-label]'),
+  ).toHaveText(/^↙ 0\s+↗ 1$/);
+});
+
+test('the name of a card is at the same height with and without a class, under its top border of either width', async ({
+  page,
+}) => {
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-names-')), 'nomes');
+  writeTree(root, {
+    'AGENTS.md': '# Nomes\n[Nota](nota.md)\n[Docs](docs/guia.md)\n',
+    'nota.md': '# Nota\n',
+    '.mcp.json': '{}\n',
+    'docs/guia.md': '# Guia\n',
+  });
+  const view = await mapOf(page, [root]);
+  const offset = (path: string) =>
+    card(view, path)
+      .locator('.file-tile')
+      .evaluate((tile) => {
+        const name = tile.querySelector('.tile-name strong')!.getBoundingClientRect();
+        return name.top - tile.getBoundingClientRect().top;
+      });
+  // Instructions and a manifest (3 px top border), a plain file and a folder (1 px).
+  const offsets = await Promise.all(
+    ['AGENTS.md', '.mcp.json', 'nota.md', 'docs'].map((name) => offset(join(root, name))),
   );
+  for (const each of offsets) expect(Math.abs(each - offsets[0])).toBeLessThanOrEqual(0.5);
 });
 
 test('the list of an arrow: Esc closes it and gives the focus back; each excerpt starts at its first character', async ({

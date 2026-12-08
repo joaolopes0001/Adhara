@@ -64,7 +64,7 @@ test('tree performance: with a class filter listing 3,000 files, navigating the 
     const times: number[] = [];
     for (const folder of ['pasta-3', 'pasta-4', 'pasta-5', 'pasta-3', 'pasta-4', 'pasta-5']) {
       times.push(await timed('.structure-open', folder));
-      times.push(await timed('.structure-up', '..grande'));
+      times.push(await timed('.structure-up', 'grande'));
     }
     return times.sort((a, b) => a - b)[times.length >> 1];
   };

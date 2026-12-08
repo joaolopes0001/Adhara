@@ -202,7 +202,7 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
   expect(errors).toEqual([]);
 });
 
-test('audit levels (d, e): the counting notes start collapsed in one section; a project without observations says so in one sentence, and a complete reading has no limit', async ({
+test('audit levels (d, e): no note on how the Summary counts; a project without observations says so in one sentence, and a complete reading has no limit', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -217,14 +217,11 @@ test('audit levels (d, e): the counting notes start collapsed in one section; a 
     }),
   );
   await openAudit(page);
-  const counting = page.locator('details.audit-counting');
-  await expect(counting.locator('summary')).toHaveText('Como estes números são contados');
-  await expect(counting).not.toHaveAttribute('open', /.*/);
-  await expect(counting.locator('.unresolved-note')).toBeHidden();
-  // Out of the fixed view: no note above the list.
+  await expect(auditRows(page)).toHaveCount(1);
+  // No note above or below the list: why the Summary and the list count differently is in the user guide.
   await expect(page.locator('.audit-content > .audit-note')).toHaveCount(0);
-  await counting.locator('summary').click();
-  await expect(counting.locator('.unresolved-note')).toContainText('Resumo: 1 destino distinto');
+  await expect(page.locator('.audit-counting')).toHaveCount(0);
+  await expect(page.locator('.audit-content')).not.toContainText('Resumo:');
   // The screen does not mention the CLI: its count is in the user guide.
   await expect(page.locator('.audit-content')).not.toContainText('aae audit');
   // A complete reading: no limit anywhere, and no "Leitura parcial" in the bar.
@@ -297,7 +294,8 @@ test('audit levels (f): marking as expected from the audit takes the line out of
   await expect(page.locator(':focus')).toHaveAttribute('aria-label', /falta-b\.md/);
   await expect(auditRow(page, 'falta-a.md')).toHaveCount(0);
   await expect(auditRows(page)).toHaveCount(1);
-  await expect(head.locator('.observation-group-count')).toHaveText('· 1');
+  // One line left: the group says no count.
+  await expect(head.locator('.observation-group-count')).toHaveCount(0);
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 1');
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 1');
   const expected = page.locator('details.audit-expected:not(.audit-orphans)');

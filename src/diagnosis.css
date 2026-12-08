@@ -34,9 +34,6 @@ html .audit-line.tone-problem :is(.file-observation-target, .file-observation-te
 html .audit-line.tone-warning :is(.file-observation-target, .file-observation-text) {
   color: var(--tone-warning);
 }
-html .audit-line.signal > svg:first-child {
-  color: var(--tone-info);
-}
 
 /* File classes: icon in the tree and the chips, top border of the map tile, legend swatch. */
 html .file-class {
@@ -94,24 +91,6 @@ html .canvas-legend .legend-agent {
 html[data-theme] .file-tile.manifest .kind-dot,
 html .canvas-legend .legend-manifest {
   background: var(--kind-manifest);
-}
-
-html .tone-chip {
-  flex: none;
-  font-size: var(--fs-meta);
-  font-style: normal;
-  line-height: 1.5;
-  white-space: nowrap;
-  align-self: center;
-}
-html .tone-chip.tone-problem {
-  color: var(--tone-problem);
-}
-html .tone-chip.tone-warning {
-  color: var(--tone-warning);
-}
-html .tone-chip.tone-info {
-  color: var(--tone-info);
 }
 
 /* Marker of an item with a problem or a warning (tree, Structure, Home): the count of them in the strongest
@@ -421,6 +400,7 @@ html .observation-group {
 html[data-theme] :is(.file-observations, .audit-observations) button.observation-group-head {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
   width: 100%;
   min-height: 32px;
@@ -456,18 +436,6 @@ html .observation-group-count {
   flex: none;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-html .observation-group-tone {
-  margin-left: auto;
-  padding-left: 8px;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-html .observation-group.tone-problem .observation-group-tone {
-  color: var(--tone-problem);
-}
-html .observation-group.tone-warning .observation-group-tone {
-  color: var(--tone-warning);
 }
 html :is(.file-observations, .audit-observations) ol {
   margin: 0;
@@ -614,11 +582,6 @@ html .expected-form-field input {
   padding: 5px 7px;
   font-size: var(--fs-meta);
 }
-html .expected-form-field small {
-  color: var(--muted);
-  font-size: var(--fs-meta);
-  line-height: 1.5;
-}
 html .expected-form-actions {
   display: flex;
   gap: 6px;
@@ -644,16 +607,6 @@ html .expected-note q {
   color: var(--text);
   overflow-wrap: anywhere;
 }
-html em.expected-chip {
-  flex: none;
-  font-size: var(--fs-meta);
-  font-style: normal;
-  line-height: 1.5;
-  color: var(--muted);
-  white-space: nowrap;
-  align-self: center;
-}
-
 /* Audit: total of marks, the confirmation, and the collapsed sections "Expected" and orphan marks. */
 html .audit-summary button.audit-expected-total {
   display: inline;
@@ -708,9 +661,6 @@ html .audit-expected-item {
 html .tool-panel .audit-expected-item > .audit-row {
   border-top: 0;
 }
-html .audit-row.expected > svg:first-child {
-  color: var(--muted);
-}
 html .audit-row.expected b {
   font-weight: 600;
 }
@@ -719,10 +669,10 @@ html .audit-expected-actions {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 10px;
-  padding: 0 16px 9px 39px;
+  padding: 0 16px 9px;
 }
 html .audit-expected-item > .expected-note {
-  padding: 0 16px 9px 39px;
+  padding: 0 16px 9px;
 }
 html .audit-expected-actions > .audit-explain {
   padding: 2px 4px;
@@ -731,7 +681,7 @@ html .audit-orphan {
   display: grid;
   gap: 3px;
   margin: 0;
-  padding: 9px 16px 4px 39px;
+  padding: 9px 16px 4px;
   font-size: var(--fs-meta);
 }
 html .audit-orphan small {
@@ -918,9 +868,6 @@ html .audit-observations .file-observation-row {
   grid-template-columns: 46px minmax(0, 1fr);
   padding-left: 31px;
 }
-html .audit-observations .file-observation-row.signal {
-  grid-template-columns: 16px 46px minmax(0, 1fr);
-}
 html .audit-observations .file-observation-row > svg:first-child {
   justify-self: center;
 }
@@ -930,33 +877,17 @@ html .audit-observations .occurrence-detail {
 html .audit-observations .observation-more {
   margin-left: 77px;
 }
-html .audit-observations .file-observation-row.signal + .occurrence-detail {
-  padding-left: 93px;
-}
-html .audit-observations .audit-file-group:has(.signal) .observation-more {
-  margin-left: 93px;
-}
 html .audit-observations .audit-more-files {
   margin: 6px 0 8px 31px;
 }
 html .audit-counting {
+  margin: 0;
+  padding: 7px 16px;
   border-top: 1px solid var(--line);
   font-size: var(--fs-meta);
-  color: var(--muted);
-  background: var(--surface);
-}
-html .audit-counting > summary {
-  cursor: pointer;
-  padding: 7px 16px;
   line-height: 1.6;
   color: var(--text);
-}
-html .audit-counting > p {
-  margin: 0;
-  padding: 0 16px 8px;
-  line-height: 1.6;
-  border: 0;
-  background: transparent;
+  background: var(--surface);
 }
 
 /* Text buttons read as links in both themes: underlined at rest, a thicker line on hover, so they never
@@ -999,7 +930,7 @@ html[data-theme]
   text-decoration: underline;
   text-decoration-thickness: 2px;
 }
-/* An observation with no line holds the place of the line number with a dash: text, not a link. */
+/* An observation with no line keeps the place of the line number, as text, not a link. */
 html[data-theme] .file-observation-row > span.file-observation-line {
   color: var(--muted);
   text-decoration: none;
@@ -1051,6 +982,10 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   }
   html .tool-panel .audit-summary .audit-choices {
     flex-basis: auto;
+  }
+  /* The choices share the first line here: the panel's × goes after them, at its right end. */
+  html .tool-panel .audit-summary > .tool-panel-close {
+    order: 1;
   }
   html .tool-panel .audit-summary select {
     padding-top: 2px;

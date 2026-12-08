@@ -60,14 +60,14 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
   // The dialog has no sentence that explains it: its title and its field say what it does.
   await expect(page.getByRole('dialog').locator('.modal-head p')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  // With nothing saved, "Abrir projeto" in the Projetos menu is disabled (an empty list would open)
-  // and says why; choosing it does nothing; Ctrl+O still opens the list, which points to "Adicionar
+  // With nothing saved, "Abrir projeto" in the Projetos menu is disabled (an empty list would open),
+  // with no tooltip; choosing it does nothing; Ctrl+O still opens the list, which points to "Adicionar
   // pasta".
   await menuButton(page, 'Projetos').click();
   const projectsMenu = page.getByRole('menu', { name: 'Projetos' });
   const openItem = projectsMenu.getByRole('menuitem', { name: /Abrir projeto/ });
   await expect(openItem).toHaveAttribute('aria-disabled', 'true');
-  await expect(openItem).toHaveAttribute('title', /Nenhum projeto salvo ainda/);
+  await expect(openItem).not.toHaveAttribute('title');
   await expect(openItem).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);

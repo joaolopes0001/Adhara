@@ -115,7 +115,7 @@ export function OpenDialog({
   onClose: () => void;
   onOpen: (path: string) => Promise<void>;
 }) {
-  const { t, plural } = useI18n();
+  const { t } = useI18n();
   const [path, setPath] = useState(home);
   const [listing, setListing] = useState<{
     path: string;
@@ -173,11 +173,6 @@ export function OpenDialog({
         <button onClick={() => void browse(listing?.parent || home)} disabled={busy}>
           <ArrowLeft size={14} /> {t('Up')}
         </button>
-        <span>
-          {plural(listing?.directories.length ?? 0, '{count} folder', '{count} folders', {
-            context: 'listing',
-          })}
-        </span>
       </div>
       <div className="directory-list">
         {listing?.directories.map((dir) => (
@@ -257,8 +252,8 @@ export function ForgetButton({
  * "Forget": the project leaves the app, closed first when it is open. It always asks, in the small dialog of
  * the app, saying what is erased and what is not touched; Cancel has the focus, and Esc or Cancel change
  * nothing. When the project has notes (`notes`, counted by the server: what the option erases), a box
- * offers to erase them too, unchecked each time the dialog opens, with a sentence that follows it. Both
- * sentences keep their place, so checking the box never moves the buttons. `drafts`: unsaved note drafts of
+ * offers to erase them too, unchecked each time the dialog opens. Its sentence, shown when it is checked,
+ * keeps its place while hidden, so checking the box never moves the buttons. `drafts`: unsaved note drafts of
  * the project, which are discarded either way. `edits`: documents of the project with unsaved edits, which
  * stay in the list of unsaved documents, only to copy.
  */
@@ -287,12 +282,6 @@ export function ForgetDialog({
   const close = () => {
     if (!busy.current) onClose();
   };
-  const kept = plural(
-    notes,
-    'The {count} note stays saved and comes back if you add {name} again.',
-    'The {count} notes stay saved and come back if you add {name} again.',
-    { name },
-  );
   const erased = plural(
     notes,
     'The {count} note is erased now. It cannot be recovered.',
@@ -303,7 +292,7 @@ export function ForgetDialog({
       <div className="confirm-body">
         <p>
           {t(
-            'The project leaves the app. Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
+            'Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.',
           )}
         </p>
         {notes > 0 && (
@@ -322,7 +311,6 @@ export function ForgetDialog({
               )}
             </label>
             <p className="confirm-consequence">
-              <span aria-hidden={erase || undefined}>{kept}</span>
               <span aria-hidden={!erase || undefined}>{erased}</span>
             </p>
           </div>
@@ -472,11 +460,7 @@ export function CasesDialog({
                   <strong>{item.name}</strong>
                   <code>{item.path}</code>
                   <small>
-                    {item.available
-                      ? opened
-                        ? t('Opened')
-                        : t('Saved · closed')
-                      : t('Unavailable · check that the folder exists and can be read')}
+                    {item.available ? (opened ? t('Opened') : t('Closed')) : t('Unavailable')}
                   </small>
                 </span>
               </button>
@@ -554,7 +538,7 @@ export function CreateDialog({
   onClose: () => void;
   onCreated: (model: Model) => void;
 }) {
-  const { t, plural, language: interfaceLanguage } = useI18n();
+  const { t, language: interfaceLanguage } = useI18n();
   const [parent, setParent] = useState(initialParent);
   // The default names and the starter text are in the language of the moment the dialog opens, so
   // the review and the creation send the same one.
@@ -663,11 +647,6 @@ export function CreateDialog({
   return (
     <Modal
       title={preview ? t('Review new architecture') : t('New architecture')}
-      subtitle={
-        preview
-          ? undefined
-          : t('Each file below is created on disk; each relation becomes a Markdown link.')
-      }
       onClose={onClose}
       wide
     >
@@ -873,9 +852,7 @@ export function CreateDialog({
         </p>
       )}
       <footer className="modal-footer">
-        <span>
-          {preview ? plural(Object.keys(preview).length, '{count} file', '{count} files') : ''}
-        </span>
+        <span />
         <div>
           {preview && (
             <button

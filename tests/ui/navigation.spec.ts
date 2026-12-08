@@ -44,15 +44,15 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await page.getByRole('button', { name: 'Anotações', exact: true }).click();
   await page.getByLabel('Anotação do arquivo').fill('Rascunho preservado');
   await page.locator('.breadcrumb-root').click();
-  await expect(page.locator('.directory-overview')).toContainText('memory');
-  await page.locator('.directory-child').filter({ hasText: 'memory' }).click();
+  await expect(page.locator('.directory-overview h2')).toHaveText(basename(folder));
+  await page.locator('.structure-open', { hasText: 'memory' }).click();
   await expect(page.locator('.directory-overview h2')).toHaveText('memory');
-  await page.getByRole('button', { name: 'Pasta pai', exact: true }).click();
-  await page.locator('.directory-child').filter({ hasText: 'AGENTS.md' }).click();
+  await page.locator('.breadcrumb-root').click();
+  await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await page.getByRole('button', { name: 'Anotações', exact: true }).click();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Rascunho preservado');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
 
   await page.getByRole('button', { name: 'Arquivo', exact: true }).click();
   await expect(page.locator('.source-code')).toContainText('# Entry');

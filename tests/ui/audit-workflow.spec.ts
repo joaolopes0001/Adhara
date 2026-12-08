@@ -84,7 +84,7 @@ test('audit workflow: failed note save is explicit, preserves drafts and recover
   );
   await page.unroute('**/api/note');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   expect(await lab.saved()).toBe('Revisar a política antes de promover Atlas.');
   expect(await lab.saved('review.md')).toBeUndefined();
   await lab.notes('review.md');
@@ -122,7 +122,7 @@ test('audit workflow: delayed saves cannot race; edits and selection changes pre
     await lab.notes('review.md');
     await page.getByLabel('Anotação do arquivo').fill('Outra revisão');
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
-    await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+    await expect(page.locator('.save-status')).toHaveText('');
     await lab.notes();
     await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Revisão final com ressalvas');
     await expect(page.getByRole('button', { name: 'Salvar anotação' })).toBeDisabled();
@@ -133,7 +133,7 @@ test('audit workflow: delayed saves cannot race; edits and selection changes pre
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Revisão final com ressalvas');
   await expect(page.locator('.save-status')).toHaveText('Alterações não salvas');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   expect(await lab.saved()).toBe('Revisão final com ressalvas');
   expect(await lab.saved('review.md')).toBe('Outra revisão');
   expect(count).toBe(3);
@@ -232,7 +232,7 @@ test('audit workflow: late failure stays with its file, preserves newer edits an
   await lab.notes();
   await page.getByLabel('Anotação do arquivo').fill('Anotação inicial persistida');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   const pending = gate(),
     arrived = gate(),
     completed = gate();
@@ -260,7 +260,7 @@ test('audit workflow: late failure stays with its file, preserves newer edits an
   await page.unroute('**/api/note');
   await page.getByLabel('Anotação do arquivo').fill('');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   expect(await lab.saved()).toBe('');
   await lab.notes('policy.md');
   await lab.notes();
@@ -287,7 +287,7 @@ test('audit workflow: refresh snapshot captured before save cannot erase a confi
   await captured.promise;
   await page.getByLabel('Anotação do arquivo').fill('Salva depois do snapshot de releitura');
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   expect(await lab.saved()).toBe('Salva depois do snapshot de releitura');
   pending.release();
   await delivered.promise;
@@ -295,7 +295,7 @@ test('audit workflow: refresh snapshot captured before save cannot erase a confi
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue(
     'Salva depois do snapshot de releitura',
   );
-  await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+  await expect(page.locator('.save-status')).toHaveText('');
   await page.unroute('**/api/refresh');
   await page.request.post('/api/note', {
     headers: lab.headers,

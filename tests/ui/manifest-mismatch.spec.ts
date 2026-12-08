@@ -92,8 +92,9 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await relation.locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('agent-architecture.json');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', String(relationLine));
-  await expect(page.locator('.source-context')).toHaveText(
-    new RegExp(`^Evidência de a\\.md → b\\.md · linha ${relationLine}`),
+  // The evidence is written in the selected file: its band keeps only its way out.
+  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
+    'Limpar destaque',
   );
   // The inspector of the manifest has the same observation, under the same title; the meaning, said in
   // the Audit, is in the tooltip of the title.
@@ -107,7 +108,9 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await link.locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('c.md');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '5');
-  await expect(page.locator('.source-context')).toHaveText(/^Evidência de c\.md → a\.md · linha 5/);
+  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
+    'Limpar destaque',
+  );
 
   // Marked as expected: out of the tab count, into "Esperadas"; the other one stays.
   // The detail of the link is still the open one (one occurrence at a time).

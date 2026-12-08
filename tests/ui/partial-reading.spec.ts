@@ -47,10 +47,7 @@ test('partial reading: a text over the size limit gives "Leitura parcial" in the
   const partial = partialStatus(page);
   await expect(partial).toHaveText('Leitura parcial');
   await expect(partial).toHaveClass(/tone-warning/);
-  await expect(partial).toHaveAttribute(
-    'title',
-    'Leitura parcial (limite de texto): pode faltar observação.',
-  );
+  await expect(partial).toHaveAttribute('title', 'Leitura parcial (limite de texto)');
   // It opens the Summary on Scan, which says the cause as a fact, with its count and its base.
   await partial.click();
   await expect(page.locator('.summary-content [role="tab"][data-tab="scan"]')).toHaveAttribute(
@@ -90,7 +87,7 @@ test('partial reading: a file that cannot be read gives the link of the Summary,
     await openOnly(page, root);
     await expect(partialStatus(page)).toHaveAttribute(
       'title',
-      'Leitura parcial (arquivo ilegível): pode faltar observação.',
+      'Leitura parcial (arquivo ilegível)',
     );
     await openSummary(page, 'scan');
     const row = summaryRow(page, 'unreadable');

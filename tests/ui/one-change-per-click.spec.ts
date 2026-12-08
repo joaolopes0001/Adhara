@@ -530,11 +530,11 @@ test.describe('one change per click', () => {
     await page.getByLabel('Arquivo de origem A').fill(agents);
     await page.getByLabel('Arquivo de destino B').fill(passos);
     await page.getByRole('button', { name: 'Traçar', exact: true }).click();
-    await expect(page.locator('.trace-summary')).toContainText('Caminho encontrado');
+    await expect(page.locator('.trace-summary')).toHaveText(/^\d+ passos?$/);
     await page.locator('.step-evidence').first().click();
     await expect(inspector(page)).toBeVisible();
     await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-    await page.locator('.trace-clear').click();
+    await page.getByRole('button', { name: 'Limpar caminho', exact: true }).click();
     // An item of Alterações (a new observation), at its line with the destination marked.
     await close(page);
     writeFileSync(passos, '# Passos\nAgora [Novo](novo-ausente.md).\n');

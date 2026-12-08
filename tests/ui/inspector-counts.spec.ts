@@ -102,14 +102,17 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(incoming.last().locator('.self-mark')).toHaveText('autorreferência');
   await expect(incoming.last().locator('.relation-target')).toContainText('politica.md');
   await expect(page.locator('.relation-list').nth(1).locator('.self-mark')).toHaveCount(1);
-  await expect(page.locator('.relation-scope-note')).toContainText(
-    '.md, .markdown, .mdc, .txt, .json, .yaml, .yml, .toml',
-  );
+  await expect(page.locator('.relation-scope-note')).toHaveCount(0);
   // The map badge says what the inspector and the Structure say: the files that reference it and its
   // targets, distinct, without the self-reference.
   const badge = page.locator('.file-tile.focused .tile-foot > span').last();
   await expect(badge).toHaveText(/↙ 2\s*↗ 1/);
-  await expect(badge).toHaveAttribute('title', 'citado por 2 arquivos · aponta para 1 arquivo');
+  // The words of the numbers are the name for a screen reader; no tooltip repeats them.
+  await expect(badge).toHaveAttribute(
+    'aria-label',
+    'citado por 2 arquivos · aponta para 1 arquivo',
+  );
+  await expect(badge).not.toHaveAttribute('title', /.*/);
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],
@@ -118,7 +121,6 @@ test('inspector counts distinct files and relations, keeps self-references apart
     for (const selector of [
       '.relation-heading .count',
       '.relation-heading .self-count',
-      '.relation-scope-note',
       '.self-mark',
     ])
       expect(
@@ -136,7 +138,7 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await search(page, 'scripts/check', 'scripts/check.py');
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-heading').first().locator('.count')).toHaveText(
-    '0 destinos · 0 relações',
+    '0 destinos',
   );
   await expect(page.locator('.relation-list').first()).toContainText('Outro tipo (.py)');
   for (const [name, text] of Object.entries(files))
@@ -164,10 +166,8 @@ test('the Audit counts the observations of the scan and does not mention the CLI
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(auditTab(page, 'Todas')).toHaveText(`Todas ${model.issues.length}`);
   // The two notes the CLI adds are on their relations here; the difference of totals is in the user
-  // guide, not on the screen, with the counting section open or not, on every level.
+  // guide, not on the screen, on every level.
   const audit = page.locator('.audit-content');
-  const counting = page.locator('details.audit-counting');
-  if (await counting.count()) await counting.locator('summary').click();
   await expect(audit).not.toContainText('aae audit');
   await expect(audit).not.toContainText('CLI');
   await showAudit(page, 'Todas');

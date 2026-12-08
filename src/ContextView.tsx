@@ -422,10 +422,15 @@ function StartRow({
     <Row {...props} entry={entry} className={entry.via ? 'is-import' : ''}>
       <span className="context-number">{numbered ? formatNumber(entry.order!) : ''}</span>
       {entry.hook ? (
-        // The output of a SessionStart hook: what it runs, from the settings file that declares it.
+        // The output of a SessionStart hook: what it runs, from the settings file that declares it; a
+        // conditional row's tooltip is its condition, as for a file.
         <span
           className="context-path is-command"
-          title={`${entry.hook.command || entry.hook.program}\n${entry.path}`}
+          title={
+            conditionTip(entry)
+              ? undefined
+              : `${entry.hook.command || entry.hook.program}\n${entry.path}`
+          }
         >
           <span className="context-event">{entry.hook.event}</span>
           <span className="context-name">{commandText(entry.hook)}</span>

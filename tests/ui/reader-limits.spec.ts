@@ -112,9 +112,9 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await expect(partialStatus(page)).toHaveText('Leitura parcial');
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
   await expect(footer).not.toContainText(/\d/);
+  // No strip across the window: the bar and the Summary say it.
   const strip = page.locator('.error-banner');
-  await expect(strip).toHaveCount(1);
-  await expect(strip).toHaveText('Leitura parcial: 3 itens não listados.Ver limites');
+  await expect(strip).toHaveCount(0);
   await expectSummaryRow(page, 'scan', 'inventory', '3');
 
   // Structure of the root: a folder not read and one read in part, never "0 itens". From Home, the list of
@@ -129,8 +129,9 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await expect(folder('parcial')).toHaveText('lida em parte · 1 item fora');
   await expect(structure.getByText('0 itens')).toHaveCount(0);
 
-  // The strip opens the limits of the audit; the new codes have their tone.
-  await strip.getByRole('button', { name: 'Ver limites' }).click();
+  // The row of the Summary opens the limits of the audit; the new codes have their tone.
+  await openSummary(page, 'scan');
+  await summaryRow(page, 'inventory').getByRole('button').click();
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
   // This model has no limit observation (only the cut inventory): the type is kept, with an empty list.
@@ -159,10 +160,7 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await refreshed;
   await expect(strip).toHaveCount(0);
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
-  await expect(partialStatus(page)).toHaveAttribute(
-    'title',
-    'Leitura parcial (teto de relações): pode faltar observação.',
-  );
+  await expect(partialStatus(page)).toHaveAttribute('title', 'Leitura parcial (teto de relações)');
   // The Summary: no item left out any more, and the relations the cap left out, with their base.
   await openSummary(page, 'scan');
   await expect(summaryRow(page, 'inventory')).toHaveCount(0);
@@ -287,13 +285,13 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
   await expect(folder('b')).toHaveText('lida em parte · 24 itens fora');
   await expect(folder('b')).toHaveAttribute(
     'title',
-    '1 item. O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência. Abra-a como projeto para lê-la inteira.',
+    '1 item. O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência.',
   );
   await expect(folder('b')).not.toHaveAttribute('title', /UTF-8/);
-  // `c`: both causes, and the guidance of the limit stays.
+  // `c`: both causes, and what the limit means stays; no advice follows it.
   await expect(folder('c')).toHaveAttribute('title', /limite de itens.*UTF-8/);
-  await expect(folder('c')).toHaveAttribute('title', /conferidas só por existência/);
-  await expect(folder('c')).toHaveAttribute('title', /Abra-a como projeto para lê-la inteira/);
+  await expect(folder('c')).toHaveAttribute('title', /conferidas só por existência\.$/);
+  await expect(folder('c')).not.toHaveAttribute('title', /Abra-a/);
   // `d`: a minimum.
   await expect(folder('d')).toHaveText('lida em parte · pelo menos 1 item fora');
   await expect(folder('d')).toHaveAttribute('title', /O número é um mínimo/);
@@ -310,13 +308,10 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
     'a',
     'Lida em parte · 1 item fora (nome que não é UTF-8 válido: veja a observação abaixo).',
   );
-  await overview(
-    'b',
-    'Lida em parte · 24 itens fora (limite de itens: abra esta pasta como projeto para lê-la inteira).',
-  );
+  await overview('b', 'Lida em parte · 24 itens fora (limite de itens).');
   await overview(
     'c',
-    'Lida em parte · 22 itens fora (nome que não é UTF-8 válido e limite de itens: abra esta pasta como projeto para lê-la inteira; veja a observação abaixo).',
+    'Lida em parte · 22 itens fora (nome que não é UTF-8 válido e limite de itens; veja a observação abaixo).',
   );
   await overview(
     'd',

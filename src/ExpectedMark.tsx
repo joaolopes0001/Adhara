@@ -86,16 +86,12 @@ export function ExpectedForm({
           id={id}
           autoFocus
           value={reason}
-          placeholder={t('For example: file created by the agent while running')}
           onChange={(event) => {
             const value = bounded(event.target.value);
             setReason(value);
             onDraft?.(value);
           }}
         />
-        <small>
-          {length(reason)}/{MAX_REASON}
-        </small>
       </div>
       {error && (
         <p className="expected-error" role="alert">
@@ -116,18 +112,21 @@ export function ExpectedForm({
 
 /**
  * "Marked as expected on <date>: <reason>" and the action that undoes it ("Unmark" or, for a mark
- * without observation, "Remove mark").
+ * without observation, "Remove mark"). `dated` leaves out "Marked as expected on", for a place whose
+ * heading already says it.
  */
 export function ExpectedNote({
   mark,
   subject,
   onUndo,
   undo,
+  dated = false,
 }: {
   mark: ExpectedMark;
   subject: string;
   onUndo: () => Promise<void>;
   undo?: string;
+  dated?: boolean;
 }) {
   const { t, rich } = useI18n();
   const [pending, setPending] = useState(false);
@@ -136,13 +135,21 @@ export function ExpectedNote({
   return (
     <div className="expected-note">
       <span>
-        {mark.reason
-          ? rich('Marked as expected on {date}: <quote>{reason}</quote>', {
-              date: markedAt(mark.at),
-              reason: mark.reason,
-              quote: (chunks) => <q>{chunks}</q>,
-            })
-          : t('Marked as expected on {date} (no reason)', { date: markedAt(mark.at) })}
+        {dated
+          ? mark.reason
+            ? rich('{date}: <quote>{reason}</quote>', {
+                date: markedAt(mark.at),
+                reason: mark.reason,
+                quote: (chunks) => <q>{chunks}</q>,
+              })
+            : t('{date} (no reason)', { date: markedAt(mark.at) })
+          : mark.reason
+            ? rich('Marked as expected on {date}: <quote>{reason}</quote>', {
+                date: markedAt(mark.at),
+                reason: mark.reason,
+                quote: (chunks) => <q>{chunks}</q>,
+              })
+            : t('Marked as expected on {date}', { date: markedAt(mark.at) })}
       </span>
       <button
         aria-label={t('{action}: {subject}', { action, subject })}

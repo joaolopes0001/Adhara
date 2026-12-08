@@ -1074,7 +1074,7 @@ export function EditButton({
     <button
       className="edit-button"
       aria-disabled={why ? true : undefined}
-      title={reason || t('Edit this document in the inspector')}
+      title={reason || undefined}
       onClick={(event) => {
         // The second click of a double click: the first one is already opening the editor.
         if (why || event.detail > 1) return;
@@ -1169,7 +1169,7 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
     case 'edit-not-granted':
       return op === 'enable'
         ? t(
-            'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project. Open the project folder and turn editing on there.',
+            'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project.',
           )
         : t('Editing is not on in the open project that contains this file.');
     case 'not-in-workspace':
@@ -1181,7 +1181,7 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
     case 'protected':
       return op === 'enable'
         ? t(
-            'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Editing respects that list too. The protection applies to you here in the app too. Taking off the list the entry that protects this project allows editing, and also creation and state of any program in that path.',
+            'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Taking off the list the entry that protects this project allows editing, and also creation and state of any program in that path.',
           )
         : t(
             'This path is protected by AAE_PROTECTED_PATHS or by protected-paths.txt. Editing respects that list too.',
@@ -1230,16 +1230,16 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
       return server;
   }
 }
+/** Codes whose screen sentence is the server's, shortened: the longer one is not shown on hover either. */
+const SHORTENED = new Set(['edit-not-granted', 'protected']);
 /** A refusal as a note: the screen's sentence in the problem tone, the server's text on hover. */
 function RefusalNote({ refused }: { refused: Refused }) {
   const { t } = useI18n();
   const text = refusedText(refused, t);
+  const hover = refused.server && refused.server !== text && !SHORTENED.has(refused.code ?? '');
   return (
     <p className="edit-note" role="alert">
-      <span
-        className="tone-problem"
-        title={refused.server && refused.server !== text ? refused.server : undefined}
-      >
+      <span className="tone-problem" title={hover ? refused.server : undefined}>
         {text}
       </span>
     </p>
@@ -1731,6 +1731,7 @@ const EditorStatus = memo(function EditorStatus({
   draft,
   motive,
   motiveShown,
+  motiveInView,
   onMotive,
   menu,
   changes,
@@ -1742,6 +1743,8 @@ const EditorStatus = memo(function EditorStatus({
   motive: Motive | undefined;
   /** The observation takes the sentence: its line in the list is out of view, and nothing else is said. */
   motiveShown: boolean;
+  /** The line of the observation in the list is in view, where it says itself that a save resolved it. */
+  motiveInView: boolean;
   onMotive: () => void;
   menu: MenuRender;
   /** The changes the text shows, whose count the sentence says. */
@@ -1836,8 +1839,8 @@ const EditorStatus = memo(function EditorStatus({
       t('Compare the two versions and decide'),
     );
   } else if (changes && draft.dirty) {
-    // The text shows what saving will change: the count is that of its signs.
-    lead = t('Not saved');
+    // The text shows what saving will change: the count is that of its signs, and the bottom bar says
+    // that it is not saved.
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
     if (changes.replaced)
       text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
@@ -1890,30 +1893,23 @@ const EditorStatus = memo(function EditorStatus({
           text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
         {
           const reading = outcome.reading;
+          // A stale scan is said by the notice under the bar, with its Rescan.
           if (reading === 'pending') text('reading', 4, t('rescanning the projects…'));
-          else if (reading === 'stale') {
-            tone = 'warning';
-            partTone = true;
-            // The reason and its way out stay in the line before the count.
-            text(
-              'stale',
-              9,
-              t('stale scan'),
-              t('The scan on the screen is older than the save.'),
-              'warning',
-            );
-            action('reread', 9, t('Rescan'), RefreshCw, () => void editing.rescan());
-          } else if (!outcome.undone) {
+          else if (reading !== 'stale' && !outcome.undone) {
             const { change, node } = reading;
             const own =
               motive && change.resolved.some((item) => observationKey(item) === motive.key);
-            if (own && motive)
-              text(
-                'resolved',
-                7,
-                motive.line ? t('L{line} resolved', { line: String(motive.line) }) : t('resolved'),
-              );
-            else if (change.resolved.length)
+            if (own && motive) {
+              // The line in the list says "resolved" while it is in view.
+              if (!motiveInView)
+                text(
+                  'resolved',
+                  7,
+                  motive.line
+                    ? t('L{line} resolved', { line: String(motive.line) })
+                    : t('resolved'),
+                );
+            } else if (change.resolved.length)
               text(
                 'resolved',
                 7,
@@ -2156,12 +2152,15 @@ const EditorStatus = memo(function EditorStatus({
     observer.observe(box);
     return () => observer.disconnect();
   }, [fit]);
+  // A part after the sentence is set off by " · "; the first one opens the line when there is no sentence.
   const shown = (kind: Piece['kind']) =>
     pieces
       .filter((piece) => piece.kind === kind && !hidden.includes(piece.key))
-      .map((piece) => (
+      .map((piece, index) => (
         <span key={piece.key} className="editor-status-slot">
-          {kind === 'text' && <span aria-hidden="true">{' · '}</span>}
+          {kind === 'text' && (lead !== null || index > 0) && (
+            <span aria-hidden="true">{' · '}</span>
+          )}
           {piece.node}
         </span>
       ));
@@ -2185,7 +2184,9 @@ const EditorStatus = memo(function EditorStatus({
         </span>
         {pieces.map((piece) => (
           <span key={piece.key} data-key={piece.key}>
-            {piece.kind === 'text' && ' · '}
+            {piece.kind === 'text' &&
+              (lead !== null || piece !== pieces.find((each) => each.kind === 'text')) &&
+              ' · '}
             {piece.node}
           </span>
         ))}
@@ -2842,6 +2843,7 @@ function DraftEditor({
             draft={draft}
             motive={motive}
             motiveShown={motiveShown}
+            motiveInView={motiveInView}
             onMotive={toMotive}
             menu={menu}
             changes={marks ? diff : undefined}
@@ -2970,14 +2972,7 @@ function ConflictDialog({ editing, draft }: { editing: Editing; draft: Draft }) 
   const theirs = useMemo(() => diffLines(draft.baseText, disk.text), [draft.baseText, disk.text]);
   const later = () => editing.decideLater(draft.path);
   return (
-    <Modal
-      title={t('The file changed on disk')}
-      subtitle={t('Another program saved {name} after you opened it. Nothing was overwritten.', {
-        name: draft.name,
-      })}
-      wide
-      onClose={later}
-    >
+    <Modal title={t('The file changed on disk')} wide onClose={later}>
       <div className={`edit-dialog-body conflict-body${draft.dirty ? '' : ' single'}`}>
         {draft.dirty && (
           <section>
@@ -3080,11 +3075,9 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
             </p>
             <p>
               {model.roots.some((root) => root.path === permission.root)
-                ? t(
-                    'Editing stays on in this project until you turn it off in the bottom bar; the app keeps no earlier versions, so use Git for history.',
-                  )
+                ? t('Editing stays on in this project; the app keeps no earlier versions.')
                 : rich(
-                    'Editing stays on in <path>{folder}</path> until you turn it off in the bottom bar; the app keeps no earlier versions.',
+                    'Editing stays on in <path>{folder}</path>; the app keeps no earlier versions.',
                     {
                       folder: permission.root,
                       path: (chunks) => <code className="edit-dialog-path">{chunks}</code>,

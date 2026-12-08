@@ -18,7 +18,6 @@ import type {
 } from './folderMap';
 import { ARROW_HEAD, OUTSIDE_TARGETS_SHOWN } from './folderMap';
 import { useI18n } from './i18n';
-import { joinList } from './observations';
 import type { Translator } from './i18n';
 import './folder-map.css';
 
@@ -192,7 +191,8 @@ export function ItemCard({
   } else {
     const word = classWord(t, node.kind);
     if (word) facts.push(word);
-    const state = readingWord(t, node);
+    // A symbolic link says nothing here: its icon and the "–" of ↗ say it was not followed.
+    const state = node.kind === 'symlink' ? '' : readingWord(t, node);
     if (state) facts.push(state);
   }
   if (item.internal)
@@ -209,14 +209,10 @@ export function ItemCard({
   const sums = item.folder
     ? `${plural(item.referencedBy, 'referenced by {count} file outside the folder', 'referenced by {count} files outside the folder')} · ${plural(item.pointsTo, 'references {count} file outside the folder', 'references {count} files outside the folder')}`
     : `${plural(item.referencedBy, 'referenced by {count} file', 'referenced by {count} files')} · ${reads ? plural(item.pointsTo, 'points to {count} file', 'points to {count} files') : t('points to: {state}', { state: reading })}`;
-  // The names of its own instructions, as the tree and the Structure say them in their tooltip.
-  const own = item.ownEntries.length
-    ? `\n${t('Folder with its own instructions: {names}', { names: joinList(item.ownEntries) })}`
-    : '';
   return (
     <div
       className={`file-tile item-tile ${node.kind} ${node.status}${marked ? ' focused' : ''}`}
-      title={`${node.path}\n${facts.join(' · ')}${own}${between ? `\n${sums}` : ''}`}
+      title={node.path}
     >
       <Handle type="source" id="out" position={Position.Right} />
       <Handle type="target" id="in" position={Position.Left} />
@@ -234,7 +230,7 @@ export function ItemCard({
       <div className="tile-foot">
         <span className="item-facts">{facts.join(' · ')}</span>
         {between && (
-          <span title={sums} aria-label={sums}>
+          <span aria-label={sums}>
             ↙ {formatNumber(item.referencedBy)} <i /> ↗{' '}
             {reads ? formatNumber(item.pointsTo) : '–'}
           </span>
@@ -261,12 +257,10 @@ export function OutsideBox({ data }: NodeProps<Node<OutsideData>>) {
 /** The references that leave the folder, by what they reach: a card of the map, without arrows to it. */
 export function OutsideCard(data: OutsideData) {
   const { t, plural, formatNumber } = useI18n();
-  const total = data.groups.reduce((sum, group) => sum + group.relations.length, 0);
   return (
     <section className="file-tile outside-box" aria-label={t('This folder points to')}>
       <div className="tile-name">
         <strong>{t('This folder points to')}</strong>
-        <span className="outside-total">{formatNumber(total)}</span>
       </div>
       {data.groups.map((group) => {
         const sources = group.sources.map((id) => data.names.get(id) ?? id);
@@ -326,12 +320,10 @@ export function InboundBox({ data }: NodeProps<Node<InboundData>>) {
  */
 export function InboundCard(data: InboundData) {
   const { t, plural, formatNumber } = useI18n();
-  const total = data.groups.reduce((sum, group) => sum + group.relations.length, 0);
   return (
     <section className="file-tile outside-box inbound-box" aria-label={t('Point to this folder')}>
       <div className="tile-name">
         <strong>{t('Point to this folder')}</strong>
-        <span className="outside-total">{formatNumber(total)}</span>
       </div>
       {data.groups.map((group) => {
         const targets = group.targets.map((id) => data.names.get(id) ?? id);
@@ -475,15 +467,18 @@ export function LooseRule() {
 }
 
 /**
- * The references listed by the evidence picker of the folder map: an arrow or a group of the box. `from` and
- * `to` as the screen writes them; `fromPath` and `toPath`, the absolute paths of the tooltip, when there are.
+ * The references listed by the evidence picker of the folder map: an arrow or a group of the box. A group
+ * writes its two ends under the title, `from` and `to` as the screen writes them, with the absolute paths of
+ * the tooltip in `fromPath` and `toPath` when there are; an arrow, whose title names them, gives `origin`, the
+ * file every reference is written in when it is one file, and its lines then say only the line.
  */
 export type FolderEvidence = {
   title: string;
-  from: string;
-  to: string;
+  from?: string;
+  to?: string;
   fromPath?: string;
   toPath?: string;
+  origin?: string;
   relations: Relation[];
 };
 const PAGE = 50;
@@ -544,18 +539,22 @@ export function FolderEvidenceList({
           <X size={15} />
         </button>
       </header>
-      <p title={evidence.fromPath ?? evidence.from}>{evidence.from}</p>
-      <p title={evidence.toPath ?? evidence.to}>→ {evidence.to}</p>
+      {evidence.from !== undefined && (
+        <p title={evidence.fromPath ?? evidence.from}>{evidence.from}</p>
+      )}
+      {evidence.to !== undefined && <p title={evidence.toPath ?? evidence.to}>→ {evidence.to}</p>}
       <div>
         {evidence.relations.slice(0, shown).map((edge) => {
           const excerpt = edge.evidence;
           return (
             <button key={edge.id} onClick={() => onEdge(edge.id)}>
               <strong>
-                {t('{file} · line {line}', {
-                  file: place(edge.origin),
-                  line: String(edge.line),
-                })}
+                {edge.origin === evidence.origin
+                  ? t('line {line}', { line: String(edge.line) })
+                  : t('{file} · line {line}', {
+                      file: place(edge.origin),
+                      line: String(edge.line),
+                    })}
               </strong>
               <small>{relationKinds[edge.kind] || edge.kind}</small>
               {/* From its first character, cut only at its end; the whole excerpt in the tooltip. */}

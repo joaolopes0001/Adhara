@@ -405,7 +405,11 @@ async function open(page: Page) {
 /** Every text of the strip under the top bar, its list opened when it has one. */
 async function strip(page: Page) {
   const more = page.locator('.error-banner .strip-action[aria-expanded="false"]');
-  if (await more.count()) await more.first().click();
+  if (await more.count()) {
+    await more.first().click();
+    // Open, the list is the notices themselves: the count leaves.
+    await expect(page.locator('.error-banner .strip-list > .strip-action')).toHaveCount(0);
+  }
   return page.locator('.error-banner').innerText();
 }
 

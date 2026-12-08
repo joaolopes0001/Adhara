@@ -7,7 +7,7 @@ import { closeAllProjects, readable, sessionHeaders, toneColor } from './helpers
 import { runMoreAction } from './more-menu';
 
 // Complete "Alterações" flow: files created, altered and deleted outside the interface; the panel says
-// the app does not reread by itself; "Reler agora" inside the panel reads the disk; the three file changes
+// the app does not reread by itself; "Reler" at the top reads the disk; the three file changes
 // and their consequences (one observation resolved, one new) appear; adopting the reading empties the delta.
 const files: Record<string, string> = {
   'AGENTS.md': '# Pacote\n[Contrato](contrato.md)\n[Novo](novo.md)\n[Apagar](apagar.md)\n',
@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('changes flow: edits outside, the panel asks for a reading, "Reler agora" shows the three file changes and their observations, adopting empties it', async ({
+test('changes flow: edits outside, the panel asks for a reading, "Reler" shows the three file changes and their observations, adopting empties it', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -52,10 +52,10 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     await openOnly(page, root);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    // The top button has a visible label and a tooltip saying the app does not reread by itself.
+    // The top button has a visible label and a tooltip saying what it does.
     const top = page.getByRole('button', { name: 'Reler projetos', exact: true });
     await expect(top).toContainText('Reler');
-    await expect(top).toHaveAttribute('title', /não relê sozinho/);
+    await expect(top).toHaveAttribute('title', 'Lê de novo os arquivos do disco');
 
     // Edits made in another program: one file altered, one created, one deleted.
     writeFileSync(join(root, 'contrato.md'), '# Contrato\nNova cláusula.\n');
@@ -69,30 +69,19 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
     // A state is said by its words: no "i" before them.
     await expect(empty.locator('svg')).toHaveCount(0);
     await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
-    const reread = page.locator('.tool-panel').getByRole('button', { name: 'Reler agora' });
-    await expect(reread).toBeVisible();
-    await expect(reread).not.toHaveAttribute('title', /.*/);
-    // No fixed method note on the panel; the collapsed detail says only facts about the saved scan: when it is
-    // saved, which action replaces it, and that it outlives a restart. What the comparison is, and when two
-    // observations are the same, is in the user guide.
+    // The top button is the only one that reads the disk: the panel has no button of its own for it.
+    await expect(page.locator('.tool-panel').getByRole('button', { name: /^Reler/ })).toHaveCount(
+      0,
+    );
+    // No method note on the panel, collapsed or not: how the saved scan works is in the user guide.
     await expect(page.locator('.changes-content > .audit-note')).toHaveCount(0);
-    const about = page.locator('.changes-about');
-    await expect(about).not.toHaveAttribute('open', /.*/);
-    await expect(about.locator('p')).toHaveText([
-      'Salva na primeira leitura de cada projeto; só “Salvar a leitura atual” a substitui. Fica no estado do aplicativo, sem o texto dos documentos, também depois de reiniciar o servidor; excluir o projeto a apaga.',
-    ]);
-    await expect(about).not.toContainText('aae');
+    await expect(page.locator('.changes-content details')).toHaveCount(0);
     for (const [theme, next] of [
       ['dark', 'claro'],
       ['light', 'escuro'],
     ]) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      for (const selector of [
-        '.changes-reread',
-        '.changes-empty span',
-        '.changes-about summary',
-        '.reread-button',
-      ])
+      for (const selector of ['.changes-adopt', '.changes-empty span', '.reread-button'])
         expect(
           await readable(page.locator(selector).first()),
           `${selector} (${theme})`,
@@ -103,11 +92,11 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
       await runMoreAction(page, `Ativar tema ${next}`);
     }
 
-    // "Reler agora" is the same reading as the top button; with the tool open no extra notice is needed.
+    // With the tool open no extra notice is needed.
     const reading = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
-    await reread.click();
+    await top.click();
     expect((await reading).status()).toBe(200);
-    await expect(reread).toBeEnabled();
+    await expect(top).toBeEnabled();
     await expect(page.locator('.change-notice')).toHaveCount(0);
     await expect(empty).toHaveCount(0);
 
@@ -177,8 +166,9 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler agora" s
 
     // Adopting the current reading empties the delta and the dock count.
     await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
-    await expect(page.locator('.changes-confirmation')).toHaveText(/^Leitura de .+ salva\.$/);
+    // The new time in the header is the confirmation: no sentence repeats it.
     await expect(empty).toHaveText('Nenhuma alteração.');
+    await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
     await expect(page.locator('.changes-section')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),

@@ -384,8 +384,8 @@ button.icon-button.active {
   color: var(--muted);
   padding: var(--space-3);
 }
-/* A search result or a logical object: the name on one line, the path on the next, every row the same
-   height. */
+/* A search result or a logical object: the name on one line, the path on the next; a search result
+   whose path is only its name has one line, at the height of a row of the tree. */
 .search-results button,
 .object-list button {
   width: 100%;
@@ -399,6 +399,9 @@ button.icon-button.active {
   padding: 0 var(--space-3);
   font-size: var(--fs-meta);
   overflow: hidden;
+}
+.search-results button:not(:has(.path-tail)) {
+  height: var(--row);
 }
 .list-item-text {
   display: flex;
@@ -515,6 +518,15 @@ button.icon-button.active {
 }
 .tile-kind svg {
   margin-left: auto;
+}
+/* The same height with or without a class word, so the names of the cards line up. */
+.file-tile > .tile-kind {
+  min-height: calc(11px + 1lh);
+}
+/* The 3 px top border of a class takes 2 px of the padding, so its name lines up with the 1 px cards'. */
+.file-tile:is(.entry, .memory, .skill, .agent, .manifest):not(.focused) > .tile-kind {
+  padding-top: 9px;
+  min-height: calc(9px + 1lh);
 }
 .kind-dot {
   height: 5px;
@@ -783,10 +795,6 @@ html .source-code mark.line-target {
 .trace-summary > span {
   margin-left: auto;
   color: var(--muted);
-  font-size: var(--fs-meta);
-}
-.trace-summary > .trace-clear {
-  padding: 3px 8px;
   font-size: var(--fs-meta);
 }
 .trace-step {
@@ -1162,7 +1170,7 @@ html[data-theme] .error-banner .strip-list > .strip-action {
 }
 .error-banner .strip-list ul {
   list-style: none;
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
 }
 .error-banner .strip-list li {
@@ -1771,21 +1779,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   overflow-wrap: break-word;
   margin: 10px 0;
 }
-.directory-child {
-  /* One per line; in a wide inspector the items keep the width of a normal one. */
-  display: flex;
-  width: 100%;
-  max-width: 600px;
-  justify-content: flex-start;
-  text-align: left;
-  margin-top: 5px;
-  font-size: var(--fs-ui);
-}
-.directory-child span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .inspector-identity {
   flex-shrink: 0;
   max-height: 60%;
@@ -1990,15 +1983,9 @@ html .source-context button {
   margin-top: 6px;
   padding: 4px 7px;
 }
-/* An observation opened from the audit, named above its line (an ambiguous reference has no relation). */
-html .source-context.observation-context {
-  color: var(--text);
-}
-html .observation-context .tone-problem {
-  color: var(--tone-problem);
-}
-html .observation-context .tone-warning {
-  color: var(--tone-warning);
+/* The band of the selected file's own line: its way out alone, with no sentence above it. */
+html .source-context button:first-child {
+  margin-top: 0;
 }
 html .source-context.observation-context button {
   display: flex;
@@ -2076,26 +2063,20 @@ html .evidence-item > small {
   font-size: var(--fs-meta);
   line-height: 1.5;
 }
-html .tool-panel-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  min-height: 33px;
-  border-bottom: 1px solid var(--line);
-  color: var(--text);
-  font-size: var(--fs-ui);
+/* The same close as the inspector's: a 24 px target, at the right end of the panel's first line. */
+html .tool-panel .tool-panel-close {
   flex-shrink: 0;
-}
-html .tool-panel-title > strong {
-  font-weight: 600;
-}
-/* The same close as the inspector's: a 24 px target. */
-html .tool-panel-title .icon-button {
   margin-left: auto;
   width: 24px;
   height: 24px;
   padding: 0;
+}
+html .tool-panel .audit-marks + .tool-panel-close {
+  margin-left: 0;
+}
+/* Centred on the 30 px fields of the Caminho line, which aligns its items to the top. */
+html .tool-panel .trace-bar > .tool-panel-close {
+  margin-top: 3px;
 }
 /* Visible overflow: the divider's grab area reaches 3px above the panel (the content scrolls inside).
    --bottom-room (App) is what the centre leaves it after the rows of views at their least height. */
@@ -2194,9 +2175,6 @@ html .tool-panel .audit-summary {
 html .tool-panel .audit-row {
   background: var(--surface);
 }
-html .audit-row.signal > svg:first-child {
-  color: var(--accent);
-}
 html .audit-tag {
   font-size: var(--fs-meta);
   line-height: 1.5;
@@ -2249,12 +2227,6 @@ html .audit-scope li > small {
 }
 html .audit-scope li.unused > span:not(.audit-tag) {
   color: var(--tone-warning);
-}
-html .audit-scope p {
-  margin: 0;
-  padding: 4px 16px 9px;
-  font-size: var(--fs-meta);
-  line-height: 1.6;
 }
 .status-dot.declared {
   background: transparent;
@@ -2324,10 +2296,6 @@ html .welcome-actions button {
   }
   html .small-tabs {
     height: 32px;
-  }
-  html .tool-panel-title {
-    min-height: 28px;
-    padding: 3px 10px;
   }
   html .app-shell .tool-panel {
     min-height: 130px;
@@ -2475,12 +2443,6 @@ html .relation-heading .self-count {
 html .relation-path .self-mark {
   color: var(--muted);
 }
-html .relation-scope-note {
-  margin: 14px 17px 18px;
-  font-size: var(--fs-meta);
-  line-height: 1.6;
-  color: var(--muted);
-}
 html .inspector-identity > p.declared-name,
 /* The tabs whose table names the file: one line, whole in its tooltip. */
 html .inspector-identity > p.convention-start {
@@ -2519,9 +2481,6 @@ html .explorer .class-filter button[aria-pressed='true'] {
 }
 html .explorer .class-filter button:not(:disabled):hover {
   background: var(--scope-soft);
-}
-html .entry-directory-badge {
-  color: var(--muted);
 }
 html[data-theme] .relation-lines .relation-evidence,
 html[data-theme] .relation-lines .relation-evidence:hover {

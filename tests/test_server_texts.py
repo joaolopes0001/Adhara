@@ -191,11 +191,11 @@ class PackTests(unittest.TestCase):
         # A sentence both the server and the screen say (the refusals of editing) is written once, in the pack of
         # the interface: tests/ui/language.spec.ts finds each of its entries once in the built bundle.
         self.assertEqual(sorted(phrase for phrase, translation in self.block.items() if self.interface.get(phrase) == translation), [])
-        # The ones the interface pack lends, and the one both have with other words (the block is looked up first).
+        # The ones the interface pack lends; no phrase is in both with other words.
         lent = sorted(phrase for phrase in self.phrases if phrase in self.interface and phrase not in self.block)
-        self.assertEqual(len(lent), 23)
+        self.assertEqual(len(lent), 22)
         self.assertIn('Could not save the file. Nothing was saved.', lent)
-        self.assertEqual([phrase for phrase in self.block if phrase in self.interface], ['Symbolic link listed without following its target.'])
+        self.assertEqual([phrase for phrase in self.block if phrase in self.interface], [])
         self.assertEqual(portuguese(say('Symbolic link listed without following its target.')), 'Link simbólico listado sem seguir seu destino.')
 
     def test_each_translation_has_the_parameters_of_its_phrase_and_no_stray_brace(self):

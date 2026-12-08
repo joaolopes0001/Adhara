@@ -72,7 +72,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
   const link = summaryRow(page, 'unresolved').getByRole('button', {
     name: 'Citados não encontrados',
   });
-  await expect(link).toHaveAttribute('title', /Abre na Auditoria/);
+  await expect(link).not.toHaveAttribute('title');
   await link.click();
   // Every level, with the type that gathers them.
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
@@ -83,16 +83,10 @@ test('observations: each reference of a line opens its own evidence, and the foo
   ).toHaveText('Referências sem destino encontrado (6)');
   await openAllAuditFiles(page);
   await expect(auditRows(page)).toHaveCount(6);
-  // Why the footer and the list differ: in "Como estes números são contados", closed by default.
-  const counting = page.locator('details.audit-counting');
-  await expect(counting).not.toHaveAttribute('open', /.*/);
-  await counting.locator('summary').click();
-  const note = page.locator('.unresolved-note');
-  // The footer counts distinct destinations; the list counts references, the ambiguous one without a destination.
-  await expect(note).toHaveText(
-    'Resumo: 5 destinos distintos (3 não existem, 2 fora dos projetos abertos). Auditoria: 6 referências (4 ausentes, 1 nome sem arquivo, 1 ambígua, sem destino escolhido).',
-  );
-  await expect(note).not.toContainText('unresolved-name');
+  // The footer counts distinct destinations and the list counts references: why they differ is in the user
+  // guide, not under the list.
+  await expect(page.locator('.audit-counting')).toHaveCount(0);
+  await expect(page.locator('.unresolved-note')).toHaveCount(0);
 
   // SKILL.md:7 cites checklist.md (ambiguous) and notas.md (missing): each opens its own evidence.
   // The line number opens the file at the line.
@@ -102,15 +96,10 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await expect(page.locator('.inspector .copy-path code')).toHaveText(skill);
   await expect(page.locator('.source-path')).toHaveCount(0);
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
+  // The line and its target are in the list above and in the highlight: the band of the file's own line
+  // keeps only its way out.
   const observation = page.locator('.observation-context');
-  await expect(observation).toContainText('Linha 7: checklist.md');
-  // "Ver detalhe" opens that occurrence in the observations above, even inside a collapsed informative group.
-  await observation.getByRole('button', { name: 'Ver detalhe' }).click();
-  const opened = page.locator('.inspector .file-observation.open');
-  await expect(opened).toHaveCount(1);
-  await expect(opened.locator('.file-observation-target')).toHaveText('checklist.md');
-  await expect(opened.locator('.diagnosis-candidates li')).toHaveCount(2);
-  await expect(observation.getByRole('button', { name: 'Ver detalhe' })).toHaveCount(0);
+  await expect(observation).toHaveText('Limpar destaque');
   await expect(page.locator('.source-context')).toHaveCount(1);
   await expect(page.locator('.source-context')).not.toContainText('notas.md');
   for (const [theme, next] of [
@@ -118,7 +107,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    for (const selector of ['.unresolved-note', '.observation-context'])
+    for (const selector of ['.observation-context'])
       expect(
         await readable(page.locator(selector).first()),
         `${selector} (${theme})`,
@@ -128,9 +117,8 @@ test('observations: each reference of a line opens its own evidence, and the foo
   }
 
   await auditRow(page, 'notas.md').locator('.file-observation-line').click();
-  await expect(page.locator('.source-context')).toHaveText(
-    /^Evidência de SKILL\.md → notas\.md · linha 7/,
-  );
+  // The evidence is written in the selected file: its band has no sentence either.
+  await expect(page.locator('.source-context')).toHaveText('Limpar destaque');
   await expect(observation).toHaveCount(0);
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
   await page.getByRole('button', { name: 'Evidências', exact: true }).click();
@@ -139,8 +127,8 @@ test('observations: each reference of a line opens its own evidence, and the foo
 
   // Back to the ambiguous one: its context again, not the missing reference of the same line.
   await auditRow(page, 'checklist.md').locator('.file-observation-line').click();
-  await expect(observation).toContainText('Linha 7: checklist.md');
-  await expect(page.locator('.source-context')).not.toContainText('notas.md');
+  await expect(observation).toHaveText('Limpar destaque');
+  await expect(page.locator('.source-context')).toHaveCount(1);
   await observation.getByRole('button', { name: 'Limpar destaque' }).click();
   await expect(page.locator('.highlight-line')).toHaveCount(0);
   await expect(observation).toHaveCount(0);
@@ -149,7 +137,8 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await showAudit(page, 'Problemas', 'broken');
   await expect(auditRows(page)).toHaveCount(4);
   await auditRow(page, 'docs/deploy.md').first().locator('.file-observation-line').click();
-  await expect(page.locator('.source-context')).toContainText('AGENTS.md → deploy.md · linha 6');
+  await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
+  await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '6');
   expect(errors).toEqual([]);
   await page.request.post('/api/close', { headers, data: { path: root } });
 });

@@ -120,6 +120,14 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
   const { t, plural, formatNumber } = useI18n();
   if (data.item)
     return <ItemCard item={data.item} badge={badge} between={!data.grid} marked={data.focused} />;
+  // An ordinary file and a card outside the folder have no word: the class of a special file does.
+  const kind = data.currentDirectory
+    ? t('Reference to the current folder')
+    : data.rootReference
+      ? t('Reference to the open project')
+      : data.outside || n.kind === 'file'
+        ? ''
+        : kinds[n.kind] || n.kind;
   return (
     <div
       className={`file-tile ${n.kind} ${n.status} ${data.focused ? 'focused' : ''} ${data.inTrace ? 'traced' : ''} ${data.dimmed ? 'filter-dimmed' : ''} ${data.matched ? 'filter-matched' : ''}`}
@@ -136,14 +144,12 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
         />
       ))}
       <div className="tile-kind">
-        <span className="kind-dot" />
-        {data.currentDirectory
-          ? t('Reference to the current folder')
-          : data.rootReference
-            ? t('Reference to the open project')
-            : data.outside
-              ? t('Reference outside this folder')
-              : kinds[n.kind] || n.kind}
+        {kind && (
+          <>
+            <span className="kind-dot" />
+            {kind}
+          </>
+        )}
         {data.note && <NotebookPen size={12} />}
         {badge}
       </div>
@@ -195,7 +201,7 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
           </span>
         ) : null}
         <span
-          title={`${plural(data.incoming, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(data.outgoing, 'points to {count} file', 'points to {count} files')}`}
+          aria-label={`${plural(data.incoming, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(data.outgoing, 'points to {count} file', 'points to {count} files')}`}
         >
           ↙ {formatNumber(data.incoming)} <i /> ↗ {formatNumber(data.outgoing)}
         </span>
@@ -211,7 +217,6 @@ function RootTile({ data }: NodeProps) {
         <Folder size={15} />
         {/* The project by its name, as the rest of the map and the Trace; its absolute path in the tooltip. */}
         <strong title={data.path ? String(data.path) : undefined}>{String(data.name)}</strong>
-        {data.meta ? <span>{String(data.meta)}</span> : null}
       </div>
       {(data.lanes as string[]).length > 0 && (
         <div className="canvas-lanes">
@@ -322,16 +327,7 @@ const FIT_PADDING = 0.2;
  */
 function noArrowsSentence(t: Translator['t'], sums: FolderSums) {
   if (!sums.items.length) return t('This folder has no items in this scan.');
-  const isRead = (node: FileNode) => node.analysis === 'parsed' || node.analysis === 'partial';
-  const files = sums.items.reduce((sum, item) => sum + (item.folder ? item.files : 1), 0);
-  const read = sums.items.reduce(
-    (sum, item) => sum + (item.folder ? item.read : Number(isRead(item.node))),
-    0,
-  );
-  const sentence = t('No references between the items of this folder.');
-  return files > 0 && !read
-    ? `${sentence} ${t('None of its files was read for references.')}`
-    : sentence;
+  return t('No references between the items of this folder.');
 }
 
 /** The map of a folder is framed closer to the edges: its lanes ask for width, not its margins. */
@@ -716,10 +712,7 @@ export default function Canvas({
       if (!source || !target) return;
       setEvidence({
         title: arrowSentence(pluralOf, arrow.relations.length, source, target),
-        from: writtenPath(sumsModel, arrow.source),
-        to: writtenPath(sumsModel, arrow.target),
-        fromPath: arrow.source,
-        toPath: arrow.target,
+        origin: source.kind === 'directory' ? undefined : arrow.source,
         relations: arrow.relations,
       });
     },
@@ -929,18 +922,13 @@ export default function Canvas({
     const groupOf = (n: FileNode) =>
       n.listRoot && bases.has(n.listRoot) ? n.listRoot : n.root || '';
     const groups = [
-      ...model.roots.map((r) => ({ key: r.path, name: r.name, meta: '' })),
+      ...model.roots.map((r) => ({ key: r.path, name: r.name })),
       // Its path, like a project's, only in the tooltip of the name.
       ...(model.external ?? []).map((base) => ({
         key: base.path,
         name: externalLabel(base),
-        meta: '',
       })),
-      {
-        key: '',
-        name: t('References outside this context'),
-        meta: t('Paths of other scopes or not opened'),
-      },
+      { key: '', name: t('References outside this context') },
     ];
     for (const group of groups) {
       const files = graph.files.filter((n) => groupOf(n) === group.key);
@@ -948,18 +936,16 @@ export default function Canvas({
       const groupId = `root:${group.key}`;
       rootGroupIds.set(group.key, groupId);
       const placed = positionFiles(files, graphFocus, graph.allowed, trace, compact, layers);
-      // Path filters already describe their purpose in the pane header/summary.
-      // Repeating that label on every root overlaps the fixed caption when focused.
-      // The overview of the entry points needs no column labels: the caption above already names it.
+      // Column labels only around a selection: a path filter describes its purpose in the pane header, the
+      // overview of the entry points has its caption, the cards of the trace stand in its order, and the
+      // references outside the context are not columns of the selection.
       const lanes =
-        pathsOnly || (!trace?.found && !selected)
+        pathsOnly || (!trace?.found && !selected) || !group.key
           ? []
           : compact
             ? [trace?.found ? t('Files of the trace ↓') : t('Sources ↑ · selection · targets ↓')]
             : trace?.found
-              ? Array.from({ length: Math.max(3, trace.nodes.length) }, (_, i) =>
-                  i < trace.nodes.length ? t('File {step}', { step: String(i + 1) }) : t('Context'),
-                )
+              ? []
               : [
                   t('What points to the selection'),
                   t('File being inspected'),
@@ -971,7 +957,7 @@ export default function Canvas({
           id: groupId,
           type: 'root',
           position: { x: 0, y },
-          data: { name: group.name, path: group.key, meta: group.meta, lanes },
+          data: { name: group.name, path: group.key, lanes },
           style: { width: placed.width, height: placed.height },
           draggable: false,
           selectable: false,

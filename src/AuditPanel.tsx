@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import {
   BadgeCheck,
   ChevronDown,
@@ -11,13 +11,11 @@ import {
 import type { ExternalRoot, Issue, Model, Root, Signal } from './types';
 import { externalLabel, withheldText } from './context';
 import { scopeKinds, unresolvedReferenceCodes } from './types';
-import { unresolvedTargets } from './summary';
 import type { CodeInfo, Tone } from './observations';
 import {
   codeInfo,
   codeTitle,
   diagnose,
-  groupMeaning,
   inconclusive,
   inconclusiveNote,
   issueInfo,
@@ -28,13 +26,7 @@ import {
   shortText,
 } from './observations';
 import { Diagnosis } from './Diagnosis';
-import {
-  markOf,
-  rememberedReason,
-  settledDestinations,
-  signalCodes as signalCodeSet,
-  splitExpected,
-} from './expected';
+import { markOf, rememberedReason, signalCodes as signalCodeSet, splitExpected } from './expected';
 import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
 import { formatNumber, plural, rich, t, useI18n } from './i18n';
 
@@ -182,96 +174,12 @@ function fileGroups(
   );
 }
 
-/** How the Summary's count (distinct unresolved destinations) relates to the references the audit lists. */
-function unresolvedNote(
-  destinations: Map<string, number>,
-  references: Map<string, number>,
-  settled: number,
-) {
-  const total = [...destinations.values()].reduce((sum, value) => sum + value, 0);
-  const of = (map: Map<string, number>, key: string) => map.get(key) ?? 0;
-  const statuses = [
-    of(destinations, 'missing') &&
-      plural(of(destinations, 'missing'), '{count} does not exist', '{count} do not exist'),
-    of(destinations, 'external') &&
-      t('{count} outside open projects', { count: of(destinations, 'external') }),
-    of(destinations, 'declared') &&
-      plural(
-        of(destinations, 'declared'),
-        '{count} declared outside the package',
-        '{count} declared outside the package',
-      ),
-    of(destinations, 'unscanned') &&
-      t('{count} in unread folder', { count: of(destinations, 'unscanned') }),
-    of(destinations, 'unverified') &&
-      plural(of(destinations, 'unverified'), '{count} unverified', '{count} unverified'),
-  ].filter(Boolean);
-  // Codes that only some readings have are named only when present.
-  const listed = [
-    of(references, 'broken') &&
-      plural(of(references, 'broken'), '{count} missing', '{count} missing'),
-    of(references, 'unresolved-name') &&
-      plural(
-        of(references, 'unresolved-name'),
-        '{count} name without a file',
-        '{count} names without a file',
-      ),
-    of(references, 'outside-root') &&
-      t('{count} above the open project', { count: of(references, 'outside-root') }),
-    of(references, 'unverified') &&
-      plural(of(references, 'unverified'), '{count} unverified', '{count} unverified', {
-        context: 'reference',
-      }),
-    of(references, 'ambiguous') &&
-      plural(of(references, 'ambiguous'), '{count} ambiguous', '{count} ambiguous'),
-  ];
-  const parts = listed.filter(Boolean).join(', ');
-  const referenceTotal = [...references.values()].reduce((sum, value) => sum + value, 0);
-  const statusList = statuses.join(', ');
-  return [
-    total
-      ? statuses.length
-        ? plural(
-            total,
-            'Summary: {count} distinct target ({statuses}).',
-            'Summary: {count} distinct targets ({statuses}).',
-            { statuses: statusList },
-          )
-        : plural(total, 'Summary: {count} distinct target.', 'Summary: {count} distinct targets.')
-      : '',
-    referenceTotal
-      ? of(references, 'ambiguous')
-        ? plural(
-            referenceTotal,
-            'Audit: {count} reference ({parts}, no target chosen).',
-            'Audit: {count} references ({parts}, no target chosen).',
-            { parts },
-          )
-        : plural(
-            referenceTotal,
-            'Audit: {count} reference ({parts}).',
-            'Audit: {count} references ({parts}).',
-            { parts },
-          )
-      : '',
-    settled
-      ? plural(
-          settled,
-          '{count} target whose references were all marked as expected stays out of the count and the list (see Expected).',
-          '{count} targets whose references were all marked as expected stay out of the count and the list (see Expected).',
-        )
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
 /**
  * Audit tool. It opens on what asks for action: tabs by level with their counts (problems, warnings, informative
  * observations, and the structural patterns apart), the type chosen inside the level, then one collapsed group per
  * source file (the first one open; 20 files and 10 lines per file at a time) and one short line per observation
  * (`L12 · what is written · type`). The line opens the same facts as the inspector, with the actions; what a type
- * means is said once, above the list or in the open line. How the counts are made stays in one collapsed section.
+ * means is said once, above the list or in the open line.
  */
 export default function AuditPanel({
   model,
@@ -285,6 +193,7 @@ export default function AuditPanel({
   chosenIn,
   reveal,
   onRevealed,
+  close,
 }: {
   model: Model;
   view: AuditView;
@@ -302,6 +211,8 @@ export default function AuditPanel({
   reveal?: string;
   /** The request was taken: it is cleared, so that it is not taken again when the Audit comes back. */
   onRevealed?: () => void;
+  /** The panel's ×, at the right of the line of tabs. */
+  close?: ReactNode;
 }) {
   // The words are resolved while rendering; the tool renders again when the language changes.
   const { language } = useI18n();
@@ -339,7 +250,7 @@ export default function AuditPanel({
   // Without observations (all of them marked, or none), every level: the marked ones are listed below.
   const level: AuditLevel = view.level || tones.find((tone) => perTone[tone] > 0) || 'all';
   // A chosen level (or type) that a new reading, another project or a mark leaves empty gives way to the
-  // opening rule again. Choosing (here, "View limits" or the footer) never resets by itself.
+  // opening rule again. Choosing (here, a row of the Summary or the footer) never resets by itself.
   // Mounted after the reading changed off the screen (another tool, closed panel): checked at once.
   const seen = useRef({ model: chosenIn ?? model, project: only?.path });
   useEffect(() => {
@@ -404,7 +315,7 @@ export default function AuditPanel({
       : !signalView && view.type && view.type !== unresolvedFilter && !items.length
         ? codeInfo(view.type)
         : undefined;
-  const meaning = single && groupMeaning(single, items as Issue[]);
+  const meaning = single?.meaning;
   const groups = useMemo(
     () => fileGroups(items, signalView, model.roots, baseOf, model.external),
     [items, signalView, model.roots, model.external],
@@ -526,32 +437,7 @@ export default function AuditPanel({
     const node = nodes.get(id);
     return node?.listRoot ? node.relative : projectPath(model.roots, id);
   };
-  // The Summary counts distinct destinations, the Audit lists references, each with its line; both in the
-  // project of the filter. Destinations whose references are all marked as expected leave the count, as in
-  // the Summary.
-  const [placeholders, settled] = useMemo(() => {
-    const nodes = nodeIndex(model);
-    const { missing, expected } = unresolvedTargets(
-      model,
-      only?.path ?? allProjects,
-      settledDestinations(model),
-    );
-    const byStatus = new Map<string, number>();
-    for (const id of missing) {
-      const status = nodes.get(id)?.status ?? '';
-      byStatus.set(status, (byStatus.get(status) ?? 0) + 1);
-    }
-    return [byStatus, expected.size] as const;
-  }, [model, only]);
-  const references = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of issuesHere)
-      if (unresolvedReferenceCodes.has(item.code))
-        counts.set(item.code, (counts.get(item.code) ?? 0) + 1);
-    return counts;
-  }, [issuesHere]);
   const unreachable = split.issues.some((item) => item.code === 'unreachable');
-  const unresolvedText = unresolvedNote(placeholders, references, settled);
   const observed = issuesHere.length;
   // Only levels with observations (and the chosen one), then every observation.
   const levels: AuditLevel[] = [
@@ -660,6 +546,7 @@ export default function AuditPanel({
             )}
           </span>
         )}
+        {close}
         {(observed > 0 || signalView || several) && (
           <div className="audit-choices">
             {!(observed > 0 || signalView) ? null : types.length > 1 || view.type ? (
@@ -672,10 +559,7 @@ export default function AuditPanel({
                   setStatus(undefined);
                 }}
               >
-                <option value="">
-                  {signalView ? t('All patterns') : t('All types')} (
-                  {formatNumber(levelPool.length)})
-                </option>
+                <option value="">{signalView ? t('All patterns') : t('All types')}</option>
                 {types.map(([code, title, n]) => (
                   <option key={code} value={code}>
                     {title} ({formatNumber(n)})
@@ -711,15 +595,6 @@ export default function AuditPanel({
         )}
       </div>
       {meaning && <p className="audit-type-meaning">{meaning}</p>}
-      {signalView && (
-        <div className="audit-type-meaning">
-          <p>
-            {t(
-              'Cycles, repeated references and high fan-out, outside the observation count; they do not prove a defect.',
-            )}
-          </p>
-        </div>
-      )}
       {!observed && !signalView ? (
         <p className="empty-small audit-empty">
           {only
@@ -767,9 +642,6 @@ export default function AuditPanel({
                           ? t('Outside open projects', { context: 'audit' })
                           : t('All projects')}
                   </strong>
-                  {root && !only && (
-                    <button onClick={() => setProject(root.path)}>{t('Only this project')}</button>
-                  )}
                   {only && (
                     <button onClick={() => setProject(allProjects)}>{t('All projects')}</button>
                   )}
@@ -789,9 +661,11 @@ export default function AuditPanel({
                   )}
                   <FileText size={13} aria-hidden="true" />
                   <strong>{group.node ? name(group.node) : t('No source file')}</strong>
-                  <span className="observation-group-count">
-                    · {formatNumber(group.items.length)}
-                  </span>
+                  {group.items.length > 1 && (
+                    <span className="observation-group-count">
+                      · {formatNumber(group.items.length)}
+                    </span>
+                  )}
                 </button>
                 {open && (
                   <>
@@ -853,7 +727,6 @@ export default function AuditPanel({
                             <div
                               className={`file-observation-row audit-line${info ? ` tone-${info.tone}` : ' signal'}`}
                             >
-                              {!info && <GitBranch size={13} aria-hidden="true" />}
                               {item.node ? (
                                 <button
                                   className="file-observation-line"
@@ -1036,46 +909,40 @@ export default function AuditPanel({
           </button>
         )}
       </div>
-      {(unresolvedText || unreachable) && (
-        <details className="audit-counting">
-          <summary>{t('How these numbers are counted')}</summary>
-          {unresolvedText && <p className="unresolved-note">{unresolvedText}</p>}
-          {unreachable && (
-            <p className="reachability-note">
-              {reach
-                ? plural(
-                    reach.starts.length,
-                    'No path from the {count} starting point: {causes}.',
-                    'No path from the {count} starting points: {causes}.',
-                    {
-                      causes: [
-                        reach.orphans &&
-                          plural(
-                            reach.orphans,
-                            '{count} file that no file references (orphan)',
-                            '{count} files that no file references (orphans)',
-                          ),
-                        reach.islands &&
-                          plural(
-                            reach.islands,
-                            '{count} file referenced only by files without a path',
-                            '{count} files referenced only by files without a path',
-                          ),
-                        reach.exempt &&
-                          plural(
-                            reach.exempt,
-                            '{count} exempt by the declared scope',
-                            '{count} exempt by the declared scope',
-                          ),
-                      ]
-                        .filter(Boolean)
-                        .join(', '),
-                    },
-                  )
-                : t('No entry point: reachability was not computed.')}
-            </p>
-          )}
-        </details>
+      {unreachable && (
+        <p className="audit-counting">
+          {reach
+            ? plural(
+                reach.starts.length,
+                'No path from the {count} starting point: {causes}.',
+                'No path from the {count} starting points: {causes}.',
+                {
+                  causes: [
+                    reach.orphans &&
+                      plural(
+                        reach.orphans,
+                        '{count} file that no file references (orphan)',
+                        '{count} files that no file references (orphans)',
+                      ),
+                    reach.islands &&
+                      plural(
+                        reach.islands,
+                        '{count} file referenced only by files without a path',
+                        '{count} files referenced only by files without a path',
+                      ),
+                    reach.exempt &&
+                      plural(
+                        reach.exempt,
+                        '{count} exempt by the declared scope',
+                        '{count} exempt by the declared scope',
+                      ),
+                  ]
+                    .filter(Boolean)
+                    .join(', '),
+                },
+              )
+            : t('No entry point: reachability was not computed.')}
+        </p>
       )}
       {source && (
         <details className="audit-scope">
@@ -1145,11 +1012,6 @@ export default function AuditPanel({
               </li>
             ))}
           </ul>
-          <p>
-            {t(
-              'Absorbed references do not produce “Broken reference”: they appear in the relations as declared scope and are counted here. The declaration does not prove that these files will exist at runtime.',
-            )}
-          </p>
         </details>
       )}
       {expectedItems.length > 0 && (
@@ -1183,7 +1045,6 @@ export default function AuditPanel({
                   })}
                   onClick={() => onOpen(item)}
                 >
-                  <BadgeCheck size={14} aria-hidden="true" />
                   <span>
                     <b>
                       {signalCodeSet.has(item.code) ? titleOf(item.code) : issueInfo(item).title}
@@ -1191,7 +1052,6 @@ export default function AuditPanel({
                     {text ? ` · ${text}` : ''}
                     <small>{where}</small>
                   </span>
-                  <em className="expected-chip">{t('expected')}</em>
                   <ChevronRight size={14} />
                 </button>
                 <div className="audit-expected-actions">
@@ -1257,11 +1117,6 @@ export default function AuditPanel({
             <BadgeCheck size={13} aria-hidden="true" />
             {t('Marks without an observation ({count})', { count: orphans.length })}
           </summary>
-          <p className="audit-note">
-            {t(
-              'In the last scan, no observation has the key of these marks: the written target, the file or the observation type changed, or it was resolved. They are not deleted on their own; remove the ones that no longer make sense.',
-            )}
-          </p>
           {orphans.map(({ root, key, mark }) => {
             const subject = describeIn(
               titleOf(mark.code),

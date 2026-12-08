@@ -69,7 +69,7 @@ import { applyTheme, readTheme } from './theme';
 import type { Theme } from './theme';
 import { LANGUAGES, useI18n } from './i18n';
 import type { Translator } from './i18n';
-import { messageText, serverText } from './serverText';
+import { serverText } from './serverText';
 import MapWorkspace from './MapWorkspace';
 import AuditPanel, {
   allProjects,
@@ -125,9 +125,8 @@ import {
   restoreReadOnlyPlace,
   useEditing,
 } from './FileEditor';
-import type { Delta, FileNode, Issue, Model, Relation, Trace } from './types';
+import type { FileNode, Issue, Model, Relation, Trace } from './types';
 import {
-  analyzedExtensions,
   isCountedFile,
   isFile,
   isUnresolved,
@@ -168,12 +167,7 @@ import {
   ObservationTitle,
 } from './Diagnosis';
 import { classOf, filterActive, noClassFilter } from './fileClasses';
-import {
-  describeInventoryCut,
-  listingCauses,
-  omittedAtLeast,
-  partialReading,
-} from './partialReading';
+import { listingCauses, omittedAtLeast, partialReading } from './partialReading';
 import type { PartialCause } from './partialReading';
 import { ScanStatus } from './StatusSummary';
 import { SummaryContent, SummaryPopover, summaryTitle } from './SummaryPanel';
@@ -201,10 +195,11 @@ function cardless(model: Model, view: ScopeView) {
 function toolName(tool: Tool, t: Translator['t']) {
   return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
 }
-function toolTitles(tool: Tool, t: Translator['t']): [string, string] {
-  if (tool === 'trace') return [t('Trace between files'), t('Trace between files')];
-  if (tool === 'audit') return [t('Audit of references'), t('Audit of references')];
-  return [t('Changes between scans'), t('Changes since the saved scan')];
+/** The name of a bottom panel, for its region. */
+function toolTitle(tool: Tool, t: Translator['t']) {
+  if (tool === 'trace') return t('Trace between files');
+  if (tool === 'audit') return t('Audit of references');
+  return t('Changes between scans');
 }
 /** What leaves the right side of the bottom bar, in this order, when the tools leave it too little room. */
 const STATUS_LEAVING = ['cursor', 'editing', 'unsaved'] as const;
@@ -325,7 +320,7 @@ const SourcePreview = memo(function SourcePreview({
       {missing && (
         <div className="source-context" role="status">
           {t(
-            'Line {line} does not exist in the version of the file on disk, which ends at line {last}: it changed after the scan. Rescan the projects.',
+            'Line {line} does not exist in the version of the file on disk, which ends at line {last}: it changed after the scan.',
             { line, last: lines.length },
           )}
         </div>
@@ -457,12 +452,17 @@ type StripNotice = {
   dismissLabel?: string;
 };
 /**
- * The strip below the header: one message, or "N notices" that opens the list. It speaks as an alert when
- * a failure is among its messages.
+ * The strip below the header: one message, or "N notices" that opens the list, which then stays open. It
+ * speaks as an alert when a failure is among its messages.
  */
 function WindowStrip({ notices }: { notices: StripNotice[] }) {
   const { t, plural } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  // The button leaves when the list opens: the focus goes to the list.
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (expanded) list.current?.focus();
+  }, [expanded]);
   if (!notices.length) return null;
   const tone = notices.some((notice) => notice.tone === 'problem') ? 'problem' : 'warning';
   const body = (notice: StripNotice) => (
@@ -490,15 +490,17 @@ function WindowStrip({ notices }: { notices: StripNotice[] }) {
         body(notices[0])
       ) : (
         <div className="strip-list">
-          <button
-            className={`strip-action tone-${tone}`}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {plural(notices.length, '{count} notice', '{count} notices')}
-          </button>
+          {!expanded && (
+            <button
+              className={`strip-action tone-${tone}`}
+              aria-expanded={false}
+              onClick={() => setExpanded(true)}
+            >
+              {plural(notices.length, '{count} notice', '{count} notices')}
+            </button>
+          )}
           {expanded && (
-            <ul>
+            <ul tabIndex={-1} ref={list}>
               {notices.map((notice) => (
                 <li key={notice.key}>{body(notice)}</li>
               ))}
@@ -615,7 +617,6 @@ export default function App() {
   };
   const [bottom, setBottom] = useState<Tool>('trace');
   // The changes a reading found, said in words when drawn (so in the language of the moment).
-  const [changeNotice, setChangeNotice] = useState<Delta>();
   const [edgeId, setEdgeId] = useState('');
   const [sourceLine, setSourceLine] = useState(0);
   // Observation opened from the audit: named above the highlighted line while that line is still shown,
@@ -761,18 +762,15 @@ export default function App() {
   // Class filter above the tree: it filters the tree and the Structure, never the map or the model.
   const [classFilter, setClassFilter] = useState<ClassFilter>(noClassFilter);
   // Observations of the inspector: the whole list hidden under its summary (until shown again or opened
-  // by a marker), the occurrence whose facts are open, and a count bumped to bring it into view.
+  // by a marker), and the occurrence whose facts are open.
   const [observationsHidden, setObservationsHidden] = useState(false);
   const [occurrence, setOccurrence] = useState('');
-  const [occurrenceFocus, setOccurrenceFocus] = useState(0);
-  const [directoryLimit, setDirectoryLimit] = useState(100);
   const [relationLimit, setRelationLimit] = useState(100);
   const [evidenceScope, setEvidenceScope] = useState('');
   const [evidenceLimit, setEvidenceLimit] = useState(100);
   useEffect(() => {
     setRelationLimit(100);
     setEvidenceLimit(100);
-    setDirectoryLimit(100);
     setOccurrence('');
   }, [selected]);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -948,19 +946,12 @@ export default function App() {
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
-  const directoryChildren = useMemo(
+  const directoryEmpty = useMemo(
     () =>
-      model?.nodes
-        .filter(
-          (n) =>
-            n.path.slice(0, n.path.lastIndexOf('/')) === selected &&
-            !outsideInventory.has(n.status),
-        )
-        .sort(
-          (a, b) =>
-            Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
-            a.name.localeCompare(b.name),
-        ) || [],
+      !model?.nodes.some(
+        (n) =>
+          n.path.slice(0, n.path.lastIndexOf('/')) === selected && !outsideInventory.has(n.status),
+      ),
     [model, selected],
   );
   const nodeMap = model ? nodeIndex(model) : new Map<string, FileNode>();
@@ -1053,12 +1044,6 @@ export default function App() {
           <ObservationBadge items={items} onOpen={() => openDiagnosisRef.current(item.id)} />
         ) : null;
       },
-      filterName:
-        classFilter.only && classFilter.observed
-          ? t('Class filter and with observations')
-          : classFilter.observed
-            ? t('Filter with observations')
-            : t('Class filter'),
       // On the base of the counts beside the filter: a symbolic link is listed only without a filter.
       include: filterActive(classFilter)
         ? (item) =>
@@ -1159,8 +1144,8 @@ export default function App() {
       });
   }, [editingFile, selected, frozen]);
   type Band =
-    | { kind: 'evidence'; source: string; target: string; line: number }
-    | { kind: 'observation'; target?: string; title: string; line: number };
+    | { kind: 'evidence'; own: boolean; source: string; target: string; line: number }
+    | { kind: 'observation'; line: number };
   const bandMemory = useRef<Band & { id: string; height: number }>(undefined);
   const bandRef = (band: Band) => (element: HTMLElement | null) => {
     if (element)
@@ -1196,8 +1181,8 @@ export default function App() {
           })(),
         }
       : undefined;
-  // The kept band says what happened to its line ("· resolved") only where that fits in the height it
-  // had; else it keeps its words as they were.
+  // The kept band says that its line changed ("· changed") only where that fits in the height it had;
+  // else it keeps its words as they were.
   const heldBox = useRef<HTMLDivElement>(null);
   const [heldShort, setHeldShort] = useState<object>();
   useLayoutEffect(() => {
@@ -1230,8 +1215,10 @@ export default function App() {
     setContentWithheld(false);
     setContentLoading(false);
     if (!sourcePath || !model) return;
-    // Only what the scan read of it: the text is not asked for.
-    if (withheldText(model.nodes.find((item) => item.id === sourcePath))) return;
+    const file = model.nodes.find((item) => item.id === sourcePath);
+    // Only what the scan read of it: the text is not asked for. A symbolic link is not followed, so it
+    // has no text; its type and its observation say so.
+    if (withheldText(file) || file?.kind === 'symlink') return;
     let cancelled = false;
     setContentLoading(true);
     api<{ text: string; truncated: boolean }>(`content?path=${encodeURIComponent(sourcePath)}`)
@@ -1339,8 +1326,8 @@ export default function App() {
   });
   /**
    * `quiet`: the caller shows the error next to its own control, never in the global banner. `keepView`: the
-   * reading after a save (or the snapshot after the session was renewed): no "Since the saved scan…"
-   * notice, and the traced path is traced again instead of cleared.
+   * reading after a save (or the snapshot after the session was renewed): the traced path is traced again
+   * instead of cleared.
    */
   async function updateModel(
     operation: string,
@@ -1368,15 +1355,6 @@ export default function App() {
       for (const [id, saved] of confirmedNotes.current)
         if (saved.version > noteVersionAtRequest) next.notes[id] = saved.value;
       setModel(next);
-      // Reorder rereads the disk like Rescan, so it can reveal changes too.
-      if (!keepView)
-        setChangeNotice(
-          (operation === 'refresh' || operation === 'reorder') &&
-            !(bottomOpen && bottom === 'changes') &&
-            deltaCount(next.delta) > 0
-            ? next.delta!
-            : undefined,
-        );
       if (!traced) setTrace(null);
       else if (
         next.nodes.some((n) => n.id === traced.start) &&
@@ -1555,7 +1533,7 @@ export default function App() {
     const root = next.roots.find((item) => item.path === path) || next.roots.at(-1);
     if (root && (replace || onScreen.current.selected === from.selected)) select(root.path, next);
   }
-  // The app never watches the disk: the top button and "Rescan now" in Changes read it again.
+  // The app never watches the disk: the top button reads it again.
   function reread() {
     void updateModel('refresh', {}).catch(() => {});
   }
@@ -1587,6 +1565,25 @@ export default function App() {
       setBusy(false);
     }
   }
+  // The × of the bottom panel sits at the right of the first line of the panel's own content.
+  const hideBottom = (
+    <button
+      className="icon-button tool-panel-close"
+      aria-label={t('Hide bottom panel')}
+      title={t('Hide bottom panel')}
+      onClick={() => {
+        setBottomOpen(false);
+        // The × leaves with the panel: the focus goes back to the tool that opened it.
+        document
+          .querySelector<HTMLButtonElement>(
+            `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
+          )
+          ?.focus();
+      }}
+    >
+      <X size={14} />
+    </button>
+  );
   function traceField(which: 'start' | 'end') {
     const isStart = which === 'start';
     const value = isStart ? start : end;
@@ -1623,7 +1620,7 @@ export default function App() {
             aria-describedby={problem ? message : undefined}
             list={isStart ? 'start-files' : 'end-files'}
             placeholder={isStart ? t('Source: path of the file') : t('Target: path of the file')}
-            title={`${target?.kind === 'found' ? `${target.id}\n` : ''}${t('Absolute path or relative to an open project, with or without its name at the start')}`}
+            title={target?.kind === 'found' ? target.id : undefined}
             value={value}
             ref={showPathEnd}
             onBlur={(e) => showPathEnd(e.currentTarget)}
@@ -1645,14 +1642,7 @@ export default function App() {
         {problem && (
           <div className="trace-field-message" id={message} role="alert">
             {problem.kind === 'ambiguous' ? (
-              <>
-                <span>
-                  {t('{count} files match this path. Choose one:', {
-                    count: problem.candidates.length,
-                  })}
-                </span>
-                {options(problem.candidates)}
-              </>
+              options(problem.candidates)
             ) : (
               <>
                 <span>
@@ -1694,14 +1684,11 @@ export default function App() {
   }
   const selectAny = (id: string) =>
     nodeMap.get(id)?.kind === 'directory' ? overview(id) : select(id);
-  function listingCause(folder: FileNode, fix: string, unreadableWords: string) {
+  function listingCause(folder: FileNode, unreadableWords: string) {
     const { limit, unreadable } = listingCauses(folder);
-    if (!unreadable) return t('(item limit: {fix}).', { fix });
+    if (!unreadable) return t('(item limit).');
     if (!limit) return t('({cause}: see the observation below).', { cause: unreadableWords });
-    return t('({cause} and item limit: {fix}; see the observation below).', {
-      cause: unreadableWords,
-      fix,
-    });
+    return t('({cause} and item limit; see the observation below).', { cause: unreadableWords });
   }
   function observationBlock(id: string) {
     const live = observations.get(id) ?? NO_ISSUES;
@@ -1751,7 +1738,6 @@ export default function App() {
         onHidden={setObservationsHidden}
         openId={occurrence}
         onOpen={setOccurrence}
-        focus={occurrenceFocus}
         diagnoseItem={(item) => diagnose(model, item, observationEdge(model, item))}
         version={nodeMap.get(id)?.sha256}
         withheld={withheldText(nodeMap.get(id))}
@@ -1853,7 +1839,6 @@ export default function App() {
     openTool('audit');
   }
   function openTool(value: Tool) {
-    if (value === 'changes') setChangeNotice(undefined);
     setBottom(value);
     setBottomOpen(true);
   }
@@ -1864,7 +1849,6 @@ export default function App() {
     try {
       const next = await loadModel('reference', {});
       setModel((previous) => (previous ? { ...previous, delta: next.delta } : next));
-      setChangeNotice(undefined);
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -1923,8 +1907,9 @@ export default function App() {
         >
           {isOutgoing
             ? i18nPlural(tally.ends, '{count} target', '{count} targets')
-            : i18nPlural(tally.ends, '{count} file', '{count} files')}{' '}
-          · {i18nPlural(tally.relations, '{count} relation', '{count} relations')}
+            : i18nPlural(tally.ends, '{count} file', '{count} files')}
+          {tally.relations > 0 &&
+            ` · ${i18nPlural(tally.relations, '{count} relation', '{count} relations')}`}
         </span>
         {tally.self > 0 && (
           <span
@@ -2443,7 +2428,6 @@ export default function App() {
             {!!model?.roots.length && (
               <button
                 className={`icon-button explorer-toggle${explorerShown ? ' active' : ''}`}
-                data-tour="explorer"
                 aria-label={t('Explorer')}
                 aria-pressed={explorerShown}
                 aria-keyshortcuts="Control+B"
@@ -2485,7 +2469,7 @@ export default function App() {
             <button
               className="icon-button"
               aria-label={t('Home')}
-              title={t('Home: the list of projects')}
+              title={t('Home')}
               aria-current={atHome ? 'page' : undefined}
               onClick={goHome}
             >
@@ -2551,7 +2535,7 @@ export default function App() {
               className={`icon-button summary-button${summaryBox ? ' active' : ''}`}
               data-tour="status"
               aria-label={t('Summary')}
-              title={t('Summary')}
+              title={compact ? t('Summary') : undefined}
               aria-haspopup="dialog"
               aria-expanded={summaryBox}
               aria-controls={summaryBox ? 'summary-popover' : undefined}
@@ -2566,6 +2550,7 @@ export default function App() {
             <SummaryPopover
               anchor={summaryButton}
               title={summaryTitle(model, summaryProject, t)}
+              heading={model.roots.length > 1 ? t('Summary') : undefined}
               onClose={closeSummaryBox}
             >
               <SummaryContent
@@ -2600,9 +2585,7 @@ export default function App() {
           <button
             className="icon-button reread-button"
             aria-label={t('Rescan projects')}
-            title={t(
-              'Reads the files on disk again; the app does not rescan by itself, except after saving a document in the editor.',
-            )}
+            title={t('Reads the files on disk again')}
             disabled={busy || !model?.roots.length}
             onClick={reread}
           >
@@ -2612,7 +2595,6 @@ export default function App() {
           <MenuButton
             id="projects-menu"
             label={t('Projects')}
-            title={t('Open, add or create a project')}
             icon={FolderOpen}
             arrow
             actions={[
@@ -2622,10 +2604,6 @@ export default function App() {
                 shortcut: 'Ctrl+O',
                 // Without saved projects the list would be empty: the first step is "Add folder".
                 disabled: !home || busy || !model?.savedCases.length,
-                title:
-                  model && !model.savedCases.length
-                    ? t('No saved project yet: start with Add folder')
-                    : undefined,
                 onSelect: () => setDialog('open'),
               },
               {
@@ -2645,7 +2623,6 @@ export default function App() {
           <MenuButton
             id="more-menu"
             label={t('More')}
-            title={t('Panels, theme, language and help')}
             icon={MoreHorizontal}
             tour="more"
             actions={[
@@ -2727,44 +2704,12 @@ export default function App() {
               text: serverText(text, model?.restoreErrorsPhrase?.[index]),
               tone: 'problem' as const,
             })),
-            ...(partial.inventoryCut && model?.roots.length
-              ? [
-                  {
-                    key: 'inventory',
-                    text: describeInventoryCut(partial.inventoryCut),
-                    tone: 'warning' as const,
-                    action: { label: t('View limits'), run: () => openLimits() },
-                  },
-                ]
-              : []),
           ]}
         />
         {/* A line of their own under the bar and the strip, so they never cover a control. */}
-        {(changeNotice || removedNotice || editing.stale.length > 0) && (
+        {(removedNotice || editing.stale.length > 0) && (
           <div className="bar-notices">
             <StaleNotice editing={editing} onRescan={reread} />
-            {changeNotice && (
-              <div className="change-notice" role="status">
-                <button
-                  title={t('Since the saved scan: {changes}. Open Changes', {
-                    changes: describeDelta(changeNotice),
-                  })}
-                  onClick={() => openTool('changes')}
-                >
-                  <History size={13} />
-                  <span>
-                    {t('Since the saved scan: {changes}', { changes: describeDelta(changeNotice) })}
-                  </span>
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label={t('Dismiss the changes notice')}
-                  onClick={() => setChangeNotice(undefined)}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
             {removedNotice && (
               <div className="change-notice removed-notice" role="status">
                 <span>{t('{name} closed', { name: removedNotice.name })}</span>
@@ -2888,7 +2833,7 @@ export default function App() {
               {model && bottomOpen && model.roots.length > 0 && (
                 <section
                   className={`bottom-panel tool-panel tool-${bottom}`}
-                  aria-label={toolTitles(bottom, t)[0]}
+                  aria-label={toolTitle(bottom, t)}
                   style={
                     bottomRoom === null
                       ? undefined
@@ -2907,25 +2852,6 @@ export default function App() {
                       setLayout((previous) => ({ ...previous, bottomHeight }))
                     }
                   />
-                  <div className="tool-panel-title">
-                    <strong>{toolTitles(bottom, t)[1]}</strong>
-                    <button
-                      className="icon-button"
-                      aria-label={t('Hide bottom panel')}
-                      title={t('Hide bottom panel')}
-                      onClick={() => {
-                        setBottomOpen(false);
-                        // The × leaves with the panel: the focus goes back to the tool that opened it.
-                        document
-                          .querySelector<HTMLButtonElement>(
-                            `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
-                          )
-                          ?.focus();
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
                   {bottom === 'trace' && (
                     <div className="trace-bar">
                       {traceField('start')}
@@ -2949,6 +2875,7 @@ export default function App() {
                       >
                         {t('Trace', { context: 'action' })}
                       </button>
+                      {hideBottom}
                       {traceError && (
                         <p className="trace-error" role="alert">
                           {traceError}
@@ -2964,21 +2891,10 @@ export default function App() {
                         trace.found ? (
                           <div className="trace-result">
                             <div className="trace-summary">
-                              {i18nPlural(
-                                trace.steps.length,
-                                'Trace found · {count} step',
-                                'Trace found · {count} steps',
-                              )}
+                              {i18nPlural(trace.steps.length, '{count} step', '{count} steps')}
                               {direction !== 'directed' && (
                                 <span>{t('Structural relation in both directions')}</span>
                               )}
-                              <button
-                                className="trace-clear"
-                                title={t('Closes the view of the trace')}
-                                onClick={() => setTrace(null)}
-                              >
-                                {t('Clear trace')}
-                              </button>
                             </div>
                             {trace.nodes.map((id, i) => {
                               const step = trace.steps[i],
@@ -3030,6 +2946,7 @@ export default function App() {
                         }}
                         onOpen={(issue) => openObservation(issue as Issue)}
                         onExpected={markExpected}
+                        close={hideBottom}
                       />
                     )}
                     {bottom === 'changes' && (
@@ -3037,9 +2954,9 @@ export default function App() {
                         model={model}
                         busy={busy}
                         onAdopt={adoptReference}
-                        onReread={reread}
                         onOpenFile={openChange}
                         onOpenEdge={openChangedEdge}
+                        close={hideBottom}
                       />
                     )}
                   </div>
@@ -3088,7 +3005,6 @@ export default function App() {
                       <p className="path-tail" title={node.path}>
                         <bdi>{node.path}</bdi>
                       </p>
-                      <p>{i18nPlural(directoryChildren.length, '{count} item', '{count} items')}</p>
                       {node.listing === 'unread' && (
                         <p className="directory-listing">
                           {node.omitted
@@ -3101,7 +3017,6 @@ export default function App() {
                             : t('Not read', { context: 'folder' })}{' '}
                           {listingCause(
                             node,
-                            t('open this folder as a project to read it'),
                             t('the reader could not read the folder or the names in it'),
                           )}
                         </p>
@@ -3114,51 +3029,11 @@ export default function App() {
                             'Partly read · {atLeast}{count} items left out',
                             { atLeast: omittedAtLeast(node) },
                           )}{' '}
-                          {listingCause(
-                            node,
-                            t('open this folder as a project to read all of it'),
-                            t('name that is not valid UTF-8'),
-                          )}
+                          {listingCause(node, t('name that is not valid UTF-8'))}
                         </p>
                       )}
                       {observationBlock(node.id)}
-                      {node.path !== node.root && (
-                        <button
-                          onClick={() => overview(node.path.slice(0, node.path.lastIndexOf('/')))}
-                        >
-                          <ArrowLeft size={14} /> {t('Parent folder')}
-                        </button>
-                      )}
-                      {directoryChildren.slice(0, directoryLimit).map((child) => (
-                        <button
-                          className="directory-child"
-                          key={child.id}
-                          title={child.path}
-                          onClick={() =>
-                            child.kind === 'directory' ? overview(child.id) : select(child.id)
-                          }
-                        >
-                          {child.kind === 'directory' ? (
-                            <FolderOpen size={15} />
-                          ) : (
-                            <FileText size={15} />
-                          )}
-                          <span>{child.name}</span>
-                          <ChevronRight size={13} />
-                        </button>
-                      ))}
-                      {directoryChildren.length > directoryLimit && (
-                        <button
-                          className="load-more"
-                          onClick={() => setDirectoryLimit(directoryLimit + 100)}
-                        >
-                          {t('Show {count} more · {left} left', {
-                            count: Math.min(100, directoryChildren.length - directoryLimit),
-                            left: directoryChildren.length - directoryLimit,
-                          })}
-                        </button>
-                      )}
-                      {!directoryChildren.length &&
+                      {directoryEmpty &&
                         node.listing !== 'unread' &&
                         node.listing !== 'partial' && <p>{t('Empty folder.')}</p>}
                     </div>
@@ -3166,17 +3041,19 @@ export default function App() {
                     <>
                       <div className="inspector-identity">
                         <div className="inspector-name">
-                          <h2 title={node.name}>
+                          <h2>
                             <FileText size={16} />
                             <span className="inspector-title">{breakableName(node.name)}</span>
                           </h2>
-                          <span className={`type-label ${node.kind}`}>{kinds[node.kind]}</span>
+                          {node.kind !== 'file' && (
+                            <span className={`type-label ${node.kind}`}>{kinds[node.kind]}</span>
+                          )}
                           {node.lines ? (
                             <span className="file-lines">
                               {i18nPlural(node.lines, '{count} line', '{count} lines')}
                             </span>
                           ) : null}
-                          {node.status !== 'resolved' && (
+                          {node.status !== 'resolved' && node.kind !== 'symlink' && (
                             <span className="file-status">{statuses[node.status]}</span>
                           )}
                         </div>
@@ -3206,7 +3083,7 @@ export default function App() {
                         })()}
                         <button
                           className="copy-path"
-                          title={`${node.path}\n${t('Copy absolute path')}`}
+                          title={node.path}
                           aria-label={t('Copy absolute path: {path}', { path: node.path })}
                           onClick={() =>
                             navigator.clipboard
@@ -3222,15 +3099,15 @@ export default function App() {
                           {copied ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                         {copied && <p role="status">{t('Path copied')}</p>}
-                        {(node.analysis === 'partial' || node.analysis === 'skipped') && (
+                        {/* A file kept out by its size or a read failure: its observation says so. */}
+                        {(node.analysis === 'partial' ||
+                          (node.analysis === 'skipped' &&
+                            node.skippedBy !== 'size' &&
+                            node.skippedBy !== 'unreadable')) && (
                           <p className="analysis-note">
                             {node.analysis === 'partial'
                               ? t('partly read: JSON depth limit')
-                              : node.skippedBy === 'size'
-                                ? t('not read: size limit (1 MiB)')
-                                : node.skippedBy === 'unreadable'
-                                  ? t('read failure')
-                                  : t('not read: text limit of the scan')}
+                              : t('not read: text limit of the scan')}
                           </p>
                         )}
                         {content?.path === sourcePath && content.truncated && (
@@ -3322,70 +3199,43 @@ export default function App() {
                               <div className="source-path">{sourcePath}</div>
                             )}
                             {observationBlock(selected)}
-                            {openedObservation &&
-                              (() => {
-                                const own = [
-                                  ...(observations.get(selected) ?? []),
-                                  ...(settledObservations.get(selected) ?? []),
-                                ].find((item) => item.id === openedObservation.id);
-                                const info = own ? issueInfo(own) : undefined;
-                                return (
-                                  <div
-                                    className="source-context observation-context"
-                                    ref={bandRef({
-                                      kind: 'observation',
-                                      target: own?.target,
-                                      title: info?.title ?? messageText(openedObservation),
-                                      line: sourceLine,
-                                    })}
-                                  >
-                                    <span
-                                      className={info ? `tone-${info.tone}` : undefined}
-                                      title={info?.title}
-                                    >
-                                      {t('Line {line}:', { line: String(sourceLine) })}{' '}
-                                      {own?.target !== undefined ? (
-                                        <code>{own.target}</code>
-                                      ) : (
-                                        (info?.title ?? messageText(openedObservation))
-                                      )}
-                                    </span>
-                                    {own && occurrence !== own.id && (
-                                      <button
-                                        onClick={() => {
-                                          setObservationsHidden(false);
-                                          setOccurrence(own.id);
-                                          setOccurrenceFocus((n) => n + 1);
-                                        }}
-                                      >
-                                        {t('View detail')}
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => {
-                                        bandMemory.current = undefined;
-                                        setSourceLine(0);
-                                      }}
-                                    >
-                                      {t('Clear highlight')}
-                                    </button>
-                                  </div>
-                                );
-                              })()}
+                            {/* The line, its target and the observation are in the list above and in the
+                                highlight of the text: the band of the selected file's own line keeps only
+                                its way out. The text of another file says which evidence it shows. */}
+                            {openedObservation && (
+                              <div
+                                className="source-context observation-context"
+                                ref={bandRef({ kind: 'observation', line: sourceLine })}
+                              >
+                                <button
+                                  onClick={() => {
+                                    bandMemory.current = undefined;
+                                    setSourceLine(0);
+                                  }}
+                                >
+                                  {t('Clear highlight')}
+                                </button>
+                              </div>
+                            )}
                             {activeEdge && (
                               <div
                                 className="source-context"
                                 ref={bandRef({
                                   kind: 'evidence',
+                                  own: activeEdge.origin === selected,
                                   source: nodeMap.get(activeEdge.source)?.name || activeEdge.source,
                                   target: nodeMap.get(activeEdge.target)?.name || activeEdge.target,
                                   line: activeEdge.line > 0 ? highlightedLine : 0,
                                 })}
                               >
-                                {evidenceText(
-                                  nodeMap.get(activeEdge.source)?.name || activeEdge.source,
-                                  nodeMap.get(activeEdge.target)?.name || activeEdge.target,
-                                  activeEdge.line > 0 ? highlightedLine : 0,
+                                {activeEdge.origin !== selected && (
+                                  <span>
+                                    {evidenceText(
+                                      nodeMap.get(activeEdge.source)?.name || activeEdge.source,
+                                      nodeMap.get(activeEdge.target)?.name || activeEdge.target,
+                                      activeEdge.line > 0 ? highlightedLine : 0,
+                                    )}
+                                  </span>
                                 )}
                                 <button
                                   onClick={() => {
@@ -3409,20 +3259,14 @@ export default function App() {
                                 className={`source-context held-band${heldBand.kind === 'observation' ? ' observation-context' : ''}`}
                                 style={{ minHeight: heldBand.height }}
                               >
-                                {heldBand.kind === 'evidence' ? (
-                                  evidenceText(heldBand.source, heldBand.target, heldBand.line)
-                                ) : (
-                                  <span title={heldBand.title}>
-                                    {t('Line {line}:', { line: String(heldBand.line) })}{' '}
-                                    {heldBand.target !== undefined ? (
-                                      <code>{heldBand.target}</code>
-                                    ) : (
-                                      heldBand.title
-                                    )}
+                                {heldBand.kind === 'evidence' && !heldBand.own && (
+                                  <span>
+                                    {evidenceText(heldBand.source, heldBand.target, heldBand.line)}
+                                    {heldShort !== bandMemory.current &&
+                                      !heldBand.resolved &&
+                                      ` · ${t('changed', { context: 'observation' })}`}
                                   </span>
                                 )}
-                                {heldShort !== bandMemory.current &&
-                                  ` · ${heldBand.resolved ? t('resolved') : t('changed', { context: 'observation' })}`}
                                 <button
                                   onClick={() => {
                                     bandMemory.current = undefined;
@@ -3477,7 +3321,7 @@ export default function App() {
                                     return !!file && !!limits && !notEditable(file, limits);
                                   })()}
                                 />
-                              ) : (
+                              ) : nodeMap.get(sourcePath)?.kind === 'symlink' ? null : (
                                 <div
                                   className="panel-empty"
                                   role={contentError ? 'alert' : 'status'}
@@ -3524,9 +3368,11 @@ export default function App() {
                                       onClick={() => readEvidence(edge)}
                                     >
                                       <FileText size={13} />
+                                      {/* The selected file is in the header: its own evidence says only the line. */}
                                       <span>
-                                        {edge.origin}
-                                        {edge.line > 0 ? `:${edge.line}` : ''}
+                                        {edge.origin === selected
+                                          ? edge.line > 0 && `:${edge.line}`
+                                          : `${edge.origin}${edge.line > 0 ? `:${edge.line}` : ''}`}
                                       </span>
                                       <ChevronRight size={13} />
                                     </button>
@@ -3612,17 +3458,11 @@ export default function App() {
                                   </div>
                                 </div>
                               ))}
-                            <p className="relation-scope-note">
-                              {t('Relations come only from {extensions}.', {
-                                extensions: analyzedExtensions.join(', '),
-                              })}
-                            </p>
                           </>
                         ) : (
                           <div className="note-editor">
                             <textarea
                               aria-label={t('File note')}
-                              placeholder={t('Responsibility, question, decision…')}
                               value={note}
                               onChange={(e) => {
                                 setNote(e.target.value);
@@ -3648,9 +3488,7 @@ export default function App() {
                                   ? t('Error: {message}', { message: noteSaves[selected].error! })
                                   : note !== (model?.notes[selected] || '')
                                     ? t('Unsaved changes')
-                                    : model?.notes[selected] !== undefined
-                                      ? t('Saved on this computer')
-                                      : ''}
+                                    : ''}
                             </p>
                           </div>
                         )}
@@ -3732,7 +3570,6 @@ export default function App() {
                     ? t('Map filters · {count}', { count: filters.length })
                     : t('Map filters')
                 }
-                title={t('Create and manage filters')}
                 onClick={() => setDialog('filters')}
               >
                 <Filter size={15} />

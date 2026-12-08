@@ -18,14 +18,12 @@ const inventoried = (node: FileNode) =>
   (isFile(node) || node.kind === 'directory') && !outsideInventory.has(node.status);
 const extension = (name: string) =>
   name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
-/** Why a file has no references of its own in this reading, or null when its text was analysed. */
+/**
+ * Why a file has no references of its own in this reading, or null when its text was analysed or the file is a
+ * symbolic link, which the class column already names.
+ */
 function readingState(node: FileNode) {
-  if (node.kind === 'symlink')
-    return {
-      label: t('not followed'),
-      title: t('Symbolic link listed without following its target.'),
-    };
-  if (node.analysis === 'parsed') return null;
+  if (node.kind === 'symlink' || node.analysis === 'parsed') return null;
   if (node.analysis === 'partial')
     return {
       label: t('partly read'),
@@ -93,12 +91,12 @@ function listingState(node: FileNode | undefined, bounded: boolean) {
   if (node.listing === 'unread') {
     const main = !unreadable
       ? t(
-          'The item limit stopped before this folder: nothing in it was listed or read. {limitWords} Open it as a project to read it.',
+          'The item limit stopped before this folder: nothing in it was listed or read. {limitWords}',
           { limitWords },
         )
       : limit
         ? t(
-            'Nothing in this folder entered the scan: there is a name that is not valid UTF-8 ({see}), and the item limit left the rest out. {limitWords} Open it as a project to read it.',
+            'Nothing in this folder entered the scan: there is a name that is not valid UTF-8 ({see}), and the item limit left the rest out. {limitWords}',
             { see, limitWords },
           )
         : t(
@@ -120,12 +118,12 @@ function listingState(node: FileNode | undefined, bounded: boolean) {
   }
   const main = !unreadable
     ? t(
-        'The item limit stopped in the middle of this folder: part of the items was neither listed nor read. {limitWords} Open it as a project to read all of it.',
+        'The item limit stopped in the middle of this folder: part of the items was neither listed nor read. {limitWords}',
         { limitWords },
       )
     : limit
       ? t(
-          'Part of the items in this folder was left out of the scan: the item limit stopped in the middle of it, and there is a name that is not valid UTF-8 ({see}). {limitWords} Open it as a project to read all of it.',
+          'Part of the items in this folder was left out of the scan: the item limit stopped in the middle of it, and there is a name that is not valid UTF-8 ({see}). {limitWords}',
           { see, limitWords },
         )
       : t(
@@ -195,7 +193,7 @@ export function Count({
   /** null: not applicable to this item ("–"). */
   value: number | null;
   label: string;
-  title: string;
+  title?: string;
 }) {
   const { formatNumber } = useI18n();
   return (
@@ -225,7 +223,7 @@ export default function StructureView({
   onSelect: (id: string) => void;
 }) {
   const { t, plural } = useI18n();
-  const { marker, folderMarker, include, filterName } = useContext(ItemDecorationsContext);
+  const { marker, folderMarker, include } = useContext(ItemDecorationsContext);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
   const list = useRef<HTMLDivElement>(null);
@@ -286,26 +284,6 @@ export default function StructureView({
   const parent = dirname(directory);
   // The counts of the folder are in the Summary; its header says only what was not read.
   const top = (children.get(directory) || []).filter(shown);
-  // Files of this folder a limit kept from being read, and those the reader failed to read: the "Not read"
-  // and the "Read failures" of the Summary, and the words of the class column (a type the reader does not
-  // read says so in that column, and a symbolic link is not a file read).
-  const kept = top.filter(
-    (node) =>
-      node.kind !== 'directory' &&
-      node.kind !== 'symlink' &&
-      (!!node.skippedBy || node.analysis === 'skipped'),
-  );
-  const unread = kept.filter((node) => node.skippedBy !== 'unreadable');
-  const failed = kept.filter((node) => node.skippedBy === 'unreadable');
-  /** The names of the files and why, up to 10, for a tooltip. */
-  const which = (nodes: FileNode[]) =>
-    nodes
-      .slice(0, 10)
-      .map((node) => `${node.name}: ${unreadReason(node)}`)
-      .concat(
-        nodes.length > 10 ? [plural(nodes.length - 10, '+{count} more', '+{count} more')] : [],
-      )
-      .join('\n');
   const label = directory.split('/').at(-1) || directory;
   const bounded = model.stats?.inventory?.lookupComplete === false;
   const here = listingState(
@@ -324,7 +302,9 @@ export default function StructureView({
     const folder = node.kind === 'directory';
     const open = folder && expanded.has(node.path);
     const state = folder ? null : readingState(node);
-    const reads = !state || node.analysis === 'partial';
+    // A symbolic link is listed without following it: nothing it points to is known ("–").
+    const link = node.kind === 'symlink';
+    const reads = !link && (!state || node.analysis === 'partial');
     const out = tallies.outgoing.get(node.id)?.size || 0,
       into = tallies.incoming.get(node.id)?.size || 0;
     const entries = folder
@@ -340,7 +320,7 @@ export default function StructureView({
     return (
       <li key={node.id}>
         <div
-          className={`structure-row ${folder ? 'is-folder' : `is-file kind-${node.kind}`}${state ? ' is-unanalysed' : ''}${highlight === node.id ? ' is-selected' : ''}`}
+          className={`structure-row ${folder ? 'is-folder' : `is-file kind-${node.kind}`}${state || link ? ' is-unanalysed' : ''}${highlight === node.id ? ' is-selected' : ''}`}
           data-structure-id={node.id}
           style={{ paddingLeft: 8 + depth * 18 }}
           // Anywhere on a file's line does what its name does; the controls on it keep their own action.
@@ -372,7 +352,8 @@ export default function StructureView({
             )}
             <button
               className="structure-open"
-              title={`${node.path}${kind ? ` · ${kind}` : ''}${state ? ` · ${state.label}` : ''}${folder && !listing ? ` · ${itemsText}` : ''}\n${folder ? t("Open this folder's structure") : t('Select and open in the inspector')}`}
+              // The count of a folder's items gives way first in a narrow row: the tooltip keeps it.
+              title={`${node.path}${folder && !listing ? ` · ${itemsText}` : ''}`}
               aria-current={highlight === node.id ? 'true' : undefined}
               onClick={() => onSelect(node.id)}
             >
@@ -422,11 +403,6 @@ export default function StructureView({
                       'references {count} file outside the folder',
                       'references {count} files outside the folder',
                     )}
-                    title={plural(
-                      edge.out,
-                      'Files of this folder reference {count} file outside it (distinct)',
-                      'Files of this folder reference {count} files outside it (distinct)',
-                    )}
                   />
                   <Count
                     value={edge.into}
@@ -434,11 +410,6 @@ export default function StructureView({
                       edge.into,
                       'referenced by {count} file outside the folder',
                       'referenced by {count} files outside the folder',
-                    )}
-                    title={plural(
-                      edge.into,
-                      '{count} file outside this folder references files of it (distinct)',
-                      '{count} files outside this folder reference files of it (distinct)',
                     )}
                   />
                 </>
@@ -451,26 +422,14 @@ export default function StructureView({
                 label={
                   reads
                     ? plural(out, 'points to {count} file', 'points to {count} files')
-                    : t('points to: {state}', { state: state?.label ?? '' })
-                }
-                title={
-                  reads
-                    ? plural(
-                        out,
-                        'Points to {count} file (distinct)',
-                        'Points to {count} files (distinct)',
-                      )
-                    : state?.title || ''
+                    : t('points to: {state}', {
+                        state: state?.label ?? t('not followed'),
+                      })
                 }
               />
               <Count
                 value={into}
                 label={plural(into, 'referenced by {count} file', 'referenced by {count} files')}
-                title={plural(
-                  into,
-                  'Referenced by {count} file (distinct)',
-                  'Referenced by {count} files (distinct)',
-                )}
               />
             </>
           )}
@@ -513,31 +472,13 @@ export default function StructureView({
       <div className="structure-columns">
         <div className="structure-grid">
           <span className="structure-summary">
-            {filtered ? (
-              <span
-                title={t(
-                  'The filter above the tree applies to the tree and the Structure; the map does not change',
-                )}
-              >
-                {t('{filter}: {files} in this folder and its subfolders (of {total})', {
-                  filter: filterName ?? t('Class filter'),
+            {filtered && (
+              <span>
+                {t('{files} (of {total})', {
                   files: plural(filtered.kept, '{count} file', '{count} files'),
                   total: filtered.total,
                 })}
               </span>
-            ) : (
-              <>
-                {unread.length > 0 && (
-                  <span className="structure-unread" title={which(unread)}>
-                    {plural(unread.length, '{count} not read', '{count} not read')}
-                  </span>
-                )}
-                {failed.length > 0 && (
-                  <span className="structure-unread" title={which(failed)}>
-                    {plural(failed.length, '{count} read failure', '{count} read failures')}
-                  </span>
-                )}
-              </>
             )}
             {/* Reading state of the folder shown (not read, read in part), with or without a class filter. */}
             {here && <Listing state={here} />}
@@ -580,7 +521,6 @@ export default function StructureView({
               onClick={() => onSelect(parent)}
             >
               <CornerLeftUp size={14} />
-              <span>..</span>
               <small>{parent.split('/').at(-1)}</small>
             </button>
           </li>

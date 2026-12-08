@@ -95,7 +95,7 @@ test('fictional audit lab: real evidence, negative trace, ambiguous source and c
       .getByLabel('Anotação do arquivo')
       .fill('Auditoria sintética: verificar ambiguidade.');
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
-    await expect(page.locator('.save-status')).toHaveText('Salvo neste computador');
+    await expect(page.locator('.save-status')).toHaveText('');
     await page.reload();
     const model = await (await page.request.get('/api/workspace', { headers })).json();
     expect(Object.values(model.notes)).toContain('Auditoria sintética: verificar ambiguidade.');

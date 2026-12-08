@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   enterProject,
-  expectSummaryMode,
+  expectSummaryProjects,
   readable,
   sessionHeaders,
   showFileMap,
@@ -89,7 +89,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   // Home lists the projects, without the tree: the tree is in a project.
   await enterProject(page, 'alfa');
   await expect(treeOrder(page)).toHaveText(['alfa', 'beta', 'gama']);
-  await expectSummaryMode(page, '3 projetos abertos');
+  await expectSummaryProjects(page, 3);
 
   // Going to beta from the tree puts its view in place of alfa's. The view of an opened root has no window control; "Fechar" lives in the tree.
   await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
@@ -103,37 +103,38 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
     betaPane.getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true }),
   ).toHaveCount(0);
   const removeView = page.getByRole('button', { name: 'Fechar beta', exact: true });
-  await expect(removeView).toHaveAttribute('title', /fecha o projeto.*continua salvo/);
-  await expect(removeView).toHaveAttribute(
-    'title',
-    /continua salvo, com as anotações e a leitura salva/,
-  );
+  await expect(removeView).toHaveAttribute('title', 'Fechar beta');
   await page.screenshot({ path: test.info().outputPath('projects-root-view-dark.png') });
   await removeView.click();
   // Out of the tree, the views, the Auditoria and the counter; a notice says it stays saved.
   await expect(treeOrder(page)).toHaveText(['alfa', 'gama']);
-  await expectSummaryMode(page, '2 projetos abertos');
+  await expectSummaryProjects(page, 2);
   await expect(page.locator(`.scope-pane[data-scope="${beta}"]`)).toHaveCount(0);
   await expect(page.locator('.removed-notice')).toContainText('beta fechado');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.audit-project strong')).toHaveText(['alfa', 'gama']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await runProjectsAction(page, 'Abrir projeto');
-  await expect(page.locator('.saved-case', { hasText: beta })).toContainText('Salvo · fechado');
+  await expect(page.locator('.saved-case', { hasText: beta }).locator('small')).toHaveText(
+    'Fechado',
+  );
   await page.getByRole('button', { name: 'Fechar diálogo', exact: true }).click();
 
-  // The visible action of each project in the tree, with the same explanation.
+  // The visible action of each project in the tree, named in its tooltip; the menu only orders.
   const removeAlfa = page.getByRole('button', { name: 'Fechar alfa', exact: true });
   await expect(removeAlfa).toBeVisible();
-  await expect(removeAlfa).toHaveAttribute(
-    'title',
-    /continua salvo, com as anotações e a leitura salva/,
-  );
+  await expect(removeAlfa).toHaveAttribute('title', 'Fechar alfa');
+  await page.getByLabel('Ações do projeto alfa', { exact: true }).click();
+  await expect(page.locator('.root-menu[open] button')).toHaveText([
+    'Mover para cima',
+    'Mover para baixo',
+  ]);
+  await page.getByLabel('Ações do projeto alfa', { exact: true }).click();
   await removeAlfa.click();
   await expect(treeOrder(page)).toHaveText(['gama']);
-  // ... and in the project menu, in words.
-  await page.getByLabel('Ações do projeto gama', { exact: true }).click();
-  await page.locator('.root-menu').getByRole('button', { name: 'Fechar', exact: true }).click();
+  // With one project there is nothing to order: no menu, only the icon.
+  await expect(page.getByLabel('Ações do projeto gama', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Fechar gama', exact: true }).click();
 
   // With nothing open, Home lists the saved projects to reopen or forget.
   const welcome = page.getByRole('region', { name: 'Projetos' });
@@ -359,7 +360,9 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree 
   await expect(page.locator('.project-list [role="status"]')).toHaveText(
     'beta agora é o 2º de 3 projetos.',
   );
-  await expect(page.locator('.change-notice').first()).toContainText('1 arquivo adicionado');
+  await expect(
+    page.locator('.dock-tools').getByRole('button', { name: 'Alterações', exact: true }),
+  ).toHaveAttribute('title', /1 arquivo adicionado/);
   // The project menu offers the same moves, in words, disabled at the ends.
   await page.getByLabel('Ações do projeto gama', { exact: true }).click();
   await expect(
@@ -456,9 +459,8 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   await expect(confirm).toContainText('A leitura salva');
   await expect(confirm).toContainText('são apagadas');
   await expect(confirm).toContainText('A pasta e os arquivos no disco não são tocados.');
-  await expect(confirm).toContainText(
-    'A 1 anotação fica guardada e volta se você adicionar alfa de novo.',
-  );
+  await expect(confirm).not.toContainText('O projeto sai do aplicativo.');
+  await expect(confirm).not.toContainText('fica guardada');
   await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   for (const theme of ['claro', 'escuro']) {
     // The menu of the top bar is behind the dialog: the theme changes by its saved preference.

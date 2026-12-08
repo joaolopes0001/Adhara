@@ -44,16 +44,10 @@ import LinkedRoots from './LinkedRoots';
 import { ItemDecorationsContext } from './itemDecorations';
 import { ClassIcon, classKeys, classLabel, classOf } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
-import { joinList, nodeIndex, projectOf, showsMarker } from './observations';
-import { t as translate, useI18n } from './i18n';
+import { nodeIndex, projectOf, showsMarker } from './observations';
+import { useI18n } from './i18n';
 
 const SEARCH_LIMIT = 150;
-/**
- * What "Close" does, said the same way in the tree and in the project menu. It reads the active language
- * when it is called.
- */
-export const removeProjectHintText = () =>
-  translate('Close: closes the project; it stays saved, with its notes and its saved scan.');
 /**
  * The logical objects in the order of the model; with more than one open project, grouped by the project
  * that holds each one (in the order of the projects), the root null for a single project.
@@ -70,9 +64,6 @@ function objectGroups(model: Model) {
     .filter((group) => group.objects.length);
 }
 
-/** The instruction files among a folder's children, joined as a list ("AGENTS.md and CLAUDE.md"). */
-const ownEntries = (children: FileNode[] | undefined) =>
-  joinList((children ?? []).filter((child) => child.kind === 'entry').map((child) => child.name));
 /**
  * One row of the tree (file or folder, without its children). Memoized: a render of the workspace that
  * does not change the item skips it, so a large expanded tree (as a class filter leaves it) stays fast.
@@ -82,7 +73,6 @@ const TreeRow = memo(function TreeRow({
   depth,
   open,
   current,
-  ownEntry,
   note,
   marker,
   toggle,
@@ -92,8 +82,6 @@ const TreeRow = memo(function TreeRow({
   depth: number;
   open: boolean;
   current: boolean;
-  /** The instruction files of a folder with its own instructions, as a list; empty otherwise. */
-  ownEntry: string;
   note: boolean;
   marker?: (node: FileNode) => ReactNode;
   toggle: (path: string) => void;
@@ -136,14 +124,6 @@ const TreeRow = memo(function TreeRow({
         {!isDir && <span className="tree-spacer" />}
         {isDir ? open ? <FolderOpen size={15} /> : <Folder size={15} /> : <ClassIcon node={node} />}
         <span>{node.name}</span>
-        {ownEntry && (
-          <small
-            className="entry-directory-badge"
-            title={t('Folder with its own instructions: {names}', { names: ownEntry })}
-          >
-            {t('own instructions')}
-          </small>
-        )}
         {note && <NotebookPen size={12} />}
       </button>
       {mark && <span className="tree-marker">{mark}</span>}
@@ -471,7 +451,6 @@ export default function Explorer({
               depth={depth}
               open={open}
               current={selected === n.id}
-              ownEntry={isDir ? ownEntries(children.get(n.path)) : ''}
               note={!!model.notes[n.id]}
               marker={marker}
               toggle={toggle}
@@ -540,19 +519,7 @@ export default function Explorer({
         <button className={tab === 'files' ? 'active' : ''} onClick={() => setTab('files')}>
           {t('Files')}
         </button>
-        <button
-          className={tab === 'objects' ? 'active' : ''}
-          title={
-            onlySkills
-              ? t('Folders with SKILL.md')
-              : noDeclared
-                ? t('Skills (folders with SKILL.md) and sub-agents (.claude/agents)')
-                : t(
-                    'Skills (folders with SKILL.md), sub-agents (.claude/agents) and objects declared in agent-architecture.json',
-                  )
-          }
-          onClick={() => setTab('objects')}
-        >
+        <button className={tab === 'objects' ? 'active' : ''} onClick={() => setTab('objects')}>
           <span>
             {onlySkills
               ? t('Skills')
@@ -568,7 +535,6 @@ export default function Explorer({
         <div className="class-filter" role="group" aria-label={t('Filter files by class')}>
           <select
             aria-label={t('File class')}
-            title={t('Filters the tree and the Structure by file class')}
             value={classFilter.only ?? ''}
             onChange={(event) =>
               setClassFilter({
@@ -594,7 +560,6 @@ export default function Explorer({
             className="class-observed"
             aria-pressed={classFilter.observed}
             disabled={!observed && !classFilter.observed}
-            title={t('Only files with problems or warnings in the Audit')}
             onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
           >
             {t('With observations')} · <span>{formatNumber(observed)}</span>
@@ -622,9 +587,11 @@ export default function Explorer({
                   <FileText size={14} />
                   <span className="list-item-text">
                     <span className="list-item-name">{n.name}</span>
-                    <small className="path-tail">
-                      <bdi>{n.relative}</bdi>
-                    </small>
+                    {n.relative !== n.name && (
+                      <small className="path-tail">
+                        <bdi>{n.relative}</bdi>
+                      </small>
+                    )}
                   </span>
                 </button>
               ))}
@@ -648,9 +615,11 @@ export default function Explorer({
                     <FileQuestion size={14} />
                     <span className="list-item-text">
                       <span className="list-item-name">{n.name}</span>
-                      <small className="path-tail">
-                        <bdi>{n.relative}</bdi>
-                      </small>
+                      {n.relative !== n.name && (
+                        <small className="path-tail">
+                          <bdi>{n.relative}</bdi>
+                        </small>
+                      )}
                     </span>
                     <em className={`unresolved-tag ${n.status}`}>
                       {unresolvedLabels[n.status] || statuses[n.status] || n.status}
@@ -794,64 +763,54 @@ export default function Explorer({
                     <FolderOpen size={15} />
                     <strong>{root.name}</strong>
                   </button>
-                  <details
-                    className="root-menu"
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.currentTarget.removeAttribute('open');
-                        event.currentTarget.querySelector('summary')?.focus();
-                      }
-                    }}
-                  >
-                    <summary
-                      aria-label={t('Actions for project {name}', { name: root.name })}
-                      title={t('Order and removal')}
+                  {/* With one project there is nothing to order: no menu. */}
+                  {roots.length > 1 && (
+                    <details
+                      className="root-menu"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.currentTarget.removeAttribute('open');
+                          event.currentTarget.querySelector('summary')?.focus();
+                        }
+                      }}
                     >
-                      <MoreHorizontal size={14} />
-                    </summary>
-                    <div>
-                      {/* With one project there is nothing to order: no move is offered. */}
-                      {(roots.length > 1
-                        ? ([
+                      <summary
+                        aria-label={t('Actions for project {name}', { name: root.name })}
+                        title={t('Order')}
+                      >
+                        <MoreHorizontal size={14} />
+                      </summary>
+                      <div>
+                        {(
+                          [
                             [-1, ArrowUp],
                             [1, ArrowDown],
-                          ] as const)
-                        : []
-                      ).map(([delta, Icon]) => (
-                        <button
-                          key={delta}
-                          disabled={busy || index + delta < 0 || index + delta >= roots.length}
-                          aria-label={
-                            delta < 0
-                              ? t('Move {name} up', { name: root.name })
-                              : t('Move {name} down', { name: root.name })
-                          }
-                          onClick={(event) => {
-                            event.currentTarget.closest('details')?.removeAttribute('open');
-                            step(root, delta);
-                          }}
-                        >
-                          <Icon size={13} aria-hidden="true" />
-                          {delta < 0 ? t('Move up') : t('Move down')}
-                        </button>
-                      ))}
-                      <button
-                        disabled={busy}
-                        title={removeProjectHintText()}
-                        onClick={(event) => {
-                          event.currentTarget.closest('details')?.removeAttribute('open');
-                          remove(root.path);
-                        }}
-                      >
-                        <FolderMinus size={13} aria-hidden="true" />
-                        {t('Close')}
-                      </button>
-                    </div>
-                  </details>
+                          ] as const
+                        ).map(([delta, Icon]) => (
+                          <button
+                            key={delta}
+                            disabled={busy || index + delta < 0 || index + delta >= roots.length}
+                            aria-label={
+                              delta < 0
+                                ? t('Move {name} up', { name: root.name })
+                                : t('Move {name} down', { name: root.name })
+                            }
+                            onClick={(event) => {
+                              event.currentTarget.closest('details')?.removeAttribute('open');
+                              step(root, delta);
+                            }}
+                          >
+                            <Icon size={13} aria-hidden="true" />
+                            {delta < 0 ? t('Move up') : t('Move down')}
+                          </button>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                   <button
                     className="icon-button root-remove"
                     disabled={busy}
-                    title={removeProjectHintText()}
+                    title={t('Close {name}', { name: root.name })}
                     aria-label={t('Close {name}', { name: root.name })}
                     onClick={() => remove(root.path)}
                   >

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expectSummaryMode, sessionHeaders, writeTree } from './helpers';
+import { expectSummaryProjects, sessionHeaders, writeTree } from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
 // The project chosen on Home is the view on the screen, and the tree switches to the others, which stay open;
@@ -92,7 +92,7 @@ test('Home: a click on a project shows its view; the others stay open, and the t
   await expect(pane(page, paths.beta)).toBeVisible();
   expect(await shown(page)).toEqual({ view: 'beta', panes: 1 });
   // Both still read: the Summary counts two projects, and the tree has both.
-  await expectSummaryMode(page, '2 projetos abertos');
+  await expectSummaryProjects(page, 2);
   await expect(page.locator('[data-root-header]')).toHaveCount(2);
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('home-choice-two.png') });
@@ -183,7 +183,7 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   await expect(box).toHaveCount(0);
   await expect(pane(page, paths.alfa)).toBeVisible();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('modulo');
-  await expectSummaryMode(page, '2 projetos abertos');
+  await expectSummaryProjects(page, 2);
   // Forgetting stays on Home and in Abrir projeto.
   await runProjectsAction(page, 'Abrir projeto');
   await expect(
@@ -417,7 +417,7 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   // at all, the tooltip of the folder's name says it.
   const folderRow = pane(page, paths.alfa).locator('.structure-row', { hasText: 'uma-pasta-com' });
   const items = folderRow.locator('.structure-items');
-  await expect(folderRow.locator('.structure-open')).toHaveAttribute('title', / · 2 itens\n/);
+  await expect(folderRow.locator('.structure-open')).toHaveAttribute('title', / · 2 itens$/);
   const cuts: string[] = [];
   for (const views of ['inspector', 'alone']) {
     if (views === 'alone') await runMoreAction(page, 'Recolher inspetor');

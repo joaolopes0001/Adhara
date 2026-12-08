@@ -52,9 +52,8 @@ test('changes context: another open project leaves relations and observations no
       await toneColor(page, 'warning'),
     );
     await expect(panel).not.toContainText('Nenhuma alteração.');
-    await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toContainText(
-      'não comparadas em primeiro',
-    );
+    // The sentence above names the project; the titles of the sections do not repeat it.
+    await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toHaveText('Relações');
     await expect(page.locator('.changes-section[aria-label="Arquivos"] h3')).toContainText(
       'nenhuma alteração',
     );

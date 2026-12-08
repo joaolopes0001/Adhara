@@ -11,6 +11,12 @@
   min-width: 0;
   padding: 9px 12px 0;
 }
+/* The 3 px top border of a class takes 2 px of the padding, so its name lines up with the 1 px cards'. */
+.contextual-canvas
+  .item-tile:is(.entry, .memory, .skill, .agent, .manifest):not(.focused)
+  .tile-name {
+  padding-top: 7px;
+}
 .contextual-canvas .item-tile .tile-name svg {
   flex-shrink: 0;
 }
@@ -147,11 +153,6 @@
   align-items: center;
   height: 24px;
   padding: 0 12px;
-}
-.contextual-canvas .outside-total {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--fs-meta);
 }
 html[data-theme] .contextual-canvas .outside-box .outside-group,
 html[data-theme] .contextual-canvas .outside-box .inbound-group {

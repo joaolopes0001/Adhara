@@ -150,14 +150,8 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
     'docs/checklist.md',
     'AGENTS.md',
   ]);
-  await expect(heads.locator('.observation-group-count')).toHaveText([
-    '· 3',
-    '· 2',
-    '· 1',
-    '· 1',
-    '· 1',
-    '· 1',
-  ]);
+  // The count only from two up: a group of one line says none.
+  await expect(heads.locator('.observation-group-count')).toHaveText(['· 3', '· 2']);
   // The absolute path stays available in the tooltip.
   await expect(heads.last()).toHaveAttribute('title', join(infra, 'AGENTS.md'));
   // One line per observation: the line, what is written and the type (the meaning is not repeated).
@@ -172,7 +166,6 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   // the tone is said in words by the tab, never on the line.
   const named = auditRow(page, 'glossario');
   await expect(named.locator('.audit-line')).toHaveClass(/tone-info/);
-  await expect(page.locator('.audit-observations .tone-chip')).toHaveCount(0);
   await expect(page.locator('.audit-observations .audit-line').locator(ALERT_ICONS)).toHaveCount(0);
   const broken = auditRow(page, 'notas.md');
   await expect(broken.locator('.audit-line')).toHaveClass(/tone-problem/);
@@ -185,12 +178,10 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   // The reader message, which repeats the title, is not on the lines.
   await expect(page.locator('.audit-observations')).not.toContainText('Destino não encontrado');
 
-  // "Só este projeto" from the header, or the project selector; the level and the type are kept.
-  await page
-    .locator('.audit-project', { hasText: 'infra' })
-    .getByRole('button', { name: 'Só este projeto' })
-    .click();
-  await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(infra);
+  // One project by the project selector (the headers have no button for it); the level and the type are
+  // kept.
+  await expect(page.locator('.audit-project button')).toHaveCount(0);
+  await page.getByLabel('Projeto da auditoria').selectOption(infra);
   await openAllAuditFiles(page);
   await expect(auditRows(page)).toHaveCount(1);
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 1');
@@ -280,9 +271,7 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   );
   const mention = auditRow(page, 'config/segredos.yaml');
   await openAuditDetail(mention);
-  await expect(mention.locator('.diagnosis-citation')).toHaveText(
-    ' · menção a caminho (em crase ou no texto)',
-  );
+  await expect(mention.locator('.diagnosis-citation')).toHaveText(' · menção a caminho');
   await expect(readable(mention.locator('.diagnosis-citation'))).resolves.toBeGreaterThanOrEqual(
     4.5,
   );
@@ -397,11 +386,9 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
     'Referência ausente',
     'Nome citado sem arquivo',
   ]);
-  await expect(heads.locator('.observation-group-count')).toHaveText(['· 2', '· 1']);
-  await expect(heads.locator('.observation-group-tone')).toHaveText(['problema', 'informativo']);
-  expect(await colorOf(heads.first().locator('.observation-group-tone'))).toBe(
-    await toneColor(page, 'problem'),
-  );
+  // The count only from two up; the tone is in the counts above, not in the title of a group.
+  await expect(heads.locator('.observation-group-count')).toHaveText(['· 2']);
+  await expect(heads).toHaveText([/^Referência ausente\s*· 2$/, /^Nome citado sem arquivo$/]);
   await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
   await expect(heads.last()).toHaveAttribute('aria-expanded', 'false');
   // The meaning of a type is said in the Audit; here, only in the tooltip of the group's title.
@@ -414,24 +401,23 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
     /^L5\s*\.\/docs\/velho\.md$/,
     /^L6\s*config\/segredos\.yaml$/,
   ]);
-  // The reader message that repeats the title is gone; the tone word is in the group, not on each line.
+  // The reader message that repeats the title is gone; the tone is in the counts, not on each line.
   await expect(block).not.toContainText('Destino não encontrado');
   // Facts of one occurrence on click: how it was written (it changes the reading) and where it looked.
   const mention = block.locator('.file-observation', { hasText: 'config/segredos.yaml' });
   await expect(mention.locator('.diagnosis')).toHaveCount(0);
   await mention.locator('.file-observation-open').click();
-  await expect(mention.locator('.diagnosis-citation')).toHaveText(
-    ' · menção a caminho (em crase ou no texto)',
-  );
+  await expect(mention.locator('.diagnosis-citation')).toHaveText(' · menção a caminho');
   await expect(mention.locator('.diagnosis-searched')).toContainText(
     'Procurou em config/segredos.yaml',
   );
   // The line number highlights the line of the observation in the file below.
   await mention.getByRole('button', { name: 'Ir para a linha 6' }).click();
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '6');
-  // A reference with a relation opens its own evidence at that line.
-  await expect(page.locator('.source-context')).toContainText(
-    'AGENTS.md → segredos.yaml · linha 6',
+  // A reference with a relation opens its own evidence at that line: in the selected file, its band keeps
+  // only its way out.
+  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
+    'Limpar destaque',
   );
   for (const [theme, next] of [
     ['dark', 'claro'],
@@ -441,7 +427,6 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
       '.observations-count.tone-problem',
       '.observations-count.tone-info',
       '.observation-group-head strong',
-      '.observation-group-tone',
       '.file-observation-line',
       '.file-observation-target',
       '.file-observations .diagnosis-searched',
@@ -571,16 +556,13 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
   await expect(structure.locator('.structure-open')).toHaveText(['memory']);
   // Its summary counts the files the filter keeps here and below, never "0 arquivos" above them.
   const summary = structure.locator('.structure-summary');
-  await expect(summary).toContainText(
-    'Filtro de classe: 2 arquivos nesta pasta e nas subpastas (de 9)',
-  );
+  // The lit filter is beside the tree: the summary says only the numbers.
+  await expect(summary).toHaveText('2 arquivos (de 9)');
   await expect(summary).not.toContainText('0 arquivos');
   await classes.selectOption('skill');
   await expect(files).toHaveText(['SKILL.md']);
   await expect(structure.locator('.structure-open')).toHaveText(['.claude']);
-  await expect(summary).toContainText(
-    'Filtro de classe: 1 arquivo nesta pasta e nas subpastas (de 9)',
-  );
+  await expect(summary).toHaveText('1 arquivo (de 9)');
   await expect(icon(join(loja, '.claude/skills/gerar-release/SKILL.md'))).toHaveClass(/kind-skill/);
 
   // "Com observações" combines with the class or works alone.

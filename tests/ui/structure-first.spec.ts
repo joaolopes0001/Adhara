@@ -446,7 +446,7 @@ test('vistas estáveis: a traced path takes the centre until it is cleared, and 
   await page.screenshot({ path: test.info().outputPath('trace-in-the-centre.png') });
 
   // Clearing the path gives the view back, on the selection, in the mode it was in.
-  await page.getByRole('button', { name: 'Limpar caminho', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Limpar caminho', exact: true }).click();
   await expect(tracePane).toHaveCount(0);
   await expect(view).toBeVisible();
   await expect(location(page)).toHaveText('MEMORY.md');

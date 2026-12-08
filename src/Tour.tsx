@@ -5,22 +5,20 @@ import type { Translator } from './i18n';
 
 /**
  * The first-run tour: one card at a time next to a control of the two bars, found by its `data-tour`.
- * The order: the explorer and Structure | Map of the top bar, the tools of the bottom bar, the Summary of
- * the top bar, then More, which holds the tour itself. A step whose control is not on the screen is
+ * The order: Structure | Map | Context of the top bar, the tools of the bottom bar, the Summary of the top
+ * bar, then More, which holds the tour itself. A step whose control is not on the screen is
  * skipped.
  */
-const STEPS = ['explorer', 'view-mode', 'tools', 'status', 'more'] as const;
+const STEPS = ['view-mode', 'tools', 'status', 'more'] as const;
 export type TourStep = (typeof STEPS)[number];
 
 const bold = (chunks: ReactNode) => <b>{chunks}</b>;
 // One literal phrase per step, so that `npm run i18n:check` sees each of them.
 function stepText(step: TourStep, rich: Translator['rich']) {
   switch (step) {
-    case 'explorer':
-      return rich('<b>Explorer</b>: shows or hides the tree of folders and files.', { b: bold });
     case 'view-mode':
       return rich(
-        '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them.',
+        '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them; <b>Context</b>, what each harness loads.',
         { b: bold },
       );
     case 'tools':
@@ -29,10 +27,9 @@ function stepText(step: TourStep, rich: Translator['rich']) {
         { b: bold },
       );
     case 'status':
-      return rich(
-        '<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>. What each harness loads is in the <b>Context</b> view.',
-        { b: bold },
-      );
+      return rich('<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>.', {
+        b: bold,
+      });
     case 'more':
       return rich('<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.', {
         b: bold,
@@ -110,7 +107,7 @@ function giveFocusBack(target: Element | null) {
   const view = [...document.querySelectorAll<HTMLElement>(`.main-pane ${FOCUSABLE}`)].find(
     onScreen,
   );
-  (view ?? document.querySelector<HTMLElement>('[data-tour="explorer"]'))?.focus();
+  (view ?? document.querySelector<HTMLElement>('.explorer-toggle'))?.focus();
 }
 
 type Box = { left: number; top: number; right: number; bottom: number };

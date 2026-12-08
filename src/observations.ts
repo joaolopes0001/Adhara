@@ -462,7 +462,7 @@ const citationKind = (kind: string) => {
     case 'wiki':
       return 'wikilink [[…]]';
     case 'path':
-      return t('path mention (in backticks or in the text)');
+      return t('path mention');
     case 'import':
       return t('@ import', { context: 'citation' });
     case 'manifest':
@@ -538,8 +538,6 @@ export type Diagnosis = {
   ancestor?: { id: string; label: string };
   /** The reader message, for the codes whose specifics only it says and the line does not show in full. */
   message?: string;
-  /** The reader's own caveat, as a fact: an `unreachable` that a partial reading makes not conclusive. */
-  inconclusive?: string;
   /**
    * Where a declared scope would settle the observation (API suggestion): the owner project first, then each
    * enclosing open root, with the root name and, when agent-architecture.json is invalid there, its observation.
@@ -652,22 +650,6 @@ export const inconclusive = (item: { code: string; conclusive?: boolean }) =>
   item.code === 'unreachable' && item.conclusive === false;
 /** Short mark on the line of a not conclusive observation. */
 export const inconclusiveNote = () => t('inconclusive: partial scan');
-/**
- * What a type means, said once above its occurrences, with the reader's caveat when some of them are not
- * conclusive: the header never affirms what the reader did not.
- */
-export function groupMeaning(info: CodeInfo, items: { code: string; conclusive?: boolean }[]) {
-  const n = items.filter(inconclusive).length;
-  if (!n) return info.meaning;
-  return n === items.length
-    ? t('{meaning} Inconclusive: partial scan.', { meaning: info.meaning })
-    : t('{meaning} Inconclusive in {n} of {total}: partial scan.', {
-        meaning: info.meaning,
-        n,
-        total: items.length,
-      });
-}
-
 /**
  * The inventory limit as a server that wrote Portuguese said it, read as the interface of that version read it
  * (its expression, unchanged): a finding of a saved scan written then keeps that line in Portuguese. Never past
@@ -822,7 +804,7 @@ export function shortText(
           'only {count} file without a path references it',
           'only {count} files without a path reference it',
         )
-      : t('orphan · no file references it');
+      : t('orphan');
   if (item.code === 'scope-unused-pattern' && item.pattern) return item.pattern;
   if (item.code === 'symlink' || item.code === 'no-entry') return '';
   if (item.code === 'limit') {
@@ -1162,16 +1144,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
       'Followed the references from {count} starting point of the project and did not get here.',
       'Followed the references from {count} starting points of the project and did not get here.',
     );
-    if (inconclusive(item))
-      // The reader says which scan leaves it open (the `partial` of its message): another opened root, or this one.
-      result.inconclusive =
-        serverFact(item, 'partial') === 'other-root'
-          ? t(
-              'Inconclusive: the scan of another open project is partial, and a file in it may reference this one.',
-            )
-          : t(
-              'Inconclusive: the scan of this project is partial (items not listed, text not read or relations cut).',
-            );
     if (item.referencedAncestor)
       result.ancestor = { id: item.referencedAncestor, label: show(item.referencedAncestor) };
   }

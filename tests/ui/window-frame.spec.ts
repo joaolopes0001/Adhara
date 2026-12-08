@@ -293,7 +293,7 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   await expect(structureRows).toContainText('AGENTS.md');
   await expect(tree).toContainText('AGENTS.md');
   await expect(tree).not.toContainText('doc-02.md');
-  await expect(page.locator('.structure-summary')).toContainText('Filtro de classe');
+  await expect(page.locator('.structure-summary')).toHaveText(/^1 arquivo \(de \d+\)$/);
   // "Com observações" combines with the class (no observation in AGENTS.md), then alone.
   await expect(observed).toHaveText('Com observações · 0');
   await select.selectOption('');
@@ -629,12 +629,13 @@ test('frame: "Com observações · N" stays whole with its number, pressed or no
   expect(await whole()).toBe(true);
   await expect(observed).toBeInViewport({ ratio: 1 });
   const summary = page.locator('.structure-summary');
-  await expect(summary).toContainText('Filtro com observações: 59 arquivos');
-  await expect(summary).not.toContainText('Filtro de classe');
+  // The lit filters are beside the tree: the summary says only the numbers, never the name of a filter.
+  await expect(summary).toHaveText(/^59 arquivos \(de \d+\)$/);
   await filter.getByRole('combobox', { name: 'Classe dos arquivos' }).selectOption('other');
-  await expect(summary).toContainText('Filtro de classe e com observações');
+  await expect(summary).toHaveText(/^\d+ arquivos? \(de \d+\)$/);
+  await expect(summary).not.toContainText('Filtro');
   await observed.click();
-  await expect(summary).toContainText('Filtro de classe:');
+  await expect(summary).not.toContainText('Filtro');
 });
 
 test('frame: "Recolher painéis" hides the panels and the same item, now "Mostrar painéis", brings back those that were open', async ({
@@ -661,19 +662,16 @@ test('frame: "Recolher painéis" hides the panels and the same item, now "Mostra
 
 // The notices next to the strip, and the location with a long current item.
 
-/** Serves every reading of the real server as cut by the inventory limit, so the strip shows. */
-async function cutInventory(page: Page) {
+/** Serves every reading of the real server with a saved folder that is no longer there, so the strip shows. */
+async function unavailableFolder(page: Page) {
   for (const operation of ['workspace', 'refresh', 'close', 'open'])
     await page.route(`**/api/${operation}`, async (route) => {
       const response = await route.fetch();
       const model = await response.json();
-      model.stats.inventory = {
-        complete: false,
-        lookupComplete: true,
-        omitted: 3,
-        omittedFiles: 3,
-        byTopLevel: [],
-      };
+      model.restoreErrors = ['Folder unavailable: /tmp/aae-frame-gone'];
+      model.restoreErrorsPhrase = [
+        { phrase: 'Folder unavailable: {path}', params: { path: '/tmp/aae-frame-gone' } },
+      ];
       await route.fulfill({ response, json: model });
     });
 }
@@ -691,35 +689,37 @@ for (const size of [
   { width: 1100, height: 700 },
   { width: 749, height: 396 },
 ])
-  test(`frame: in ${size.width}×${size.height} the notices never cover "Ver limites" of the strip nor any control`, async ({
+  test(`frame: in ${size.width}×${size.height} the notices never cover the strip nor any control`, async ({
     page,
   }) => {
     const first = nestedProject();
     const root = longProject();
     await openOnly(page, [first, root]);
-    await cutInventory(page);
+    await unavailableFolder(page);
     await resize(page, size);
     await page.goto('/');
     // Home lists the projects, without the tree: into the first one.
     await enterProject(page);
     const strip = page.locator('.error-banner');
-    await expect(strip).toContainText('Leitura parcial');
-    // Both notices: a project removed from the screen, then a file written outside the app before Reler.
+    await expect(strip).toContainText('Pasta indisponível');
+    // A notice: a project removed from the screen, then a file written outside the app before Reler, which
+    // raises no notice of its own (the count of Alterações says it).
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     await page.getByRole('button', { name: `Fechar ${nameOf(first)}`, exact: true }).click();
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     writeTree(root, { 'novo.md': '# Novo\n' });
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-    await expect(page.locator('.change-notice').first()).toContainText('Desde a leitura salva');
     await expect(page.locator('.removed-notice')).toBeVisible();
-    // Every control of the bar, of the strip and of the notices is reached by the mouse at its middle.
+    await expect(page.locator('.bar-notices > *')).toHaveCount(1);
+    // Every control of the bar and of the notice is reached by the mouse at its middle.
     const controls = [
-      strip.getByRole('button', { name: 'Ver limites' }),
       page.getByRole('button', { name: 'Reler projetos', exact: true }),
       menuButton(page, 'Projetos'),
       menuButton(page, 'Mais'),
       page.locator('.removed-notice').getByRole('button', { name: 'Reabrir' }),
-      page.getByRole('button', { name: 'Dispensar aviso de alterações' }),
+      page
+        .locator('.removed-notice')
+        .getByRole('button', { name: 'Dispensar aviso de projeto removido' }),
     ];
     for (const control of controls) {
       await expect(control).toBeInViewport({ ratio: 1 });
@@ -731,8 +731,6 @@ for (const size of [
     expect(notices.y).toBeGreaterThanOrEqual(stripBox.y + stripBox.height - 1);
     const content = (await page.locator('.main-layout').boundingBox())!;
     expect(content.y).toBeGreaterThanOrEqual(notices.y + notices.height - 1);
-    await strip.getByRole('button', { name: 'Ver limites' }).click();
-    await expect(page.locator('.audit-content')).toBeVisible();
   });
 
 /** A project ten folders deep whose current item has a name of 60 characters. */
