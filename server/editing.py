@@ -260,6 +260,11 @@ def json_error(text):
         return None
     except json.JSONDecodeError as exc:
         at = exc.pos
+        # Python 3.13 and later point at a trailing comma, earlier versions at the bracket after it.
+        if text[at:at + 1] in ('}', ']'):
+            comma = len(text[:at].rstrip(' \t\n\r')) - 1
+            if text[comma:comma + 1] == ',':
+                at = comma
     except _Constant:
         at = next(match.start(1) for match in _CONSTANT.finditer(text) if match.group(1))
     except RecursionError:
