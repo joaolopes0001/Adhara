@@ -914,7 +914,7 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
                 self.assertEqual(self.assertRefusal(self.save('# Herdado\n', path), 403, 'edit-not-granted'), editing.NOW_OPENED)
                 self.assertEqual(self.assertRefusal(self.read(path), 403, 'edit-not-granted'), editing.NOW_OPENED)
                 self.assertEqual(path.read_bytes(), before)
-        # Granted again, now as a project.
+        # Granted again, as a project.
         self.assertEqual(self.enable(self.above)[0], 200)
         self.assertNotIn('listed', json.loads(self.ws.state_file.read_text())['editing'][str(self.above)])
         self.assertEqual(self.save('# Outro 2\n', other)[0], 200)

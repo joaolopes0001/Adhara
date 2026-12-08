@@ -64,7 +64,7 @@ KIND_WORDS = (('output-style', 'output-style'), ('skill', 'skill'), ('memory', '
               ('ignore', 'permissions'), ('settings', 'settings'), ('config', 'settings'))
 INVOKED_KINDS = frozenset({'skill', 'agent', 'command'})
 LOCAL = re.compile(r'(?:^|/)(?:CLAUDE\.local\.md|settings\.local\.json)$|/agent-memory-local/')
-# An `@` import: T2 saw the imported file come in right after the one that imports it.
+# An `@` import: the imported file comes in right after the one that imports it.
 IMPORT = {'id': 'import', 'grade': 'observed', 'source': harness.T2}
 HOOK_OUTPUT = {'id': 'session-start-hook', 'grade': 'documented', 'source': harness.SOURCES['cc-hooks-context']}
 # What the files outside the projects left unknown (`external.collect`), by its code.
@@ -489,7 +489,7 @@ class _Session:
         return None, path not in self.nodes
 
     def _claude_layers(self):
-        """[(layer, record, known)] of the settings a session at the working folder reads, the strongest first (T6)."""
+        """[(layer, record, known)] of the settings a session at the working folder reads, the strongest first."""
         if 'claude-layers' not in self.cache:
             settings = self.facts.get('settings') or {}
             places = [('local', posixpath.join(self.cwd, harness.LOCAL_SETTINGS))]
@@ -559,7 +559,8 @@ class _Session:
         return bits
 
     def _derived(self, file, key, layer):
-        """T6 saw the local settings load through their hooks only: what another key of them decides is inferred."""
+        """Only the hooks of the local settings were confirmed in a run: what another key of them decides is
+        inferred."""
         if key not in harness.SETTINGS_OBSERVED_KEYS and layer in {'local', 'repo-local'}:
             file['inferred'] = True
 
@@ -855,7 +856,7 @@ class _Session:
         trust, by = self._trust()
         file['inferred'] = file.get('inferred') or by == 'repo'
         if trust is None:
-            # No decision leaves the .codex/ layers off as untrusted does (C4), and the AGENTS.md on (not-untrusted).
+            # No decision leaves the .codex/ layers off, as untrusted does, and the AGENTS.md on (not-untrusted).
             file['reason'] = 'undecided'
         return 'unknown' if trust == 'unknown' else 'met' if trust == 'trusted' else 'unmet'
 
@@ -955,7 +956,7 @@ class _Session:
     def _listed(self, folder):
         """(sure, maybe, cited) of a memory folder: the files its MEMORY.md leads to from the lines that come in,
         those it may lead to from lines a cut in bytes may keep out, and those it leads to from any line; None when
-        that is not known. A line past the cut never reaches the model (T5), though the reference stays in the scan."""
+        that is not known. A line past the cut never reaches the model, though the reference stays in the scan."""
         key = ('listed', folder)
         if key not in self.cache:
             index = self.nodes.get(posixpath.join(folder, 'MEMORY.md'))

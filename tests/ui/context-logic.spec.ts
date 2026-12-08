@@ -1,5 +1,5 @@
 // The Context view as pure functions (src/context.ts): the ruler, the paths shown, the default harness
-// and the phrases. Each expectation below was worked out by hand from the entries before running the code.
+// and the phrases.
 import { expect, test } from '@playwright/test';
 import {
   MIN_BAR,

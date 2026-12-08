@@ -1,11 +1,10 @@
-"""Second pass of the security review: what the first pass left open, and the siblings of its findings.
+"""Bounds and races: the siblings of the limits in tests/test_security_review.py (lone surrogates in the shared
+settings, caps on broken targets, on the objects of a manifest and on the cost of a declared scope, links never asked
+about), editing under forced races and real concurrency, what a request refused for its size leaves behind, what of
+the files outside the projects reaches the interface, names that are not UTF-8, the protected paths over HTTP and
+the CLI.
 
-Same two kinds of tests as tests/test_security_review.py. Those whose name carries the id of a finding (R1 to R4,
-and V1 and V2, found when the corrections were checked) describe the behavior the specification asks for and fail
-on the reviewed code: each is marked as an expected failure until the correction, and fails for the reason its
-docstring gives. The others prove something that already holds: editing under forced races and real concurrency,
-what a request refused for its size leaves behind, what of the files outside the projects reaches the interface,
-names that are not UTF-8, the protected paths over HTTP and the CLI.
+Tests marked as expected failures state a limit the code does not yet keep.
 
 Every test runs on a synthetic HOME inside a temporary folder; no folder of the machine is read.
 """
@@ -43,7 +42,7 @@ def hook(matcher='', command='python3 scripts/h.py', event='PreToolUse'):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Findings: each test fails on the reviewed code.
+# Limits and refusals the specification asks for.
 # ---------------------------------------------------------------------------------------------------------------
 
 class SurrogateFindings(Home):
@@ -53,11 +52,10 @@ class SurrogateFindings(Home):
         self.write(self.project / 'scripts' / 'h.py', 'pass\n')
 
     def test_R1_a_lone_surrogate_in_a_hook_of_the_shared_settings_stops_no_opening(self):
-        """R1 (high; the class of S2): S2 named `.claude/settings.local.json`, which a repository seldom versions. The
-        same escape in the matcher, the event name or the command of a hook of `.claude/settings.json`, the file a
-        repository does version, fails elsewhere: the hook names a script of the project, the relation carries the
-        hook as its evidence, and `delta._evidence_hash` encodes it as strict UTF-8 (delta.py:152). `scan` passes;
-        `Workspace.open` and `refresh` fail, answered as "Invalid request: a field has an unexpected type or format"."""
+        """A lone surrogate in the matcher, the event name or the command of a hook of `.claude/settings.json` (the file
+        a repository versions) must not fail the opening: the hook names a script of the project, the relation
+        carries the hook as its evidence, and `delta._evidence_hash` encodes it as strict UTF-8. `Workspace.open` and
+        `refresh` would answer "Invalid request: a field has an unexpected type or format"."""
         for label, text in (('matcher', hook(matcher=LONE)), ('event', hook(event=LONE)), ('command', hook(command='python3 scripts/h.py ' + LONE))):
             with self.subTest(where=label):
                 self.write(self.project / '.claude' / 'settings.json', text)
@@ -66,17 +64,17 @@ class SurrogateFindings(Home):
                 self.assertTrue(Workspace(self.state).open(str(self.project))['nodes'])
 
     def test_R1_the_shared_settings_arriving_in_an_opened_project_do_not_stop_the_server_from_starting(self):
-        """R1, the effect: the file arrives in a project that is already open (a pull). The restored project is read
-        with no guard, the UnicodeEncodeError is a ValueError, and `main()` ends with "Adhara did not start" and the
-        text of the codec: the app does not open again until workspace.json is edited by hand."""
+        """The file arrives in a project that is already open (a pull): the restored project must not end the server at
+        startup with "Adhara did not start" and the text of the codec (a UnicodeEncodeError is a ValueError), which
+        would last until workspace.json is edited by hand."""
         Workspace(self.state).open(str(self.project))
         self.write(self.project / '.claude' / 'settings.json', hook(matcher=LONE))
         self.assertEqual([root['path'] for root in Workspace(self.state).snapshot()['roots']], [str(self.project)])
 
     def test_R1_the_correction_proposed_for_S2_alone_leaves_the_local_settings_failing(self):
-        """R1, the correction: with `scanner.identity` encoding lone surrogates (the one line proposed for S2), the
-        file of S2 itself fails one step later, in `suite_contract._hash` (suite_contract.py:31), which the audit of
-        the reading calls with the same text. The class is every strict `encode` a text of a file reaches."""
+        """Encoding lone surrogates in `scanner.identity` is not enough: `suite_contract._hash`, which the audit of the
+        reading calls with the same text, also encodes strictly. Every strict `encode` a text of a file reaches must
+        hold."""
         def identity(*parts):
             return hashlib.sha256('\0'.join(map(str, parts)).encode('utf-8', 'surrogatepass')).hexdigest()[:20]
         self.write(self.project / '.claude' / 'settings.local.json', hook(command=LONE))
@@ -86,11 +84,9 @@ class SurrogateFindings(Home):
 
 class ReaderCostFindings(Home):
     def test_R2_the_broken_targets_of_a_project_stop_with_the_relations_they_would_carry(self):
-        """R2 (high): M3 inside a project, where it was not corrected. Every target a document names and the disk does
-        not have becomes a placeholder node and an observation; MAX_EDGES drops the relation and keeps both. One
-        megabyte of `[y](mN.md)` gives 62,337 nodes, as many observations, a model of 65 MB and 284 MB of memory in
-        the reader alone; 4 MB took 1.5 GB in the server and a snapshot of 254 MB, and the reader takes 32 MB of text.
-        Here the cap is lowered to 50."""
+        """Every target a document names and the disk does not have would be a placeholder node and an observation:
+        MAX_EDGES drops the relation, and must drop both with it. One megabyte of `[y](mN.md)` would give 62,337 of
+        each, a model of 65 MB, and the reader takes 32 MB of text. Here the cap is lowered to 50."""
         self.write(self.project / 'docs' / 'a.md', ''.join(f'[y](missing-{index}.md)\n' for index in range(500)))
         with mock.patch.object(scanner, 'MAX_EDGES', 50):
             model = self.scan()
@@ -100,11 +96,10 @@ class ReaderCostFindings(Home):
 
     @unittest.expectedFailure
     def test_R3_the_scope_a_project_declares_costs_no_more_than_a_few_times_its_reading(self):
-        """R3 (medium; a sibling of S4): the scope of the project's own `agent-architecture.json` (200 patterns of 300
-        characters, the limits) is matched against every file. Each match is polynomial, as documented, but nothing
-        bounds patterns x files x length of the path: with 8,000 files under a path of 2,400 characters the reading
-        went from 5.5 s to 109 s, under the workspace lock. Here 120 files: the declaration must not multiply the
-        reading by more than 5 (it measured about 19)."""
+        """The scope a project declares in its `agent-architecture.json` (200 patterns of 300 characters, the limits) is
+        matched against every file. Each match is polynomial, as documented, but nothing bounds patterns x files x
+        length of the path: with 8,000 files under a path of 2,400 characters the reading takes 109 s, under the
+        workspace lock. Here 120 files: the declaration must not multiply the reading by more than 5."""
         folder = self.project
         for _ in range(12):
             folder = folder / ('a' * 200)
@@ -129,12 +124,11 @@ class ReaderCostFindings(Home):
         self.assertLess(declared / plain, 5, f'{plain:.2f}s without the declaration, {declared:.2f}s with it')
 
     def test_R4_the_target_of_a_link_of_a_project_is_never_asked_about(self):
-        """R4 (low; the class of B1): `listing_of` asks `entry.is_dir()` of every name, which follows a link. The
-        target is a path the project chose, outside it and outside the home folder: the server consults it (on an
-        automount, that mounts it or waits for it, with the workspace lock held), and the answer shows in the model,
-        where a link named like an excluded folder is a `symlink` node when its target is no folder and is left out
-        when it is one. The correction of B1 closed the `.git` file; the tests that say "opens nothing there" use a
-        spy that does not see this call. No content of the target is read."""
+        """`listing_of` never asks a question that follows a link (`entry.is_dir()` does) of the names it lists: the
+        target is a path the project chose, outside it and outside the home folder, and consulting it can mount an
+        automount or wait on it with the workspace lock held. The answer would also show in the model, where a link
+        named like an excluded folder would be a `symlink` node when its target is no folder and left out when it is
+        one. No content of the target is read."""
         outside = self.base / 'net' / 'host' / 'target'
 
         def nodes():
@@ -146,18 +140,16 @@ class ReaderCostFindings(Home):
 
 
 class CorrectionFindings(Home):
-    """What the check of the corrections of S1 to S5 and R1 to R4 found (V1, V2): each fails on the corrected code."""
+    """Caps on the objects of a manifest and the name the log gives a static file."""
 
     @unittest.expectedFailure
     def test_V1_the_objects_a_manifest_declares_on_a_file_that_exists_have_a_cap(self):
-        """V1 (medium; the class of R2, in the one list of the model that no cap reaches): the correction of R2
-        holds the nodes, the relations and the observations, and leaves out a manifest object whose file only a
-        marker would stand for. An object declared on a file that exists carries no relation and no observation, so
-        neither cap counts it, and each one stays in `objects`: a manifest of 250 KB of `{"path":"E.md"}` gives
-        15,622 objects and 3.5 MB of model; 120 such manifests (30 MB, the text budget) gave 1,765,286 objects, a
-        snapshot of 392 MB and 999 MB of memory, with `stats.relations` and `stats.observations` complete and no
-        `limit` observation. Unlike S6, what grows is the model the server keeps and sends, not only the memory of
-        the scan. Here the cap is lowered to 50: twenty times the objects must not make a model many times larger."""
+        """An object a manifest declares on a file that exists carries no relation and no observation, so neither cap
+        counts it, and each one stays in `objects`: a manifest of 250 KB of `{"path":"E.md"}` gives 15,622 objects
+        and 3.5 MB of model; 120 such manifests (30 MB, the text budget) give 1,765,286 objects, a snapshot of 392 MB
+        and 999 MB of memory, with `stats.relations` and `stats.observations` complete and no `limit` observation.
+        What grows is the model the server keeps and sends, not only the memory of the scan. Here the cap is
+        lowered to 50: twenty times the objects must not make a model many times larger."""
         self.write(self.project / 'CLAUDE.md', '# Project\n')
 
         def model(count):
@@ -171,12 +163,11 @@ class CorrectionFindings(Home):
 
 class CorrectionServerFindings(ServerFixture):
     def test_V2_a_static_file_reached_through_dot_segments_is_logged_by_its_name_alone(self):
-        """V2 (low; what is left of S3): the log names "a static file that was served" by the path as it was sent,
-        and a path with dot segments resolves to a served file while carrying any text: `/TEXT/../app.js` is
-        answered 200 and logged whole, up to the cut of the route. A browser resolves the segments before it sends
-        the request, so no page reaches this, of another site or of the same: only a program that writes its own
-        request line, which the guard takes only from the user who runs the server. The sentence of SECURITY.md (a
-        path that a page of another site chose) holds; the one of SPECS (`-` for any other path) does not."""
+        """The log names "a static file that was served" by the path as served, not as sent: a path with dot segments
+        resolves to a served file while carrying any text, and `/TEXT/../app.js`, answered 200, is logged as
+        `/app.js`. A browser resolves the segments before it sends the request, so no page reaches this, of another
+        site or of the same: only a program that writes its own request line, which the guard takes only from the
+        user who runs the server."""
         (self.base / 'app.js').write_text('1')
         with socket.create_connection(('127.0.0.1', self.server.server_port), timeout=5) as connection:
             connection.sendall(f'GET /text-chosen-by-the-sender/../app.js HTTP/1.1\r\nHost: 127.0.0.1:{self.server.server_port}\r\n\r\n'.encode())
@@ -189,7 +180,7 @@ class CorrectionServerFindings(ServerFixture):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Guarantees that hold.
+# Guarantees the code keeps.
 # ---------------------------------------------------------------------------------------------------------------
 
 class OutsideGuarantees(Home):
@@ -213,10 +204,9 @@ class OutsideGuarantees(Home):
         return seen + (self.state / 'workspace.json').read_text()
 
     def test_no_listing_asks_about_the_target_of_a_link_whatever_its_name(self):
-        """What the correction of R4 holds, seen at the call and not in the model: the test of R4 compares two
-        models, and passes with either line of the correction undone, since each one hides the other. Here every
-        entry of every listing is wrapped, and a question that follows a link (`is_dir`, `is_file` or `stat` without
-        `follow_symlinks=False`) is counted: links named as a plain file, as the files and folders the harnesses
+        """Seen at the call and not in the model, which can hide one question behind another: every entry of every
+        listing is wrapped, and a question that follows a link (`is_dir`, `is_file` or `stat` without
+        `follow_symlinks=False`) is counted, for links named as a plain file, as the files and folders the harnesses
         read and as the excluded folders, at the root, in `.claude` and in a folder, to a folder, a file and
         nothing outside the project."""
         outside = self.base / 'net' / 'host'
@@ -290,7 +280,7 @@ class OutsideGuarantees(Home):
         self.assertEqual({name for name, kind in kinds if kind == 'symlink'}, set(names) - scanner.EXCLUDED)
 
     def test_a_hook_command_of_the_user_reaches_the_interface_as_its_program_alone(self):
-        """A variation of M2: the command of a hook of the user's files "often carries a token". Whatever its form, the
+        """The command of a hook of the user's files "often carries a token". Whatever its form, the
         snapshot, the session context of every harness, the content route and the state hold no argument, assignment,
         header or inline script of it; `env`, `apiKeyHelper`, `statusLine` and the arguments of an MCP server neither."""
         self.write(self.project / 'CLAUDE.md', '# Project\n')
@@ -314,8 +304,8 @@ class OutsideGuarantees(Home):
                 self.assertNotIn(CANARY, self.opened())
 
     def test_a_lone_surrogate_in_a_file_outside_the_projects_stops_no_opening(self):
-        """A variation of M1 with the class of S2: the escape in the hooks of the user's files and of a folder above
-        the project (in an archive extracted and opened at a subfolder, the attacker's) leaves the project opening."""
+        """A lone surrogate in the hooks of the user's files and of a folder above the project (in an archive extracted
+        and opened at a subfolder, the attacker's) leaves the project opening."""
         self.write(self.project / 'CLAUDE.md', '# Project\n')
         self.write(self.home / 'w' / 'CLAUDE.md', '# Above\n')
         self.write(self.home / 'w' / 'scripts' / 'h.py', 'pass\n')
@@ -328,8 +318,8 @@ class OutsideGuarantees(Home):
                         (folder / name).unlink()
 
     def test_a_gitdir_reached_through_a_link_is_never_opened_whatever_name_it_was_asked_by(self):
-        """A variation of B1, judged by the file that was really opened and not by the name asked for: the main
-        checkout a `.git` file names through a link below the home folder or below the project is never opened."""
+        """The main checkout a `.git` file names through a link below the home folder or below the project is never
+        opened, judged by the file really opened and not by the name asked for."""
         outside = self.base / 'net' / 'host'
         self.write(outside / '.git' / 'worktrees' / 'w' / 'gitdir', str(self.project / '.git') + '\n')
         self.write(self.project / 'CLAUDE.md', '# Project\n')
@@ -411,8 +401,9 @@ class EditingGuarantees(ServerFixture):
         return [name for name in os.listdir(folder or self.doc.parent) if name.startswith('.aae-edit-')]
 
     def test_a_document_swapped_for_a_link_right_before_the_rename_never_writes_through_the_link(self):
-        """The race forced at its narrowest: after the last check of the document (step 20) another program puts a
-        link to a file outside the project at its name. The rename replaces the link; the file outside is untouched."""
+        """The race forced at its narrowest: after the last check of the document (`_still_the_same`) another program
+        puts a link to a file outside the project at its name. The rename replaces the link; the file outside is
+        untouched."""
         checked = editing._still_the_same
 
         def then_swap(parent_fd, name, info, digest):

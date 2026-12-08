@@ -151,7 +151,7 @@ test('creation workflow: the description becomes the Map line and an empty one b
     '',
   ]);
   await expect(page.locator('.blueprint nav button.active')).toHaveText('AGENTS.md');
-  // The review lists the files, without a count under them, and the form had no subtitle.
+  // The review lists the files, with no count under them and no subtitle in the footer.
   await expect(page.locator('.blueprint nav button')).toHaveCount(5);
   await expect(page.locator('.modal-footer > span')).toHaveText('');
   await expect(page.getByRole('dialog')).not.toContainText('Cada nó vira um arquivo');

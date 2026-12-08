@@ -1,6 +1,5 @@
 // The Context view against a server of its own whose HOME is synthetic: the user's folders of Claude Code
 // and Codex, the memory of the project and a folder above it, and a project with the files of each harness.
-// The numbers below were worked out by hand from the files written here.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -492,7 +491,7 @@ test('in the Context view the path stays on the folder of the session: a file ch
   await expect(current).toHaveText('api');
   await page.getByRole('button', { name: 'Forward', exact: true }).click();
   await expect(current).toHaveText('api');
-  // Outside the view, the path follows the file, as before.
+  // Outside the view, the path follows the file.
   await page.locator('#top-view-mode button').nth(0).click();
   await expect(current).toHaveText('CLAUDE.md');
   await page.locator('#top-view-mode button').nth(2).click();

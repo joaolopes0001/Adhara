@@ -1,9 +1,6 @@
-"""Adversarial review of what the app reads and edits outside the opened projects (server/external.py,
-server/context.py, scanner.with_external, server/editing.py, Workspace and the API).
-
-Two kinds of tests. Those whose name carries the id of a finding of the review (A1 to C1) failed on the code
-reviewed and describe the behavior the specification asks for, which the correction gave; the others prove a
-guarantee of the specification that already held (G1 to G7).
+"""Hostile input in what the app reads and edits outside the opened projects (server/external.py,
+server/context.py, scanner.with_external, server/editing.py, Workspace and the API): the bounds the specification
+asks for and the guarantees it declares (private names never touched, no existence oracle).
 
 Every test runs on a synthetic HOME inside a temporary folder, with the variables of `external.ENV_VARS` and the
 protection variable removed, the system folders (MANAGED_PATHS) moved into it and the ceiling of the walk up
@@ -84,14 +81,14 @@ class Home(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Findings: each test failed on the reviewed code.
+# Bounds and refusals the specification asks for.
 # ---------------------------------------------------------------------------------------------------------------
 
 class DenialOfServiceFindings(Home):
     def test_A1_a_dotted_key_of_a_project_config_toml_costs_memory_in_proportion_to_its_size(self):
-        """A1 (alto): the TOML reader kept every prefix of a dotted key or header, so its memory was quadratic in the
-        length of the key: 12 KB of `a.a.a…` in a project's `.codex/config.toml` took ~150 MB, and the 256 KB the
-        reader accepts would take tens of GB. Opening the project is enough (`scanner.project_facts`)."""
+        """The TOML reader must not keep every prefix of a dotted key or header, whose memory is quadratic in the length
+        of the key: 12 KB of `a.a.a…` in a project's `.codex/config.toml` would take ~150 MB, and the 256 KB the
+        reader accepts tens of GB. Opening the project is enough (`scanner.project_facts`)."""
         self.write(self.project / '.codex' / 'config.toml', '.'.join(['a'] * 6000) + ' = 1\n')
         tracemalloc.start()
         try:
@@ -103,8 +100,8 @@ class DenialOfServiceFindings(Home):
         self.assertEqual(model['stats']['conventions']['facts']['codex'][str(self.project / '.codex' / 'config.toml')]['state'], 'unparsed')
 
     def test_A1_an_integer_past_64_bits_in_a_config_toml_is_no_fact_and_stops_no_scan(self):
-        """A1, beside it: Python refuses to turn more than 4,300 digits into an int, and that ValueError escaped the
-        reader. TOML integers are 64-bit: a longer one is a value the facts do not take."""
+        """Python refuses to turn more than 4,300 digits into an int, and that ValueError must not escape the reader.
+        TOML integers are 64-bit: a longer one is a value the facts do not take."""
         self.write(self.project / '.codex' / 'config.toml', 'project_doc_max_bytes = ' + '1' * 5000 + '\n')
         self.write(self.home / '.codex' / 'config.toml', 'project_doc_max_bytes = 9223372036854775808\nmodel = "x"\n')
         codex = self.scan()['stats']['conventions']['facts']['codex']
@@ -114,9 +111,10 @@ class DenialOfServiceFindings(Home):
                 self.assertIn('project_doc_max_bytes', codex[str(path)]['unknown'])
 
     def test_A2_a_claude_md_excludes_pattern_of_a_project_is_answered_in_bounded_time(self):
-        """A2 (alto): `context._glob` turned each `**/` of `claudeMdExcludes` into `(?:.*/)?`, and a run of them that did
-        not match backtracked combinatorially: a project's `.claude/settings.json` with one 300-character pattern hung
-        `context.resolve`, which GET /api/context and the `audit` CLI call."""
+        """A pattern of `claudeMdExcludes` in a project's `.claude/settings.json` is answered in bounded time: with each
+        `**/` as `(?:.*/)?` of a regular expression, a run of them that does not match would backtrack
+        combinatorially, and one 300-character pattern would hang `context.resolve`, which GET /api/context and the
+        `audit` CLI call."""
         self.write(self.project / '.claude' / 'settings.json', json.dumps({'claudeMdExcludes': ['**/' * 99 + 'x']}))
         self.write(self.project / 'CLAUDE.md', '# Project\n')
         self.write(self.project / 'a' / 'b' / 'c' / 'd' / 'e' / 'f' / 'CLAUDE.md', '# Deep\n')
@@ -137,7 +135,7 @@ class DenialOfServiceFindings(Home):
         self.assertEqual(done.stdout.strip(), 'answered', done.stderr)
 
     def test_A2_the_patterns_of_claude_md_excludes_match_by_whole_names(self):
-        """The matcher that replaced the regex: `**` takes whole names (none in the middle, one or more at the end),
+        """The matcher of `claudeMdExcludes`: `**` takes whole names (none in the middle, one or more at the end),
         `*` and `?` stay within one name, and a pattern past MAX_GLOBSTARS `**` is not evaluated."""
         top = self.project
         self.write(top / 'CLAUDE.md', '# Top\n')
@@ -160,7 +158,7 @@ class DenialOfServiceFindings(Home):
         self.assertIn('not-excluded', [item['code'] for item in entry['conditions'] if item['state'] == 'unknown'])
 
     def test_A2_the_context_is_computed_outside_the_workspace_lock(self):
-        """The calculation no longer holds the workspace lock: another route goes on while it runs."""
+        """The calculation does not hold the workspace lock: another route goes on while it runs."""
         workspace = Workspace(self.state)
         workspace.open(str(self.project))
         real, taken = context.resolve, []
@@ -176,9 +174,9 @@ class DenialOfServiceFindings(Home):
         self.assertIs(workspace.context('claude-code', str(self.project)), first)
 
     def test_M1a_a_hook_of_the_user_settings_ending_in_an_option_does_not_stop_every_scan(self):
-        """M1 (medium): `external.hook_program` indexed past the tokens when a wrapper's option had no value
-        (`nice -n`); the IndexError of the user's settings.json turned every scan with the lists into a ReaderError,
-        so no project opened in the app while that line was there."""
+        """A wrapper's option with no value (`nice -n`) in a hook of the user's settings.json must not make
+        `external.hook_program` index past the tokens: that IndexError would turn every scan with the lists into a
+        ReaderError, and no project would open in the app while that line is there."""
         self.write(self.claude / 'settings.json', json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'nice -n'}]}]}}))
         try:
             model = self.scan()
@@ -189,7 +187,7 @@ class DenialOfServiceFindings(Home):
         self.assertEqual((hook['program'], hook['script']), (None, None))
 
     def test_M1_a_failure_while_reading_one_base_leaves_that_base_unknown_and_the_project_opens(self):
-        """M1: whatever goes wrong in the reading of one base or list of the user (a file no check foresaw, a defect)
+        """Whatever goes wrong in the reading of one base or list of the user (a file no check foresaw, a defect)
         becomes `external-refused` of that base; the other lists and the project are read."""
         self.write(self.claude / 'CLAUDE.md', '# User\n')
         self.write(self.home / '.codex' / 'AGENTS.md', '# Codex user\n')
@@ -215,8 +213,8 @@ class DenialOfServiceFindings(Home):
         self.assertIn('external-refused', [item['code'] for item in answer['unknown']])
 
     def test_M1b_a_fallback_name_with_a_control_character_does_not_stop_every_scan(self):
-        """M1 (medium): `external.fallback_names` accepted a name with a tab, which `walk_listed` then refused with a
-        ValueError (scope._pattern) that nothing caught: every subfolder of a repository stopped opening."""
+        """`external.fallback_names` drops a name with a tab, which `walk_listed` would refuse with a ValueError
+        (scope._pattern) that nothing catches: every subfolder of a repository would stop opening."""
         self.write(self.home / '.codex' / 'config.toml', 'project_doc_fallback_filenames = ["A\\tB.md"]\n')
         (self.project / '.git').mkdir()
         self.write(self.project / 'sub' / 'AGENTS.md', '# Sub\n')
@@ -227,10 +225,10 @@ class DenialOfServiceFindings(Home):
         self.assertEqual([root['path'] for root in model['roots']], [str(self.project / 'sub')])
 
     def test_M3_the_targets_of_a_file_outside_stop_with_the_relations_they_would_carry(self):
-        """M3 (medium): `with_external` made a placeholder node for every target a file outside names before it checked
-        MAX_EXTERNAL_EDGES; past the cap the relation was dropped and the node stayed. 8 MB of `[a](/z/N.md)` in the
-        `.claude/rules` of a folder above the project (a downloaded archive opened at a subfolder) gave 425,738 nodes
-        and an 80 MB snapshot. Here the cap is lowered to 50."""
+        """Past MAX_EXTERNAL_EDGES `with_external` drops the relation to a target a file outside names, and must make no
+        placeholder node for it: 8 MB of `[a](/z/N.md)` in the `.claude/rules` of a folder above the project (a
+        downloaded archive opened at a subfolder) would give 425,738 nodes and an 80 MB snapshot. Here the cap is
+        lowered to 50."""
         self.write(self.memory() / 'MEMORY.md', '# Memory\n' + ''.join(f'[a](/z/{index}.md)\n' for index in range(500)))
         with mock.patch.object(scanner, 'MAX_EXTERNAL_EDGES', 50):
             model = self.scan()
@@ -242,9 +240,9 @@ class DenialOfServiceFindings(Home):
 
 class ExposureFindings(Home):
     def test_M2a_the_content_route_does_not_serve_the_env_of_the_user_settings(self):
-        """M2 (medium): of `~/.claude/settings.json` the specification keeps facts by allowed keys (no `env`, no headers),
-        but `with_external` read every listed JSON and TOML whole and `Workspace.content` (GET /api/content) served it,
-        with no editing permission: the tokens of `env` reached the interface."""
+        """Of `~/.claude/settings.json` the specification keeps facts by allowed keys (no `env`, no headers), and
+        `Workspace.content` (GET /api/content), which asks no editing permission, must not serve a listed JSON or
+        TOML whole: the tokens of `env` would reach the interface."""
         settings = self.write(self.claude / 'settings.json', json.dumps({'env': {'ANTHROPIC_API_KEY': SECRET}}))
         workspace = Workspace(self.state)
         workspace.open(str(self.project))
@@ -255,8 +253,8 @@ class ExposureFindings(Home):
         self.assertNotIn(SECRET, json.dumps(served))
 
     def test_M2b_a_listed_mcp_json_is_not_served_whole(self):
-        """M2 (medium): `~/.cursor/mcp.json` usually carries API tokens in `env` and `headers`; no fact is taken from it,
-        yet its whole text was served by the content route."""
+        """`~/.cursor/mcp.json` usually carries API tokens in `env` and `headers`; no fact is taken from it, and the
+        content route must not serve its text."""
         mcp = self.write(self.home / '.cursor' / 'mcp.json',
                          json.dumps({'mcpServers': {'x': {'url': 'https://example.invalid', 'headers': {'Authorization': f'Bearer {SECRET}'}}}}))
         workspace = Workspace(self.state)
@@ -268,8 +266,8 @@ class ExposureFindings(Home):
         self.assertNotIn(SECRET, json.dumps(served))
 
     def test_M2c_a_comment_of_the_user_config_toml_does_not_reach_the_snapshot(self):
-        """M2 (medium): `with_external.read_text` took the first `# …` line of any listed file as its `title`; in a TOML it
-        is a comment (often a key left commented out), and the snapshot of GET /api/workspace carried it."""
+        """Only a listed Markdown file gets its first `# …` line as its `title`: in a TOML that line is a comment
+        (often a key left commented out), and the snapshot of GET /api/workspace must not carry it."""
         self.write(self.home / '.codex' / 'config.toml', f'# OPENAI_API_KEY = "{SECRET}"\nmodel = "x"\n')
         workspace = Workspace(self.state)
         workspace.open(str(self.project))
@@ -278,9 +276,9 @@ class ExposureFindings(Home):
 
 class ProbeAndPersistenceFindings(Home):
     def test_B1_a_git_file_of_the_project_does_not_make_the_server_open_a_path_it_names_outside_home(self):
-        """B1 (baixo): a `.git` file with `gitdir: <X>/.git/worktrees/w` made `_worktree_main` open, folder by folder
-        from `/`, the `gitdir` file of a path the project chose. Outside the home folder that path can be an
-        automount (`/net/<host>`, NFS): opening a downloaded project then mounted or waited on a host it names."""
+        """A `.git` file with `gitdir: <X>/.git/worktrees/w` must not make `_worktree_main` open, folder by folder from
+        `/`, the `gitdir` file of a path the project chose. Outside the home folder that path can be an automount
+        (`/net/<host>`, NFS): opening a downloaded project would mount or wait on a host it names."""
         outside = self.base / 'net' / 'host'
         self.write(outside / '.git' / 'worktrees' / 'w' / 'gitdir', '/elsewhere/.git\n')
         self.write(self.project / '.git', f'gitdir: {outside}/.git/worktrees/w\n')
@@ -289,8 +287,8 @@ class ProbeAndPersistenceFindings(Home):
         self.assertEqual([path for path in spy.paths() if within(path, str(self.base / 'net'))], [])
 
     def test_B2_a_note_never_keeps_a_path_named_only_by_a_file_outside_the_projects(self):
-        """B2 (baixo): a path written in the memory becomes a placeholder without `listRoot`, and `Workspace.note`
-        accepted it: the path, which came from a file outside the projects, was saved in workspace.json."""
+        """A path written in the memory becomes a placeholder without `listRoot`, and `Workspace.note` refuses it: the
+        path, which comes from a file outside the projects, must not be saved in workspace.json."""
         self.write(self.memory() / 'MEMORY.md', '# Memory\n[plan](/opt/private-plan/roadmap.md)\n')
         workspace = Workspace(self.state)
         workspace.open(str(self.project))
@@ -302,10 +300,10 @@ class ProbeAndPersistenceFindings(Home):
 
 class CorrectnessFindings(Home):
     def test_C1_a_session_in_a_nested_repository_is_not_shown_with_the_memory_of_the_opened_root(self):
-        """C1 (medium, fix): the memory is chosen once per opened root (`external.memory`) and `context` linked it to
-        every working folder of that root. Claude Code derives it from the repository of the session (the
-        documentation: "derived from the git repository"), so a session in a nested repository of the project reads
-        the memory of that repository; the app showed the root's MEMORY.md at the start, observed, with nothing unknown."""
+        """The memory is chosen once per opened root (`external.memory`), but Claude Code derives it from the repository
+        of the session (the documentation: "derived from the git repository"): a session in a nested repository of
+        the project reads the memory of that repository, so the app must not show the root's MEMORY.md at the start
+        there as observed."""
         (self.project / '.git').mkdir()
         nested = self.project / 'vendor' / 'lib'
         (nested / '.git').mkdir(parents=True)
@@ -324,8 +322,8 @@ class CorrectnessFindings(Home):
                 self.assertNotIn('memory-location', [item['code'] for item in entry.get('conditions', ())])
 
     def test_C1b_a_session_in_a_subfolder_outside_a_repository_is_not_shown_with_the_memory_of_the_opened_root(self):
-        """C1 (medium, fix): outside a repository Claude Code uses "the project root", whose meaning at a subfolder
-        was not checked; the app showed the opened root's memory there as certain, and now says it is not known."""
+        """Outside a repository Claude Code uses "the project root", whose meaning at a subfolder was not checked: the
+        app says the memory is not known there."""
         self.write(self.project / 'sub' / 'notes.md', '# Notes\n')
         root_memory = self.write(self.memory() / 'MEMORY.md', '# Root memory\n')
         model = self.scan()
@@ -362,7 +360,7 @@ class ReadingGuarantees(Home):
         return [str(path) for path in paths]
 
     def test_G1_private_names_are_never_touched_and_the_home_folder_is_never_listed(self):
-        """G1: credentials, transcripts and histories are not read nor probed, and HOME, / and the folders above HOME are
+        """Credentials, transcripts and histories are not read nor probed, and HOME, / and the folders above HOME are
         never listed, even with lists that would reach their folders."""
         self.write(self.claude / 'CLAUDE.md', '# User\n')
         self.write(self.claude / 'rules' / 'r.md', '# Rule\n')
@@ -439,7 +437,7 @@ class ReadingGuarantees(Home):
         self.assertEqual(self.nodes(model)[str(self.memory() / 'MEMORY.md')]['analysis'], 'skipped')
 
     def test_G3_references_of_a_file_outside_resolve_by_their_text_alone(self):
-        """G3: what a memory or user file names is never looked for on disk, and a target that exists gets the same
+        """What a memory or user file names is never looked for on disk, and a target that exists gets the same
         answer as one that does not (no existence oracle)."""
         self.write(self.base / 'secret' / 'present.md', '# Present\n')
         self.write(self.memory() / 'MEMORY.md', textwrap.dedent(f'''\

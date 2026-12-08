@@ -1,5 +1,4 @@
 // The map of a folder as pure functions (src/folderMap.ts): sums, columns, routes, limits and cost.
-// Each expectation below was worked out by hand from the fixture before running the code.
 import { expect, test } from '@playwright/test';
 import {
   ARROW_HEAD,

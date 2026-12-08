@@ -69,11 +69,11 @@ class AscentAndOrderT1(ClaudeTree):
         self.assertEqual([entry['rule'] for entry in result['start']], ['memory', 'memory', 'memory', 'rules', 'local-memory', 'memory'])
         self.assertEqual({entry['kind'] for entry in result['start']}, {'instructions', 'rule'})
         self.assertNotIn(str(self.repo / '.claude/rules/p.md'), [entry['path'] for entry in result['start']])
-        # T1(b) and T6: the settings.json of the root did not run with the session two folders down.
+        # The settings.json of the root does not apply to a session two folders down (T1, T6).
         self.assertEqual(self.names(result['config'], self.repo), ['pkg/sub/.claude/settings.json'])
 
     def test_the_rules_and_the_local_file_of_a_folder_stay_with_it(self):
-        # The documented order, in a tree T1 did not have: rules and CLAUDE.local.md above the repository and in
+        # The documented order, in a tree no run covers: rules and CLAUDE.local.md above the repository and in
         # an intermediate folder.
         self.write(self.top / '.claude/rules/a.md', 'A\n')
         self.write(self.top / 'CLAUDE.local.md', 'AL\n')
@@ -185,7 +185,7 @@ class AgentsMdT2(ClaudeTree):
         self.assertEqual(self.names(at_root['demand'], top), ['pkg/CLAUDE.md'])
 
     def test_the_claude_md_of_the_user_does_not_turn_it_off(self):
-        # The runs had the user's own instructions in every session, and AGENTS.md came in all the same.
+        # Every run has the user's own CLAUDE.md, and AGENTS.md comes in all the same.
         top = self.folder(self.work / 'u', git=True)
         self.write(top / 'AGENTS.md', 'AG\n')
         self.write(self.home / '.claude/CLAUDE.md', 'USER\n')
@@ -611,7 +611,7 @@ class StyleT7(ClaudeTree):
         self.assertEqual({entry['reason'] for entry in result['never']}, {'not-selected'})
 
     def test_a_style_named_by_the_local_settings_is_inferred_and_one_of_the_user_is_found_by_its_file_name(self):
-        # T6 saw the local settings through their hooks only.
+        # Only the hooks of the local settings are confirmed by a run (T6): the style they name is inferred.
         self.write(self.top / '.claude/settings.local.json', '{"outputStyle": "plain"}')
         self.write(self.home / '.claude/output-styles/plain.md', 'PLAIN\n')
         result = self.resolve(self.top)

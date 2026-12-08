@@ -316,7 +316,7 @@ class GlobalC5(CodexTree):
 
 
 class MemoryC6(CodexTree):
-    """C6: the run did not show the memory; where it goes comes from the source code, as inferred."""
+    """C6: the run does not show the memory; where it goes comes from the source code, as inferred."""
 
     def setUp(self):
         super().setUp()

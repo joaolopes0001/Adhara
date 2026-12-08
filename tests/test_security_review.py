@@ -1,10 +1,8 @@
-"""Security review of the reader, the server guard, the CLI and the public security text.
+"""Bounds and refusals of the reader, the server guard, the CLI and the public security text: a hostile project must
+not hang the reader, exhaust its memory or end the server, and the log and the answers must not carry what a page of
+another site chose.
 
-Two kinds of tests, as in tests/test_adversarial_external.py. Those whose name carries the id of a finding (S1 to
-S6, C1, and R2 for the variations of a finding of the second review) describe the behavior the specification asks for and failed on the reviewed code, for the reason their
-docstring gives; one still marked as an expected failure waits for its correction. The others prove something
-that already holds: variations of the attacks corrected before, the guard against other sites, what the CLI
-writes, and what opening the user's folder of a harness as a project gives today.
+Tests marked as expected failures state a limit the code does not yet keep.
 
 Every test runs on a synthetic HOME inside a temporary folder; no folder of the machine is read.
 """
@@ -52,15 +50,15 @@ def session_start(matcher):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Findings: each test fails on the reviewed code.
+# Limits and refusals the specification asks for.
 # ---------------------------------------------------------------------------------------------------------------
 
 class ReaderFindings(Home):
     def test_S1_a_session_start_matcher_of_a_project_is_answered_in_bounded_time(self):
-        """S1 (high): the `matcher` of a SessionStart hook was compiled as a regular expression. It comes from a
-        project's `.claude/settings.json`, and one of 21 characters never finished. Opening the project reaches it
-        (`Workspace.open` -> `delta.read` -> `audit` -> `harness.always_loaded` -> `context.resolve`), and `re` holds
-        the interpreter lock while it matches: every route of the server stopped answering."""
+        """The `matcher` of a SessionStart hook comes from a project's `.claude/settings.json`, and a hostile one of 21
+        characters must not hold the answer: matched as a regular expression it never finishes, and `re` holds the
+        interpreter lock while it matches, which stops every route of the server. Opening the project reaches it
+        (`Workspace.open` -> `delta.read` -> `audit` -> `harness.always_loaded` -> `context.resolve`)."""
         self.write(self.project / 'CLAUDE.md', '# Project\n')
         self.write(self.project / '.claude' / 'settings.json', session_start(CATASTROPHIC))
         program = textwrap.dedent(f'''
@@ -80,18 +78,18 @@ class ReaderFindings(Home):
         self.assertEqual(done.stdout.strip(), 'answered', done.stderr)
 
     def test_S1_a_matcher_that_python_cannot_compile_stops_no_opening(self):
-        """S1, beside it: only `re.error` was caught. A repetition count past the platform's limit raised
-        OverflowError, which left `context.resolve` and made the opening of the project fail."""
+        """A matcher that Python cannot compile as a regular expression (a repetition count past the platform's limit
+        raises OverflowError, not `re.error`) leaves the opening of the project working."""
         self.write(self.project / 'CLAUDE.md', '# Project\n')
         self.write(self.project / '.claude' / 'settings.json', session_start('a{99999999999999999999}'))
         answer = context.resolve(self.scan(), 'claude-code', str(self.project))
         self.assertEqual(answer['harness'], 'claude-code')
 
     def test_S2_a_lone_surrogate_in_a_local_hook_command_stops_no_reading(self):
-        """S2 (high, with R1): a hook command of `.claude/settings.local.json` written with the JSON escape of a lone
-        surrogate (valid UTF-8 on disk, valid JSON) went into the text of an observation, and `scanner.identity`
-        encoded that text as strict UTF-8: UnicodeEncodeError, and the whole reading failed as ReaderError. The
-        text of a JSON file now enters the model with the escape as the file wrote it."""
+        """A hook command of `.claude/settings.local.json` written with the JSON escape of a lone surrogate (valid UTF-8
+        on disk, valid JSON) goes into the text of an observation, which `scanner.identity` hashes as strict UTF-8:
+        the reading must not fail with ReaderError. The text of a JSON file enters the model with the escape as the
+        file wrote it."""
         self.write(self.project / '.claude' / 'settings.local.json',
                    '{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "\\ud800"}]}]}}')
         model = self.scan()
@@ -101,9 +99,8 @@ class ReaderFindings(Home):
         json.dumps(model, ensure_ascii=False).encode('utf-8')
 
     def test_S2_a_text_with_a_lone_surrogate_is_shown_with_its_escape_and_never_resolved_as_a_path(self):
-        """The correction must not say what is false: the text with the escape written out is a name a file can
-        have (`h\\ud800.py`, twelve ASCII characters), and the hook does not run that file, nor the one a shell would
-        make of that text. Such a command is an
+        """A text with the escape written out is a name a file can have (`h\\ud800.py`, twelve ASCII characters), and
+        the hook does not run that file, nor the one a shell would make of that text. Such a command is an
         `invalid-reference`, with no relation, and a path setting with the escape is no path."""
         self.write(self.project / 'scripts' / 'h\\ud800.py', 'pass\n')
         self.write(self.project / 'scripts' / 'hud800.py', 'pass\n')  # what a shell makes of the text with the escape
@@ -122,10 +119,9 @@ class ReaderFindings(Home):
                          ['./s\\udcff'])
 
     def test_S2_every_text_a_json_file_gives_the_model_is_valid_utf8(self):
-        """The class of S2 and R1: a lone surrogate, low or high, alone or beside other text, in a key or in a value
-        of each JSON file of a project the reader takes facts or relations from. The model, the reading saved for
-        the changes and the answer of each harness are encoded as strict UTF-8; a pair of escapes stays one
-        character."""
+        """A lone surrogate, low or high, alone or beside other text, in a key or in a value of each JSON file of a
+        project the reader takes facts or relations from. The model, the reading saved for the changes and the
+        answer of each harness are encoded as strict UTF-8; a pair of escapes stays one character."""
         self.write(self.project / 'scripts' / 'h.py', 'pass\n')
         self.write(self.project / 'CLAUDE.md', '# Project\n')
         hooks = '{"hooks": {"%s": [{"matcher": "%s", "hooks": [{"type": "command", "command": "python3 scripts/h.py %s"}]}]}}'
@@ -155,10 +151,9 @@ class ReaderFindings(Home):
         self.assertEqual(scanner.printable_json(json.loads('{"\\ud83d\\ude00": ["\\ud83d\\ude00", "\\ud800"]}')), {'\U0001f600': ['\U0001f600', '\\ud800']})
 
     def test_S2_a_project_whose_scan_fails_is_left_out_and_the_server_starts_with_the_others(self):
-        """S2, the amplifier: `Workspace.__init__` read the restored projects with no guard, and `main()` caught only
-        ValueError: any failure of the reader in one restored project ended the server at startup, until the state
-        file was edited by hand. The project whose scan fails is now left out, closed and still in the saved list,
-        with a warning that names it; the same on a rescan. Opening a folder whose scan fails is still refused."""
+        """A restored project whose scan fails is left out of the opened ones, closed and still in the saved list, with
+        a warning that names it, on startup and on a rescan; otherwise one hostile project would end the server at
+        startup until workspace.json is edited by hand. Opening a folder whose scan fails is still refused."""
         other = self.home / 'w' / 'other'
         self.write(other / 'AGENTS.md', '# Other\n')
         real, failing = workspace_module.scan, {str(other)}
@@ -219,9 +214,9 @@ class ReaderFindings(Home):
             return self.scan()
 
     def test_R2_no_form_of_reference_adds_a_node_or_an_observation_past_the_cap_of_relations(self):
-        """R2 (high), the variations: past MAX_EDGES the relation was left out and the placeholder of its target and
-        the observation of its absence were still made, one megabyte of text giving 62,000 of each. Each form a
-        text has of naming a file that does not exist stops at the cap, and the cut stays counted and reported."""
+        """Past MAX_EDGES no relation is made, and neither is the placeholder of its target nor the observation of its
+        absence (one megabyte of text would give 62,000 of each). Each form a text has of naming a file that does
+        not exist stops at the cap, and the cut stays counted and reported."""
         count = 400
         forms = {
             'links': {'docs/a.md': ''.join(f'[y](m{n}.md)\n' for n in range(count))},
@@ -249,10 +244,10 @@ class ReaderFindings(Home):
                     (self.project / rel).unlink()
 
     def test_R2_the_observations_no_relation_carries_have_a_cap_and_the_cut_is_reported(self):
-        """R2, the same class with no relation to cut: an ambiguous or an invalid reference and a hook only in the
-        local settings are observations without a relation, and nothing bounded them: one megabyte of `[[x]]` with
-        20 files `x.md` gave 174,761 observations, an answer of 267 MB and 1.3 GB of memory. They share one cap,
-        the size of that of relations; the cut is a `limit` observation of its own and a count in `stats`."""
+        """An ambiguous or an invalid reference and a hook only in the local settings are observations with no
+        relation: they share one cap, the size of that of relations (one megabyte of `[[x]]` with 20 files `x.md`
+        would give 174,761 observations, an answer of 267 MB and 1.3 GB of memory). The cut is a `limit`
+        observation of its own and a count in `stats`."""
         count = 400
         self.write(self.project / 'p' / 'x.md', '# x\n')
         self.write(self.project / 'q' / 'x.md', '# x\n')
@@ -281,11 +276,10 @@ class ReaderFindings(Home):
 
     @unittest.expectedFailure
     def test_S6_the_memory_of_a_scan_does_not_grow_with_the_references_past_the_cap(self):
-        """S6 (medium, open; what the correction of R2 leaves): past the cap no node and no observation is made, but each reference is still
-        resolved, and the caches of the resolution and the set of the relations left out keep an entry for each
-        until the end of the scan: about 100 MB of memory for each megabyte of such text (16 MB of links took
-        1.7 GB), up to the 32 MB of text a scan reads. Here the same text ten times longer must not take ten times
-        the memory."""
+        """Past the cap no node and no observation is made, but the caches of the resolution and the set of the
+        relations left out must not keep an entry for each reference until the end of the scan: that is about
+        100 MB of memory for each megabyte of such text (16 MB of links take 1.7 GB), up to the 32 MB of text a
+        scan reads. Here the same text ten times longer must not take ten times the memory."""
         def peak(count):
             target = self.write(self.project / 'docs' / 'a.md', ''.join(f'[y](m{n}.md)\n' for n in range(count)))
             tracemalloc.start()
@@ -300,9 +294,9 @@ class ReaderFindings(Home):
 
     @unittest.expectedFailure
     def test_S4_the_cost_of_reading_nested_folders_grows_with_their_number(self):
-        """S4 (medium): the reader's cost grows faster than the square of the depth of a chain of folders (`add_node`
-        and `within` of scanner.py work on the whole path of every node). 1,500 folders one inside the other, with
-        45 KB of files, held the reader for 48 s; here, doubling a small chain must not cost more than 3 times."""
+        """The reader's cost must not grow faster than the square of the depth of a chain of folders (`add_node` and
+        `within` of scanner.py work on the whole path of every node): 1,500 folders one inside the other, with
+        45 KB of files, hold the reader for 48 s. Here, doubling a small chain must not cost more than 3 times."""
         def seconds(depth):
             root = self.home / 'w' / f'deep{depth}'
             folder = root
@@ -332,11 +326,10 @@ class ServerFindings(ServerFixture):
             connection.close()
 
     def test_S3_the_log_names_only_the_routes_of_the_server(self):
-        """S3 (low): the specification says a page of another site adds to the log a short line "with nothing it
-        wrote". The route was taken out only by `guard`, which GET and POST call: a method not served (every
-        preflight) was answered by the base handler with the route in its line, and so was a GET the guard accepts on
-        purpose, of a page of the same site on another port or of a browser that sends neither header. The log now
-        names a route of the API or a static file that was served, and `-` for any other path."""
+        """A request of another site adds to the log a short line "with nothing it wrote": the log names a route of the
+        API or a static file that was served, and `-` for any other path, also for a method not served (every
+        preflight), which the base handler answers, and for a GET the guard accepts on purpose (a page of the same
+        site on another port, or a browser that sends neither header)."""
         other_site = {'Origin': 'http://evil.example', 'Sec-Fetch-Site': 'cross-site'}
         (self.base / 'index.html').write_text('<!doctype html>')  # the fixture serves its temporary folder
         (self.base / 'app.js').write_text('1')
@@ -369,7 +362,7 @@ class ServerFindings(ServerFixture):
     def test_S3_a_request_refused_by_its_origin_names_no_route_even_a_real_one(self):
         """The mark of a refused origin in `route()`: a page of another site that asks for a route of the server, or
         for a static file that exists, is refused, and its line says `-`. Without the mark the log would name the
-        route, which is how such a page would learn nothing but would write in the log the routes it tried."""
+        route, so such a page would write in the log the routes it tried."""
         (self.base / 'app.js').write_text('1')
         other_site = {'Origin': 'http://evil.example', 'Sec-Fetch-Site': 'cross-site'}
         for headers in (other_site, {'Sec-Fetch-Site': 'cross-site'}, {'Origin': 'http://evil.example'}, {'Host': 'evil.example'}):
@@ -395,9 +388,9 @@ class ServerFindings(ServerFixture):
         self.assertGreater(len(named), 15)
 
     def test_S5_a_nul_in_a_static_path_is_answered_with_a_phrase_of_the_server(self):
-        """S5 (low): input errors are answered with a phrase of the server. A NUL byte in the path of a static file
-        (no browser sends one; a program of the same user does) made `Path.resolve` raise ValueError, and its text,
-        written by Python, was the answer. Only the text of a ValueError raised with a phrase of the server passes."""
+        """Input errors are answered with a phrase of the server. A NUL byte in the path of a static file (no browser
+        sends one; a program of the same user does) makes `Path.resolve` raise ValueError, and its text, written by
+        Python, must not be the answer. Only the text of a ValueError raised with a phrase of the server passes."""
         with socket.create_connection(('127.0.0.1', self.server.server_port), timeout=30) as connection:
             connection.sendall(b'GET /a\x00b HTTP/1.0\r\nHost: 127.0.0.1:%d\r\n\r\n' % self.server.server_port)
             answer = b''
@@ -408,8 +401,8 @@ class ServerFindings(ServerFixture):
         self.assertIn(b'Invalid request: a field has an unexpected type or format.', answer)
 
     def test_S5_only_a_phrase_of_the_server_passes_as_the_text_of_an_error(self):
-        """The class of S5: whatever raises it, a ValueError that was not raised with `say` (the standard library's,
-        a codec's) is answered with a phrase of this module, and its own text goes nowhere."""
+        """Whatever raises it, a ValueError not raised with `say` (the standard library's, a codec's) is answered with a
+        phrase of this module, and its own text goes nowhere."""
         said = main_module.public_error(ValueError(main_module.say('Give a folder.')))
         self.assertEqual(said, ('Give a folder.', None))
         for exc in (ValueError('embedded null byte in /home/someone/private'), ValueError('invalid literal for int() with base 10: \'secret\''),
@@ -424,9 +417,9 @@ class ServerFindings(ServerFixture):
                 self.assertNotIn('private', message + detail)
 
     def test_the_state_folder_of_the_user_is_kept_to_its_owner_when_the_server_takes_it(self):
-        """The state names the folders the user opened and holds the notes; its folder was made with the umask of
-        the session (0755 on most systems) and a folder that was already there kept whatever it had. Taking the
-        folder at the start leaves it 0700, the new one and the old one; nothing else in it changes."""
+        """The state names the folders the user opened and holds the notes: its folder, new or already there with
+        whatever mode the umask of a session gave it (0755 on most systems), is left 0700 when the server takes it
+        at the start; nothing else in it changes."""
         for name, mode in (('new', None), ('wide', 0o755), ('group', 0o770), ('private', 0o700)):
             with self.subTest(folder=name):
                 folder = self.base / 'states' / name
@@ -444,9 +437,8 @@ class ServerFindings(ServerFixture):
 
 class DocumentFindings(unittest.TestCase):
     def test_C1_the_security_document_names_what_editing_writes(self):
-        """C1 (correction): SECURITY.md said editing changed "existing Markdown documents" of a project and that a
-        program of the same user could "edit Markdown". Editing also writes JSON settings files (which carry hooks,
-        the commands a harness runs) and the listed files of the places outside the projects, and the app reads
+        """SECURITY.md says what editing writes: Markdown documents, JSON settings files (which carry hooks, the
+        commands a harness runs) and the listed files of the places outside the projects; and that the app reads
         outside the opened folders."""
         text = (REPO / 'SECURITY.md').read_text(encoding='utf-8')
         for said in ('JSON settings files', 'places outside it', 'each place needs its own permission', 'only the exact paths that each coding-agent harness documents',
@@ -457,13 +449,13 @@ class DocumentFindings(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Guarantees that hold.
+# Guarantees the code keeps.
 # ---------------------------------------------------------------------------------------------------------------
 
 class PatternGuarantees(unittest.TestCase):
     def test_the_globs_that_come_from_files_are_answered_in_bounded_time(self):
-        """Variations of A2 on the two matchers of globs (`scope.matches`, of `paths:` and of the scope, and
-        `context._glob`, of `claudeMdExcludes`): runs of `**`, of `*` inside one name and of both."""
+        """The two matchers of globs (`scope.matches`, of `paths:` and of the scope, and `context._glob`, of
+        `claudeMdExcludes`) on runs of `**`, of `*` inside one name and of both."""
         long_name, deep = 'a' * 4000, '/'.join(['aaaa'] * 250) + '/y'
         cases = [('**/' * 99 + 'x', deep), ('**/a/' * 80 + 'x', deep), ('**/*a*/' * 60 + 'x', deep), ('*a' * 300 + 'b', long_name),
                  ('a*/' * 60 + '**/' + 'a*/' * 60 + 'x', deep), ('**/*a*a*a*/' * 30 + 'x', deep), ('*?' * 150 + 'b', long_name),
@@ -483,7 +475,8 @@ class PatternGuarantees(unittest.TestCase):
 
 class ReadingGuarantees(Home):
     def test_the_shapes_of_a_project_config_toml_cost_memory_in_proportion_to_its_size(self):
-        """Variations of A1: nesting, repeated headers, arrays of tables and long keys, at the 256 KB the reader takes."""
+        """Nesting, repeated headers, arrays of tables and long keys in a project's `.codex/config.toml`, at the 256 KB
+        the reader takes."""
         size = 250_000
         shapes = {
             'nested arrays': 'x = ' + '[' * (size // 2) + ']' * (size // 2) + '\n',
@@ -508,8 +501,8 @@ class ReadingGuarantees(Home):
                 self.assertLess(spent, 20)
 
     def test_a_git_file_that_reaches_outside_through_a_link_or_dots_opens_nothing_there(self):
-        """Variations of B1: the main checkout a `.git` file names is opened only below the home folder or an opened
-        project, and never through a link: a link below home, `..` and a relative path do not move it outside."""
+        """The main checkout a `.git` file names is opened only below the home folder or an opened project, and never
+        through a link: a link below home, `..` and a relative path do not move it outside."""
         outside = self.base / 'net' / 'host'
         self.write(outside / '.git' / 'worktrees' / 'w' / 'gitdir', str(self.project / '.git') + '\n')
         os.symlink(outside, self.home / 'mirror')
@@ -524,7 +517,7 @@ class ReadingGuarantees(Home):
                 self.assertFalse(any('host' in base['path'] for base in model.get('external', [])))
 
     def test_the_users_folder_of_a_harness_opened_as_a_project_is_read_like_any_folder(self):
-        """What happens today, with no decision taken: as a base outside the projects, `~/.claude` gives only its
+        """Current behavior, not a decision: as a base outside the projects, `~/.claude` gives only its
         listed files, and the `env` of its settings is never served; opened as a project it is a folder like any
         other, and the content route serves the text of `.credentials.json`, of the history and of the sessions.
         With editing on, `settings.json` is read by the editor, and `.credentials.json` is not an editable name."""

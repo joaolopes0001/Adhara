@@ -189,8 +189,7 @@ def unknown(code):
     return say(UNKNOWNS[code])
 
 
-# T6 saw where the settings files load from through their hooks only: for the other keys the same places
-# are inferred.
+# Only the hooks of the settings files were confirmed in a run; for the other keys the same places are inferred.
 SETTINGS_OBSERVED_KEYS = ('hooks',)
 # Keys of Codex's config.toml the tables depend on, and the layers they count from; the project's
 # `.codex/config.toml` counts only when the project is trusted (project-doc-fallback-filenames,
@@ -365,6 +364,7 @@ CURSOR_RULE_FILES = ('.cursor/rules/**/*.mdc',)
 ANTIGRAVITY_FOLDERS = ('.agents', '.agent', '_agents', '_agent')
 ANTIGRAVITY_RULE_FILES = tuple(f'{folder}/rules/*.md' for folder in ANTIGRAVITY_FOLDERS)
 ANTIGRAVITY_LEGACY = ('discovery-scan-depth',)
+# Ids of the runs of the real harness on synthetic trees, cited as evidence of a rule: T for Claude Code, C for Codex.
 T1, T2, T3, T5, T6, T7, T8 = (f'test:claude-code:T{number}' for number in (1, 2, 3, 5, 6, 7, 8))
 C1, C2, C3, C4, C5, C6, C7 = (f'test:codex:C{number}' for number in range(1, 8))
 
@@ -384,7 +384,7 @@ TABLES = {
         _rule('user-memory', ('CLAUDE.md',), 'user:claude', 'start', 'documented', ('cc-claude-md-user',), order=20,
               limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('user-rules', ('rules/**/*.md',), 'user:claude', 'start', 'documented', ('cc-rules-user',), order=30, condition=('no-paths',)),
-        # The chain, folder by folder from the disk root down to the working one. T1 saw this order in one tree.
+        # The chain, folder by folder from the disk root down to the working one.
         _rule('memory', ('CLAUDE.md', '.claude/CLAUDE.md'), 'disk-cwd', 'start', 'documented', ('cc-claude-md-project', 'cc-claude-md-order', T1),
               order=(40, 1), limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('rules', ('.claude/rules/**/*.md',), 'disk-cwd', 'start', 'documented', ('cc-rules-unscoped', T1), order=(40, 2),
@@ -393,7 +393,7 @@ TABLES = {
               limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('agents-md', ('AGENTS.md', '.claude/AGENTS.md'), 'disk-cwd', 'start', 'documented', ('cc-agents-md', 'cc-agents-md-setting', T2),
               order=(40, 4), condition=('claude-fallback', 'not-excluded')),
-        # After the chain: T5 saw it after CLAUDE.md, in a tree with no rules and no CLAUDE.local.md.
+        # After the chain, in the one tree observed (no rules, no CLAUDE.local.md).
         _rule('auto-memory', ('MEMORY.md',), 'memory', 'start', 'observed', ('cc-memory-index', T5), order=50,
               limit=(_limit('lines', 200, 'file', 'cut', 'observed'), _limit('bytes', 25_000, 'file', 'cut', 'observed')),
               condition=('memory-enabled',)),
@@ -432,7 +432,7 @@ TABLES = {
         _rule('nested-agents-md', ('**/AGENTS.md',), 'below', 'demand', 'documented', ('cc-agents-md-nested',), trigger='folder-read',
               condition=('claude-fallback', 'no-claude-memory-here')),
         _rule('nested-skills', ('**/.claude/skills/*/SKILL.md',), 'below', 'demand', 'observed', ('cc-skill-nested', T8), trigger='folder-read'),
-        # A topic is read on demand, whether or not MEMORY.md cites it (cc-memory-topics); none comes in at the start (T5).
+        # A topic is read on demand, whether or not MEMORY.md cites it (cc-memory-topics); none comes in at the start.
         _rule('memory-topics', ('*.md',), 'memory', 'demand', 'observed', ('cc-memory-topics', T5), trigger='listed', reach=False,
               condition=('memory-enabled',)),
         _rule('subagent-memory', ('.claude/agent-memory/*/MEMORY.md',), 'cwd', 'demand', 'documented', ('cc-subagent-memory-project',),
@@ -447,7 +447,7 @@ TABLES = {
         _rule('local-settings', ('.claude/settings.local.json',), 'cwd', 'config', 'observed', ('cc-settings-local', T6)),
         _rule('repo-local-settings', ('.claude/settings.local.json',), 'repo', 'config', 'observed', ('cc-settings-local', T6),
               unknown='worktree-main-checkout'),
-        # T6: the settings of a folder above the working one do not apply, but the local ones of the repository root.
+        # The settings of a folder above the working one do not apply, but the local ones of the repository root do.
         _rule('ancestor-settings', ('.claude/settings.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-project', T6),
               reason='not-start-folder'),
         _rule('ancestor-local-settings', ('.claude/settings.local.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-local', T6),
@@ -505,7 +505,7 @@ TABLES = {
         _rule('hooks', ('.codex/hooks.json',), 'repo-cwd', 'config', 'documented', ('hooks-json',), condition=('trusted',)),
         _rule('user-hooks', ('hooks.json',), 'user:codex', 'config', 'documented', ('hooks-json',)),
         _rule('managed-hooks', ('hooks.json',), 'managed:codex-managed', 'config', 'documented', ('hooks-json',)),
-        # A session started in their folder loads them (C1): never from this one, yet starting points of the reading.
+        # A session started in their folder loads them: never from this one, yet starting points of the reading.
         _rule('below', ('**/AGENTS.md', '**/AGENTS.override.md'), 'below', 'never', 'observed', ('agents-md-below-cwd', C1), reason='below-cwd',
               reach=True),
     )},
@@ -637,7 +637,7 @@ TABLES['claude-code']['rules'] += (
 TABLES['codex']['rules'] += (
     _above('codex', 'above-repository', ('repo-cwd',), 'never', 'code', ('project-root-markers', 'skills-repo-agents'),
            reason='above-repository', condition=('above-repository',)),
-    # Without a marker, "only the current working directory is considered" (project-root-markers); C1 saw it.
+    # Without a marker, "only the current working directory is considered" (project-root-markers), as a run confirmed.
     _above('codex', 'above-project', ('repo-cwd',), 'never', 'observed', ('project-root-markers', C1), reason='not-start-folder',
            condition=('no-repository',)),
 )
