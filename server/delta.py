@@ -385,7 +385,7 @@ def _relations(reference, current, edges):
 
 
 def _report(compact):
-    """Minimal audit v2 report rebuilt from a compact reading, accepted by compare_audits."""
+    """Minimal audit report rebuilt from a compact reading, accepted by compare_audits."""
     audit = compact['audit']
     return {'version': audit_report.REPORT_VERSION, 'kind': 'audit', 'status': audit['status'],
             'roots': [{'path': compact['root'], 'name': compact['name']}], 'findings': audit['findings'],

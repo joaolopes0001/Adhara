@@ -115,7 +115,7 @@ aae inventory --root path/to/project > inventory-after.json
 
 ### Let the agent discover the contract
 
-`aae schema` describes every command, option, exit code and report version in JSON, with valid example suites and two step-by-step routines (`workflow.audit` and `workflow.overhaul`). It reads no project, so a coding agent can run it first.
+`aae schema` describes every command, option, exit code and report version in JSON, with valid example suites and two step-by-step routines (`workflow.audit` and `workflow.overhaul`). It reads no project, so your coding agent can run it first.
 
 ### What the CLI does not tell you
 
