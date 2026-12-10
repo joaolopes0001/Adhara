@@ -605,7 +605,7 @@ test('a project mark of agent-architecture.json: in "Esperadas" with its reason,
     await expect(marked).toHaveCount(1);
     await expect(marked).toContainText('Referência ausente · out/relatorio.md');
     await expect(marked.locator('.expected-note')).toHaveText(
-      /^No agent-architecture\.json: “?Criado pelo agente durante a execução”?$/,
+      /^Em agent-architecture\.json: “?Criado pelo agente durante a execução”?$/,
     );
     await expect(marked.getByRole('button', { name: 'Desmarcar' })).toHaveCount(0);
     // The other missing destination of the same line stays active.
