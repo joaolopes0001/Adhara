@@ -29,7 +29,7 @@ FILES = {
     'archive/kb/docs/b.md': '# Old B\n',
     'archive/notes/CLAUDE.md': '# Nested instructions\n',
 }
-# The hashes of these declarations before version 2 existed (the reader of the previous commit gave them).
+# The hashes of these declarations as computed before version 2 existed; they must not change.
 V1_MANIFEST = {'version': 1, 'runtimeWorkspace': ['run/'], 'entries': ['docs/*.md']}
 V1_MANIFEST_HASH = '2880573805be80f06080258c82aac0d78d72d26f72b4fead3d1ec2ff990a8365'
 V1_FLAG = {'version': 1, 'localFiles': ['config/*.local.json']}
@@ -498,12 +498,12 @@ class AppTests(Exclude):
         changes = workspace.snapshot()['delta']
         self.assertEqual([(item['context'], item['path']) for item in changes['roots']], [('scope', str(self.root))])
         self.assertEqual([(item['code'], item['message']) for item in changes['warnings']], [('reference-context-scope', delta.CONTEXT_SCOPE)])
-        # The files of the folder the declaration now leaves out are not compared, nor said removed; nor what they wrote.
+        # The files of a folder the declaration leaves out are neither compared nor reported removed, nor are the relations they wrote.
         self.assertEqual([item['relative'] for item in changes['files']['added']], ['agent-architecture.json'])
         self.assertEqual((changes['files']['removed'], changes['files']['uncompared']), ([], 3))
         self.assertEqual(changes['relations']['removed'], [])
         self.assertGreater(changes['relations']['uncompared'], 0)
-        # What the declaration changed outside that folder is compared: the name no longer ambiguous.
+        # What the declaration changes outside that folder is compared: the `ambiguous` finding on `a.md` is resolved.
         self.assertEqual([(item['code'], item['target']) for item in changes['findings']['resolved']], [('ambiguous', 'a.md')])
         self.assertFalse([item for item in changes['findings']['resolved'] if item['path'].startswith('archive/')])
         # Saved, the exclusion goes with the scan; when it lapses, the files it left out are not said added either.

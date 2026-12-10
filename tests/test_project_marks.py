@@ -288,8 +288,7 @@ class AuditTests(Marks):
         self.assertFalse([item for item in report['findings'] if 'expected' in item])
 
     def test_6_no_reference_comes_from_the_expected_subtree(self):
-        # The reviewer's case: a `./x.md` inside a reason, and keys the reader extracts (path, target) inside the
-        # marks, valid or not.
+        # A `./x.md` inside a reason, and keys the reader extracts (path, target) inside the marks, valid or not.
         inside = [
             {**OUT, 'reason': 'See ./docs/other-missing.md and [x](gone2.md) and @docs/imported.md.'},
             {'code': 'broken', 'in': 'AGENTS.md', 'path': 'docs/ghost.md', 'target': 'docs/ghost2.md', 'reason': 'x'},
@@ -338,7 +337,7 @@ class AuditTests(Marks):
         self.assertEqual(bare, self.audit('--fail-on', 'broken', code=1))
         self.assertIsNone(bare['expectedHash'])
         self.assertFalse([item for item in bare['findings'] if 'expected' in item or item['code'] in {'manifest', 'expected-unused'}])
-        # The subtree is still not read as references with --no-expected.
+        # Even with --no-expected, the subtree is not read as references.
         self.mark({**OUT, 'reason': 'See ./docs/ghost.md.'})
         self.assertFalse(self.found(self.audit('--no-expected'), 'broken', 'docs/ghost.md'))
 
@@ -412,9 +411,8 @@ class AuditTests(Marks):
                 self.assertRegex(report['expectedHash'], r'^[0-9a-f]{64}$')
 
     def test_the_marks_are_kept_out_of_the_reading_in_linear_time(self):
-        # A key repeated thousands of times next to many strings: each string was checked against every value of the
-        # key. Keeping the values of `expected` out of the reading must cost about what reading another key costs,
-        # in a manifest at a root and in one of a folder.
+        # A key repeated thousands of times next to many strings. Keeping the values of `expected` out of the reading
+        # must cost about what reading another key costs, in a manifest at a root and in one of a folder.
         def seconds(key, place):
             text = '{' + ','.join([f'"{key}":0'] * 6000) + ',"a":[' + ','.join(['""'] * 25000) + ']}'
             (self.root / place).write_text(text, encoding='utf-8')
@@ -521,7 +519,7 @@ class CompareTests(Marks):
         # Control: the same marks on both sides differ in nothing.
         code, same = self.compare(after, after)
         self.assertEqual((code, [item['code'] for item in same['findings']]), (0, []))
-        # A report of before this key counts as one without marks.
+        # A report without `expectedHash` counts as one without marks.
         old = json.loads(before.read_text(encoding='utf-8'))
         del old['expectedHash']
         self.assertEqual([item['code'] for item in self.compare(self.save('old.json', old), before)[1]['findings']], [])

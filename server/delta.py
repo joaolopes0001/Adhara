@@ -811,8 +811,8 @@ def _validated(document, root):
                and all(a < b for a, b in zip(folders, folders[1:])))
     # Both sides of the split together, as `read` writes them: the root inventoried, no folder on both sides.
     _check((not unlisted and not listed) or ('.' in unlisted or '.' in listed) and set(unlisted).isdisjoint(listed))
-    # Absent: nothing was left out by a declaration. Each pattern as a declaration has it, without the refusals of
-    # this version, so that a reading saved under another one still loads.
+    # Absent: nothing was left out. Each pattern is checked without this version's refusals, so that a reading
+    # saved by another version still loads.
     exclude = reference.get('exclude', [])
     _check(type(exclude) is list and len(exclude) <= MAX_PATTERNS and all(_valid_pattern(pattern) for pattern in exclude))
     _check(_text(name) and _time(at) and type(files) is dict and type(relations) is list and type(audit) is dict
