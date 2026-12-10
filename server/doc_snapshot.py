@@ -155,13 +155,14 @@ def _roots(values):
     return list(dict.fromkeys(roots))
 
 
-def prepare(roots, suite):
-    """Scan all roots; the document snapshot is of the first one only."""
+def prepare(roots, suite, model=None):
+    """Scan all roots, or take the `model` a scan of them already made (the audit's, with its declared scope, so
+    that a folder the scope leaves out is never read for the snapshot); the document snapshot is of the first root."""
     roots = _roots(roots)
     if not isinstance(suite, dict):
         raise InvalidInput('The suite must be an object.')
     entry = _relative(suite.get('entry'))
-    model = scan(roots)
+    model = scan(roots) if model is None else model
     snapshot = build_snapshot(model, {'root': roots[0], 'entry': str(Path(roots[0]) / entry)})
     incomplete = [issue for issue in model['issues'] if issue['code'] in {'limit', 'unreadable'}]
     snapshot['scanPartial'] = bool(incomplete)

@@ -24,10 +24,12 @@ from datetime import datetime
 try:
     from . import audit as audit_report
     from .scanner import EXCLUDED, MAX_ROOTS, below
+    from .scope import MAX_PATTERNS, Exclusion, _pattern
     from .texts import is_text, number, of, plural, say, unwire, wire
 except ImportError:
     import audit as audit_report
     from scanner import EXCLUDED, MAX_ROOTS, below
+    from scope import MAX_PATTERNS, Exclusion, _pattern
     from texts import is_text, number, of, plural, say, unwire, wire
 
 VERSION = 1
@@ -38,8 +40,9 @@ KIND = 'aae-reference'
 MAX_STORED = 32 * 1024 * 1024  # compressed bytes on disk; above it a reference lives in memory only
 MAX_EXPANDED = 128 * 1024 * 1024  # JSON bytes after decompression (decompression-bomb guard)
 NOT_FILES = {'directory', 'unresolved'}
-# Finding fields that hold document text, left out of a compact reading.
-EXCERPTS = {'evidence'}
+# Finding fields that hold document text, left out of a compact reading: the excerpt of a reference and the
+# reason of the project mark that takes the finding (text of the manifest).
+EXCERPTS = {'evidence', 'expected'}
 # Field of a compact finding: the phrase and parameters of its message, so the interface words a saved finding in
 # its language. Kept as JSON text (`texts.wire`) so that a finding stays a flat record of scalars, which
 # `_validated` and earlier servers accept; the delta lists it as an object (`_spoken`).
@@ -62,7 +65,7 @@ def _reader():
     """
     digest = hashlib.sha256()
     here = os.path.dirname(os.path.abspath(__file__))
-    for name in ('scanner.py', 'scope.py', 'harness.py', 'external.py', 'audit.py', 'delta.py'):
+    for name in ('scanner.py', 'scope.py', 'project_marks.py', 'harness.py', 'external.py', 'audit.py', 'delta.py'):
         try:
             with open(os.path.join(here, name), 'rb') as stream:
                 content = stream.read()
@@ -83,7 +86,12 @@ READER_CHANGED_MANY = ('The saved scans of {count} projects were read by another
 # the reading is joint, so limits, name resolution and the owner of a nested root depend on them.
 CONTEXT_CHANGED = say('Relations and observations not compared: the open projects, or their order, changed since the saved scan.')
 CONTEXT_UNKNOWN = say('Relations and observations not compared: the saved scan does not record which projects were open.')
-CONTEXT_WARNINGS = {'changed': ('reference-context-changed', CONTEXT_CHANGED), 'unknown': ('reference-context-unknown', CONTEXT_UNKNOWN)}
+# The scope declaration of a project (agent-architecture.json) decides what the reading takes in and how it resolves: as
+# compare-audit does for another scopeHash, everything is compared, and the root says so.
+CONTEXT_SCOPE = say('The scope declaration of the project changed since the saved scan: relations and observations may change because of it, '
+                    'with no change in the files. Files in a folder it leaves out in one of the scans are not compared.')
+CONTEXT_WARNINGS = {'changed': ('reference-context-changed', CONTEXT_CHANGED), 'unknown': ('reference-context-unknown', CONTEXT_UNKNOWN),
+                    'scope': ('reference-context-scope', CONTEXT_SCOPE)}
 # Findings about the analysis of a file itself: compared even when the file was analysed in one reading only.
 ANALYSIS_CODES = {'limit', 'unreadable'}
 
@@ -118,9 +126,39 @@ def _inside(path, root):
     return isinstance(path, str) and (path == root or below(path, root) is not None)
 
 
-def _unwalked(relative):
-    """Whether the walk of a root skips the folder at `relative` below it: a component is an excluded name."""
-    return relative is not None and any(part in EXCLUDED for part in relative.split('/'))
+def _unwalked(relative, exclusion=None, plugin=None):
+    """Whether the walk of a root skips the folder at `relative` below it: a component is an excluded name, or a
+    folder on the way is one the root's declaration leaves out (`exclusion`; `plugin` as in `_left_out`)."""
+    if relative is None:
+        return False
+    parts = relative.split('/')
+    return any(part in EXCLUDED for part in parts) or exclusion is not None and any(
+        _leaves(exclusion, '/'.join(parts[:index]), plugin) for index in range(1, len(parts) + 1))
+
+
+def _leaves(exclusion, folder, plugin):
+    """The item of `exclusion` that leaves out `folder`, as the walk decides it (`Exclusion.leaves`)."""
+    return exclusion.leaves(folder, (lambda index: plugin(folder, index)) if plugin else None)
+
+
+def _left_out(exclusion, plugin=None):
+    """Whether a path relative to a root lies in a folder its declaration leaves out (`exclusion`); `folder`: the
+    path is a folder, which may be one itself. Each folder is matched once. A folder a harness reads is never left
+    out; in a plugin, only where `plugin(folder, index)` says the first `index` segments of `folder` are a plugin
+    root (without it, a plugin's folder counts as left out: not affirmed absent, never wrongly)."""
+    seen = {}
+
+    def out(folder):
+        if folder not in seen:
+            seen[folder] = _leaves(exclusion, folder, plugin) is not None or ('/' in folder and out(folder.rpartition('/')[0]))
+        return seen[folder]
+
+    def check(relative, folder=False):
+        if not isinstance(relative, str) or relative in {'', '.'} or relative.startswith('/'):
+            return False
+        parent = relative if folder else relative.rpartition('/')[0]
+        return bool(parent) and out(parent)
+    return check
 
 
 def _part(model, root):
@@ -135,17 +173,31 @@ def _part(model, root):
         return model
     first = model['roots'][0]['path']
     others = {item['path'] for item in model['roots'] if item['path'] != root}
-    unwalked = [path for path in others if _unwalked(below(path, root))]
+    scope = model.get('scope') or {'source': None, 'patterns': []}
+    exclude = [item for item in scope.get('exclude', ()) if scope['source'] == 'flag' or item.get('root') == root]
+    leaving = Exclusion([item['pattern'] for item in exclude]) if exclude else None
+    ids = {node['id'] for node in model['nodes']} if leaving is not None else set()
+    # A plugin root of the walk: a folder whose `.claude-plugin/plugin.json` the scan listed.
+    plugin = lambda folder, index: posixpath.join(root, *folder.split('/')[:index], '.claude-plugin/plugin.json') in ids
+    unwalked = [path for path in others if _unwalked(below(path, root), leaving, plugin)]
     mine = (lambda path: _inside(path, root) and not any(_inside(path, other) for other in unwalked)) if unwalked else (
         lambda path: _inside(path, root))
-    scope = model.get('scope') or {'source': None, 'patterns': []}
+    kept = lambda node: mine(node['id'])
+    if leaving is not None:
+        # A folder the declaration of `root` leaves out stays out where a nested root read it by its own declaration:
+        # what it holds (files, folders, and what they write) is not of `root`. A placeholder a reference of `root` names stays.
+        left_out, inside = _left_out(leaving, plugin), mine
+        folders = {node['id'] for node in model['nodes'] if node['kind'] == 'directory'}
+        mine = lambda path: inside(path) and not left_out(below(path, root), path in folders)
+        named = {edge['target'] for edge in model['edges'] if mine(edge['origin'])}
+        kept = lambda node: mine(node['id']) or node['kind'] == 'unresolved' and node['id'] in named and inside(node['id'])
     patterns = [item for item in scope['patterns'] if scope['source'] == 'flag' or item.get('root') == root]
     return {**model, 'roots': [item for item in model['roots'] if item['path'] == root],
-            'nodes': [node for node in model['nodes'] if mine(node['id'])],
+            'nodes': [node for node in model['nodes'] if kept(node)],
             'edges': [edge for edge in model['edges'] if mine(edge['origin'])],
             'issues': [issue for issue in model['issues'] if (mine(issue['node']) and not (issue['code'] == 'no-entry' and issue['node'] in others))
                        or (issue.get('node') is None and root == first)],
-            'scope': {'source': scope['source'] if patterns or scope['source'] == 'flag' else None, 'patterns': patterns}}
+            'scope': {'source': scope['source'] if patterns or exclude or scope['source'] == 'flag' else None, 'patterns': patterns, 'exclude': exclude}}
 
 
 def _evidence_hash(text):
@@ -196,8 +248,10 @@ def read(model, at):
                  'scopeSource': audit_report._scope_source(report), 'findings': findings}
         if len(report['findings']) > cap:
             audit['omitted'] = len(report['findings']) - cap
+        # `exclude`: the patterns of the declaration of the root, whose folders the reading left out without listing them.
+        exclude = [entry['pattern'] for entry in (part.get('scope') or {}).get('exclude', ())]
         result[root] = {'version': VERSION, 'root': root, 'name': item['name'], 'at': at, 'reader': READER, 'files': files, 'relations': relations,
-                        'unlisted': unlisted, 'listed': listed, 'audit': audit, 'context': list(context), PHRASES: True}
+                        'unlisted': unlisted, 'listed': listed, 'exclude': exclude, 'audit': audit, 'context': list(context), PHRASES: True}
     return result
 
 
@@ -268,14 +322,20 @@ def _checks_absence(compact):
     """Whether `compact` affirms that a path inside its root is absent: it listed the folder of the path whole.
 
     The first inventoried folder up from the path decides; a folder not inventoried either does not exist or was
-    left out. A reading without `unlisted` counts as completely listed.
+    left out. A reading without `unlisted` counts as completely listed. A path in a folder the declaration of the
+    reading left out (`exclude`) is not affirmed absent: that folder was not listed.
     """
     unlisted = set(compact.get('unlisted') or ())
-    if not unlisted:
+    left_out = _left_out(Exclusion(compact['exclude'])) if compact.get('exclude') else None
+    if not unlisted and left_out is None:
         return lambda path: True
     listed = set(compact.get('listed') or ())
     def checks(path):
         if not isinstance(path, str) or path == '.' or path.startswith('/'):
+            return True
+        if left_out is not None and left_out(path):
+            return False
+        if not unlisted:
             return True
         folder = _parent(path)
         while True:
@@ -488,19 +548,24 @@ def _finding_key(item, root):
 
 
 def _context(reference, compact):
-    """'same' when the reference was read with the opened roots of `compact`, in the same order; else 'changed', or
-    'unknown' for a reference without the field."""
+    """'same' when the reference was read with the opened roots of `compact`, in the same order, and under the same
+    scope declaration; else 'changed' (the roots), 'unknown' for a reference without the field, or 'scope' (the same
+    roots, another declaration: what the reading leaves out, takes as entries or absorbs; compared all the same)."""
     saved = reference.get('context')
     if saved is None:
         return 'unknown'
-    return 'same' if saved == compact.get('context') else 'changed'
+    if saved != compact.get('context'):
+        return 'changed'
+    return 'same' if reference['audit'].get('scopeHash') == compact['audit'].get('scopeHash') else 'scope'
 
 
 def compare(references, current, model):
     """Delta of every opened root against its reference; None without opened roots.
 
-    Files are always compared. Relations and findings of a root are compared only when its reference was read in
-    the same context (`_context`); otherwise the root says so (`roots[].context`, a warning from `annotate`).
+    Files are always compared; a file in a folder that one side's declaration left out is not compared, nor are the
+    relations and findings of one. Relations and findings of a root are compared only when its reference was read with
+    the same roots (`_context`: 'same', or 'scope' under another declaration); otherwise the root says so
+    (`roots[].context`, a warning from `annotate`), as it does of another declaration.
     """
     if not current:
         return None
@@ -518,7 +583,7 @@ def compare(references, current, model):
         for key, items in (('added', added), ('removed', removed), ('changed', changed), ('uncompared', uncompared)):
             files[key].add(items)
         unverified += missing
-        if contexts[root] != 'same':
+        if contexts[root] not in {'same', 'scope'}:
             # Readings of other conditions: nothing about relations and findings of this root is affirmed.
             status = 'inconclusive' if STATUS_ORDER.index(status) < STATUS_ORDER.index('inconclusive') else status
             continue
@@ -577,7 +642,8 @@ def annotate(delta, status):
 
     `status` is {root: {'saved': bool | None, 'warnings': [{code, message}]}}, kept by the workspace.
     A root whose relations and findings were not compared gets the warning that says why; the warning about the
-    rules of reading, which speaks only of relations and findings, is then left out for that root.
+    rules of reading, which speaks only of relations and findings, is then left out for that root. A root compared
+    under another scope declaration gets the warning that says so.
     """
     if delta is None:
         return
@@ -585,9 +651,10 @@ def annotate(delta, status):
     for item in delta['roots']:
         state = status.get(item['path']) or {}
         item['referenceSaved'] = state.get('saved') is True
-        compared = item.get('context', 'same') == 'same'
-        if not compared:
-            code, message = CONTEXT_WARNINGS[item['context']]
+        context = item.get('context', 'same')
+        compared = context in {'same', 'scope'}
+        if context != 'same':
+            code, message = CONTEXT_WARNINGS[context]
             warnings.append({'root': item['path'], 'code': code, 'message': message})
         for warning in state.get('warnings', ()):
             if warning.get('code') != 'reference-reader-changed':
@@ -682,6 +749,14 @@ def _time(value):
     return True
 
 
+def _valid_pattern(value):
+    try:
+        _pattern(value, 'exclude')
+    except ValueError:
+        return False
+    return True
+
+
 def _check(condition):
     if not condition:
         raise Invalid(INVALID)
@@ -736,6 +811,10 @@ def _validated(document, root):
                and all(a < b for a, b in zip(folders, folders[1:])))
     # Both sides of the split together, as `read` writes them: the root inventoried, no folder on both sides.
     _check((not unlisted and not listed) or ('.' in unlisted or '.' in listed) and set(unlisted).isdisjoint(listed))
+    # Absent: nothing was left out by a declaration. Each pattern as a declaration has it, without the refusals of
+    # this version, so that a reading saved under another one still loads.
+    exclude = reference.get('exclude', [])
+    _check(type(exclude) is list and len(exclude) <= MAX_PATTERNS and all(_valid_pattern(pattern) for pattern in exclude))
     _check(_text(name) and _time(at) and type(files) is dict and type(relations) is list and type(audit) is dict
            and (reader is None or (type(reader) is str and HEX16.fullmatch(reader))))
     checked_files = {}
@@ -780,7 +859,7 @@ def _validated(document, root):
         checked_audit['omitted'] = audit['omitted']
     # `reader` None: a reference without the fingerprint; the rules of that reading are unknown.
     return {'version': VERSION, 'root': root, 'name': name, 'at': at, 'reader': reader, 'files': checked_files, 'relations': checked_relations,
-            'unlisted': list(unlisted), 'listed': list(listed), 'audit': checked_audit, 'origin': 'persisted',
+            'unlisted': list(unlisted), 'listed': list(listed), 'exclude': list(exclude), 'audit': checked_audit, 'origin': 'persisted',
             'context': None if context is None else list(context), PHRASES: reference.get(PHRASES) is True}
 
 
@@ -892,6 +971,8 @@ class ReferenceStore:
         stored['reader'] = reference.get('reader')
         stored['unlisted'] = reference.get('unlisted', [])
         stored['listed'] = reference.get('listed', [])
+        if reference.get('exclude'):
+            stored['exclude'] = reference['exclude']
         if reference.get('context') is not None:
             stored['context'] = reference['context']
         if reference.get(PHRASES) is True:

@@ -55,7 +55,7 @@ class ScannerModelTests(unittest.TestCase):
                 self.assertEqual((edge['target'], edge['resolvedBy']), (target, mode))
         self.assertFalse(self.codes(model, 'broken') + self.codes(model, 'ambiguous'))
         self.assertEqual(model['stats']['resolution'], {'file': 3, 'frontmatter-name': 0, 'skill': 1, 'root': 1, 'root-dot': 0, 'root-up': 0, 'extension': 0, 'skill-basename': 0, 'skill-suffix': 0, 'basename': 1, 'suffix': 1,
-                                                         'unresolved': 0, 'unresolvedNames': 0, 'unscanned': 0})
+                                                         'unresolved': 0, 'unresolvedNames': 0, 'unscanned': 0, 'excluded': 0})
 
     def test_anchored_references_never_descend(self):
         # A `./` Markdown link stays strict; a `./` path mention tries only the opened root.
@@ -133,7 +133,9 @@ class ScannerModelTests(unittest.TestCase):
                  'entries': ['.claude/agents/*.md'], 'implicitLoads': ['**/SKILL.md']}
         self.assertEqual(validate_scope(valid), valid)
         self.assertEqual(validate_scope({'version': 1}), {'version': 1, 'runtimeWorkspace': [], 'localFiles': [], 'entries': [], 'implicitLoads': []})
-        invalid = [None, [], {}, {'version': 2}, {'version': True}, {'version': '1'}, {'version': 1, 'extra': []},
+        # Version 2 is version 1 with `exclude` (tests/test_scope_exclude.py).
+        self.assertEqual(validate_scope({'version': 2}), {'version': 2, 'runtimeWorkspace': [], 'localFiles': [], 'entries': [], 'implicitLoads': [], 'exclude': []})
+        invalid = [None, [], {}, {'version': 3}, {'version': True}, {'version': '1'}, {'version': 1, 'extra': []},
                    {'version': 1, 'entries': 'a.md'}, {'version': 1, 'entries': [1]}, {'version': 1, 'entries': ['']},
                    {'version': 1, 'entries': ['/abs.md']}, {'version': 1, 'entries': ['a/../b.md']}, {'version': 1, 'entries': ['a//b.md']},
                    {'version': 1, 'entries': ['./a.md']}, {'version': 1, 'entries': ['a\\b.md']}, {'version': 1, 'entries': ['a\nb']},
@@ -174,7 +176,7 @@ class ScannerModelTests(unittest.TestCase):
         self.assertEqual(model['scope'], {'source': 'flag', 'patterns': [
             {'kind': 'runtimeWorkspace', 'pattern': 'drafts/', 'references': 2, 'files': 0},
             {'kind': 'runtimeWorkspace', 'pattern': 'workspace/**', 'references': 1, 'files': 0},
-            {'kind': 'localFiles', 'pattern': 'config/*.local.json', 'references': 1, 'files': 0}]})
+            {'kind': 'localFiles', 'pattern': 'config/*.local.json', 'references': 1, 'files': 0}], 'exclude': []})
         self.assertFalse(self.codes(model, 'scope-unused-pattern'))
         self.assertEqual((model['stats']['resolution']['unresolved'], model['stats']['resolution']['unresolvedNames']), (5, 1))
         # Without the declaration the same references are reported again: nothing disappears silently.
@@ -232,7 +234,7 @@ class ScannerModelTests(unittest.TestCase):
         self.write('AGENTS.md', '`a/x.md`\n`b/x.md`\n')
         manifest = self.write('agent-architecture.json', json.dumps({'scope': {'version': 1, 'runtimeWorkspace': ['a/']}}))
         embedded = scan([str(self.root)])
-        self.assertEqual(embedded['scope'], {'source': 'manifest', 'patterns': [{'kind': 'runtimeWorkspace', 'pattern': 'a/', 'references': 1, 'files': 0, 'root': str(self.root)}]})
+        self.assertEqual(embedded['scope'], {'source': 'manifest', 'patterns': [{'kind': 'runtimeWorkspace', 'pattern': 'a/', 'references': 1, 'files': 0, 'root': str(self.root)}], 'exclude': []})
         self.assertEqual([i['target'] for i in self.codes(embedded, 'broken')], ['b/x.md'])
         flagged = scan([str(self.root)], {'version': 1, 'runtimeWorkspace': ['b/']})
         self.assertEqual(flagged['scope']['source'], 'flag')
@@ -240,7 +242,7 @@ class ScannerModelTests(unittest.TestCase):
         self.assertEqual([i['target'] for i in self.codes(flagged, 'broken')], ['a/x.md'])
         Path(manifest).write_text(json.dumps({'scope': {'version': 1, 'runtimeWorkspace': '/a'}}))
         invalid = scan([str(self.root)])
-        self.assertEqual(invalid['scope'], {'source': None, 'patterns': []})
+        self.assertEqual(invalid['scope'], {'source': None, 'patterns': [], 'exclude': []})
         self.assertEqual([i['node'] for i in self.codes(invalid, 'manifest')], [manifest])
         self.assertEqual(len(self.codes(invalid, 'broken')), 2)
         # A nested manifest is not the root's declaration.

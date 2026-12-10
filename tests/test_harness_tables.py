@@ -149,7 +149,7 @@ class TableTests(unittest.TestCase):
                     # Only a file below the working folder, which a session started in its folder loads, reaches.
                     self.assertEqual(rule['reach'], rule['reason'] == 'below-cwd')
         self.assertEqual(used, set(harness.CONDITIONS), 'a condition nobody uses leaves the vocabulary')
-        self.assertEqual(used_unknowns, set(harness.UNKNOWNS) - {'user-settings-default', 'hook-output'})
+        self.assertEqual(used_unknowns, set(harness.UNKNOWNS) - {'user-settings-default', 'hook-output', 'import-excluded'})
         self.assertLessEqual(harness.UNSEEN_CONDITIONS, set(harness.CONDITIONS))
         self.assertEqual([rule['id'] for name, rule in rules() if not rule['reach'] and rule['load'] not in {'never', 'unknown'}], ['memory-topics'])
 

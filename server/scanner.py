@@ -18,12 +18,13 @@ from statistics import median_low
 from urllib.parse import unquote, urlsplit
 
 try:
-    from . import harness
-    from .scope import Declaration, pattern_regex, validate_scope
+    from . import harness, project_marks
+    from .scope import Declaration, Exclusion, harness_folder, pattern_regex, validate_scope
     from .texts import number, of, say
 except ImportError:
     import harness
-    from scope import Declaration, pattern_regex, validate_scope
+    import project_marks
+    from scope import Declaration, Exclusion, harness_folder, pattern_regex, validate_scope
     from texts import number, of, say
 
 EXCLUDED = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.cache', '.next', '.local-state', '.tmp-suites', '.pytest_cache', 'coverage'}
@@ -93,6 +94,8 @@ HEADER_CLOSE = re.compile(rb'\n---[ \t]*\r?\n')
 # JSON keys read as file references, only in files of kind manifest and in these manifests of
 # other tools (their kind does not change).
 MANIFEST_KEYS = {'path', 'file', 'entry', 'entrypoint', 'source', 'target', 'skills', 'instructions', 'memory', 'manifest'}
+# What str.splitlines() splits on: a masked span keeps them, so the lines after it keep their numbers.
+LINE_BREAKS = frozenset('\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029')
 # Explicit references a manifest with `"linkedRelationships": true` compares with its relationships,
 # outside fenced code blocks. The values of the checking manifest itself are never its links.
 LINK_SYNTAX = frozenset({'markdown', 'markdown-reference', 'wiki', 'path', 'import', 'manifest'})
@@ -141,7 +144,7 @@ INVENTORY_LIMIT = {
 # Outcomes that keep a reference whose written form is doubtful (variable, template, elision,
 # fenced code): its destination exists or a declaration absorbs it. Any other outcome would be
 # a finding (or an edge to nowhere) about text that is not a reference, so it is ignored.
-KEEP = {'resolved', 'unscanned', 'declared'}
+KEEP = {'resolved', 'unscanned', 'excluded', 'declared'}
 # One placeholder serves several references: the strongest status stays.
 PLACEHOLDER_RANK = {'declared': 0, 'unverified': 1, 'missing': 2}
 
@@ -359,6 +362,23 @@ def open_regular_file(path):
         os.close(descriptor)
 
 
+def embedded_scope(root):
+    """The valid scope of the agent-architecture.json at `root`, read before the walk for its `exclude`, or None.
+
+    Read as the text pass reads a manifest (a regular file, never through a link, at most MAX_BYTES); what is wrong
+    with it is said by the manifest pass, which reads the same file again.
+    """
+    try:
+        with open_regular_file(Path(root) / 'agent-architecture.json') as stream:
+            data = stream.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            return None
+        manifest = json.loads(data.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n'))
+        return validate_scope(manifest['scope']) if isinstance(manifest, dict) and 'scope' in manifest else None
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
 def json_string_locations(text):
     """Yield string values with their JSON route and exact character offset."""
     decoder = json.JSONDecoder()
@@ -440,6 +460,16 @@ def regular(entry):
     """Whether a scandir entry is a regular file, without following a link."""
     try:
         return entry.is_file(follow_symlinks=False)
+    except OSError:
+        return False
+
+
+def plugin_folder(root, relative, index):
+    """Whether the folder of the first `index` segments of `relative` (below `root`) is a plugin root: it holds
+    `.claude-plugin/plugin.json`, by lstat, through no link."""
+    folder = os.path.join(root, *relative.split('/')[:index], harness.PLUGIN_MANIFEST.split('/')[0])
+    try:
+        return stat.S_ISDIR(os.lstat(folder).st_mode) and stat.S_ISREG(os.lstat(os.path.join(folder, 'plugin.json')).st_mode)
     except OSError:
         return False
 
@@ -944,7 +974,17 @@ def wrapped_links(lines, contexts):
     return found
 
 
-def extract(text, suffix, manifest=True, ignored=None):
+def masked(text, spans):
+    """`text` with the characters of each (start, end) span made spaces, its line breaks kept: what a span
+    holds yields nothing, and every line and column outside it stays where it was."""
+    parts, cursor = [], 0
+    for start, end in sorted(spans):
+        parts += [text[cursor:start], ''.join(char if char in LINE_BREAKS else ' ' for char in text[start:end])]
+        cursor = end
+    return ''.join(parts) + text[cursor:]
+
+
+def extract(text, suffix, manifest=True, ignored=None, hidden=()):
     """(raw, syntax, line, evidence, fence, code) for each reference of a text.
 
     `fence` is None outside a fenced code block of a Markdown file, 'shell' inside a
@@ -952,7 +992,8 @@ def extract(text, suffix, manifest=True, ignored=None):
     language; `code` marks a wikilink with the look of code. The scanner decides what a
     reference there becomes. What this function leaves out is counted in `ignored`:
     `cut`, `too-long`, `manifest-key` (`manifest` false) and `txt` (a `.txt` is data:
-    only Markdown links, reference links and @imports count).
+    only Markdown links, reference links and @imports count). Nothing is read, or
+    counted, inside the `hidden` character spans (the marks of a manifest).
     """
     ignored = {} if ignored is None else ignored
 
@@ -961,7 +1002,9 @@ def extract(text, suffix, manifest=True, ignored=None):
 
     lower = suffix.lower()
     data = lower == '.txt'
-    lines = text.splitlines()
+    # The references are found in `lines`; their evidence is the line as written.
+    written = text.splitlines()
+    lines = masked(text, hidden).splitlines() if hidden else written
     contexts = fence_contexts(lines) if lower in MARKDOWN else None
     wrapped = wrapped_links(lines, contexts)
     # Reference definitions, as in CommonMark: a line holding only a label, a destination and at
@@ -1056,8 +1099,8 @@ def extract(text, suffix, manifest=True, ignored=None):
                         skip('cut')
                     continue
                 found.append((raw, 'path', m.start(1)))
-        stripped = line.strip() if found else ''
-        lead = len(line) - len(line.lstrip()) if found else 0
+        stripped = written[n - 1].strip() if found else ''
+        lead = len(written[n - 1]) - len(written[n - 1].lstrip()) if found else 0
         for raw, source, at in found:
             if raw not in seen:
                 seen.add(raw)
@@ -1071,7 +1114,12 @@ def extract(text, suffix, manifest=True, ignored=None):
         except ValueError:
             return
         newlines = [match.start() for match in re.finditer('\n', text)]
+        # The spans are disjoint: the one that may hold an offset is the last that starts at or before it.
+        starts, ends = [start for start, _ in sorted(hidden)], [end for _, end in sorted(hidden)]
         for route, value, offset in json_string_locations(text):
+            span = bisect_right(starts, offset) - 1
+            if span >= 0 and offset < ends[span]:
+                continue
             key = next((part for part in reversed(route) if isinstance(part, str)), '')
             if key in MANIFEST_KEYS and value and not value.startswith('-'):
                 if not manifest:
@@ -1188,9 +1236,10 @@ class ReaderError(Exception):
         super().__init__(f'{self.kind} in {self.where}')
 
 
-def scan(root_strings, scope=None, conventions=True, external=False, state_dirs=()):
+def scan(root_strings, scope=None, conventions=True, external=False, state_dirs=(), expected=True):
     """Scan roots. `scope` (a loaded JSON object, e.g. from --scope) replaces embedded declarations;
-    `conventions` false leaves out the starting points of the harness tables (server/harness.py).
+    `conventions` false leaves out the starting points of the harness tables (server/harness.py);
+    `expected` false leaves the project marks (`expected` of each root's manifest) unread and unapplied.
     `external` adds what the harnesses read outside the roots (`with_external`; only the app's workspace asks for
     it), never inside the app state folders `state_dirs`.
 
@@ -1211,7 +1260,7 @@ def scan(root_strings, scope=None, conventions=True, external=False, state_dirs=
         if not Path(p).is_dir():
             raise InvalidInput(say('Not a folder: {path}', path=p))
     try:
-        model = read(roots, scope, conventions)
+        model = read(roots, scope, conventions, expected)
         if not external:
             return model
         # Every list is linked to an opened project: with none open, nothing outside is read.
@@ -1220,7 +1269,7 @@ def scan(root_strings, scope=None, conventions=True, external=False, state_dirs=
         raise ReaderError(exc) from exc
 
 
-def read(roots, scope, conventions=True):
+def read(roots, scope, conventions=True, expected=True):
     """The reading of validated roots (absolute, resolved, distinct directories) with a validated scope."""
     root_paths = [Path(p) for p in roots]
     nodes, edges, issues, signals, texts, objects = {}, [], [], [], {}, []
@@ -1229,9 +1278,11 @@ def read(roots, scope, conventions=True):
     total_bytes = 0
     edge_keys, cut_keys = set(), set()  # cut_keys: distinct relations left out by MAX_EDGES
     unrelated = {'kept': 0, 'omitted': 0}  # the observations of `observe`
-    def issue(code, message, node=None, line=None, **details):
-        # Optional structured details never enter the id formula used by the interface.
-        issues.append({'id': identity(code, message, node, line), 'code': code, 'message': message, 'node': node, 'line': line, **details})
+    def issue(code, message, node=None, line=None, *, discriminator=None, **details):
+        # Optional structured details never enter the id formula used by the interface; `discriminator` does, for
+        # two observations that would otherwise share code, message, file and line (two identical marks).
+        parts = (code, message, node, line) + (() if discriminator is None else (discriminator,))
+        issues.append({'id': identity(*parts), 'code': code, 'message': message, 'node': node, 'line': line, **details})
     def observe(code, message, node=None, line=None, **details):
         """An observation on a reference that no relation carries (an ambiguous or an invalid reference, a hook
         only in the local settings, the check of a manifest): at most MAX_EDGES of them, the others counted in
@@ -1299,6 +1350,53 @@ def read(roots, scope, conventions=True):
     root_set = set(roots)
     base = os.path.commonpath(roots) if roots else '/'
     base_text = '' if base == '/' else base
+    specific_roots = sorted(roots, key=len, reverse=True)
+    # The folders a declaration leaves out (`exclude`, scope version 2), known before the walk: the --scope one for
+    # every root, or each root's own. A folder follows the declaration of the most specific opened root holding it,
+    # and an opened root is never left out.
+    if scope is not None:
+        flagged = Exclusion(scope.get('exclude', ()))
+        exclusions = dict.fromkeys(roots, flagged) if flagged.items else {}
+    else:
+        exclusions = {}
+        for root in roots:
+            embedded = embedded_scope(root)
+            if embedded and embedded.get('exclude'):
+                exclusions[root] = Exclusion(embedded['exclude'], root)
+    excluded_at = {}  # folder the walk left out by a declared pattern -> that pattern's item
+    # id of an item -> folders it matches that belong to a nested opened root, which reads them by its own declaration.
+    elsewhere = {}
+    # id of an item -> {folder: its path relative to the declaring root} it matches that a harness reads, kept.
+    kept = {}
+
+    def leaving(holder, key):
+        """The item of the declaration of the opened root `holder` that leaves out the folder `key`, or None. A
+        folder a harness reads at any level (`.claude/rules/old` under `**/old`) is kept, and noted in `kept`."""
+        if holder not in exclusions:
+            return None
+        relative = below(key, holder)
+        item = exclusions[holder].first(relative)
+        if item is not None and harness_folder(relative.split('/'), lambda index: plugin_folder(holder, relative, index)):
+            kept.setdefault(id(item), {}).setdefault(key, relative)
+            return None
+        return item
+
+    def declared_out(folder, name, key):
+        """Whether the folder `name` of `folder` is left out by a declared pattern. An opened root never is, but a
+        pattern of an outer root that matches it says, as for a folder below it, that the nested root reads it."""
+        if key in excluded_at:
+            return True
+        holders = [r for r in specific_roots if folder == r or below(folder, r) is not None]
+        item, outer = (None, holders) if key in root_set else (leaving(holders[0], key) if holders else None, holders[1:])
+        if item is None:
+            for holder in outer:
+                other = leaving(holder, key)
+                if other is not None:
+                    elsewhere[id(other)] = elsewhere.get(id(other), 0) + 1
+            return False
+        item['folders'] += 1
+        excluded_at[key] = item
+        return True
 
     def folder_key(folder):
         """The index key of an absolute folder ('' for base), or None outside base."""
@@ -1404,7 +1502,9 @@ def read(roots, scope, conventions=True):
                         continue
                     if name == '.git':
                         git_entries[folder] = 'link' if link else 'folder' if is_dir else 'file' if regular(entry) else 'other'
-                    if not ((is_dir or link) and name in EXCLUDED):  # an excluded name is skipped as a link too
+                    # An excluded name is skipped as a link too; a declaration leaves out folders only, never a link,
+                    # whose target is never asked about and may be a file.
+                    if not ((is_dir or link) and name in EXCLUDED or is_dir and exclusions and declared_out(folder, name, os.path.join(folder, name))):
                         listing.append((name, 2 if link else 1 if is_dir else 0))
         except OSError as exc:
             walk_error(exc)
@@ -1838,6 +1938,7 @@ def read(roots, scope, conventions=True):
         shared = Declaration(scope)
         declarations = dict.fromkeys(roots, shared)
         scope_source, scope_patterns = 'flag', shared.patterns
+    root_marks = {}  # root -> (its manifest, project_marks.Marks); --scope never replaces them
     for root in roots:
         manifest_path = str(Path(root) / 'agent-architecture.json')
         if manifest_path not in texts:
@@ -1846,7 +1947,15 @@ def read(roots, scope, conventions=True):
             manifest = json.loads(texts[manifest_path])
         except (ValueError, RecursionError):
             continue  # Reported once by the manifest pass below.
-        if not isinstance(manifest, dict) or 'scope' not in manifest:
+        if not isinstance(manifest, dict):
+            continue
+        if expected and project_marks.KEY in manifest:
+            found, problems = project_marks.read(texts[manifest_path], manifest[project_marks.KEY])
+            for line, message in problems:
+                issue('manifest', message, manifest_path, line)
+            if found:
+                root_marks[root] = (manifest_path, project_marks.Marks(found))
+        if 'scope' not in manifest:
             continue
         try:
             embedded = validate_scope(manifest['scope'])
@@ -1857,6 +1966,9 @@ def read(roots, scope, conventions=True):
             declarations[root] = Declaration(embedded, root)
             scope_source = 'manifest'
             scope_patterns += declarations[root].patterns
+    # What the walk left out follows the declaration read before it, even when the manifest pass did not read it.
+    scope_source = scope_source or ('manifest' if exclusions else None)
+    scope_exclude = list({id(item): item for exclusion in exclusions.values() for item in exclusion.items}.values())
     def containing(roots_):
         return sorted(roots_, key=len, reverse=True)
     absorbed_files, declared_starts = set(), {}
@@ -1897,7 +2009,6 @@ def read(roots, scope, conventions=True):
                 return declaration.patterns[index]
         return None
     status_cache = {}
-    specific_roots = sorted(roots, key=len, reverse=True)
     def placeholder_status(p):
         target = str(p)  # keyed by the string: a cached Path would keep its parsed parts alive
         if target not in status_cache:
@@ -1911,13 +2022,15 @@ def read(roots, scope, conventions=True):
             # A path through a folder the reader does not read is `unscanned`. Each component
             # is checked by lstat, never following a link; any other OSError counts as absent,
             # so one written name (ENAMETOOLONG above 255 bytes) never aborts the scan;
-            # Path.exists() raises it before 3.12.
+            # Path.exists() raises it before 3.12. Through a folder a declaration leaves out, the
+            # same check: a destination that is there is `excluded`, one that is not, `missing`.
             relative = below(target, owner) or ''
             parts = relative.split('/') if relative else []
-            status, current = 'unscanned', owner
+            status, current, inside = 'unscanned', owner, False
             if not any(part in EXCLUDED for part in parts):
                 for part in parts:
                     current = os.path.join(current, part)
+                    inside = inside or current in excluded_at
                     try:
                         mode = os.lstat(current).st_mode
                     except PermissionError:
@@ -1937,8 +2050,19 @@ def read(roots, scope, conventions=True):
                         break
                     if stat.S_ISLNK(mode):
                         break
+                else:
+                    status = 'excluded' if inside else status
             status_cache[target] = status
         return status_cache[target]
+
+    def present(path):
+        """Exists below an opened root: `known`, or a file inside a folder a declaration leaves out (checked on disk)."""
+        return known(path) or bool(excluded_at) and placeholder_status(Path(path)) == 'excluded'
+
+    def unread(target):
+        """The outcome of a destination that exists and was not read: `excluded` inside a folder a declaration
+        leaves out, `unscanned` otherwise."""
+        return 'excluded' if excluded_at and placeholder_status(Path(target)) == 'excluded' else 'unscanned'
     skill_cache = {}
     def nearest_skill(folder, source):
         if folder not in skill_cache:
@@ -2011,7 +2135,7 @@ def read(roots, scope, conventions=True):
         A `./project/a/b.md` mention (`dot`) keeps the mode of its retreat, root-dot."""
         outer = min(nodes[source]['roots'], key=len)
         first, _, rest = ref.partition('/')
-        if rest and first == os.path.basename(outer) and known(posixpath.join(outer, rest)):
+        if rest and first == os.path.basename(outer) and present(posixpath.join(outer, rest)):
             return posixpath.join(outer, rest), 'root-dot' if dot else 'root'
         return None, None
 
@@ -2024,10 +2148,10 @@ def read(roots, scope, conventions=True):
         inventory budget is found by existence (an `unscanned` placeholder).
         """
         skill = None if dot else nearest_skill(folder, source)
-        if skill is not None and skill != folder and known(str(skill / ref)):
+        if skill is not None and skill != folder and present(str(skill / ref)):
             return str(skill / ref), 'skill', None
         for root in containing(nodes[source]['roots']):
-            if known(str(Path(root) / ref)):
+            if present(str(Path(root) / ref)):
                 return str(Path(root) / ref), 'root-dot' if dot else 'root', None
         if directory or dot or convention:
             return None, None, None
@@ -2070,7 +2194,7 @@ def read(roots, scope, conventions=True):
             candidate = posixpath.normpath(posixpath.join(root, ref))
             if root == str(folder) or not owners(candidate):
                 continue  # the file's own folder was tried; above every root, it is up_probe's
-            if known(candidate):
+            if present(candidate):
                 return candidate, 'root-up', None
             if unread is None and placeholder_status(Path(candidate)) == 'unscanned':
                 unread = candidate
@@ -2259,7 +2383,7 @@ def read(roots, scope, conventions=True):
         dot = typ == 'path' and clean.startswith('./') and ref != '..' and not ref.startswith('../')
         # `./scripts/x.sh` where `scripts/` is next to the file: the folder is local, the absence a
         # break there. Such a mention does not retreat to the root, so it is anchored like a link.
-        dot = dot and not ('/' in ref and known(str(folder / ref.split('/', 1)[0])))
+        dot = dot and not ('/' in ref and present(str(folder / ref.split('/', 1)[0])))
         # Rules of one syntax only: a `../x` mention also read from the opened roots (up), a convention name
         # mentioned without a folder (convention), a link without an extension (link).
         group = typ if typ in {'path', 'wiki'} else 'link' if typ in {'markdown', 'markdown-reference'} else 'other'
@@ -2301,7 +2425,7 @@ def read(roots, scope, conventions=True):
                 direct = str(p.with_suffix('.md'))
                 # Anchored or with a folder, the address is checked on disk too when the index is
                 # incomplete: its existence never depends on the names-only walk.
-                found_direct = known(direct) or (not lookup['complete'] and placeholder_status(Path(direct)) == 'unscanned')
+                found_direct = present(direct) or (not lookup['complete'] and placeholder_status(Path(direct)) == 'unscanned')
                 # A directory-qualified address is explicit. Never repair a stale
                 # address by silently redirecting it to an unrelated same-name file.
                 if '/' not in clean and not anchored:
@@ -2327,7 +2451,7 @@ def read(roots, scope, conventions=True):
             # A name with a dot (`v1.2`, `trail.`) gets none.
             if status == 'missing' and group == 'link' and p.name and not clean.endswith('/') and '.' not in p.name:
                 written = [option for option in (str(p) + '.md', str(p) + '.markdown')
-                           if known(option) or (not lookup['complete'] and placeholder_status(Path(option)) == 'unscanned')]
+                           if present(option) or (not lookup['complete'] and placeholder_status(Path(option)) == 'unscanned')]
                 if len(written) == 1:
                     mode, target = 'extension', written[0]
             # Existing-but-unscanned and external results never descend the cascade.
@@ -2353,7 +2477,7 @@ def read(roots, scope, conventions=True):
         elif mode is not None:
             # Found past the inventory budget: it exists, but was not read.
             other = other_project(source, folder, target) if mode in NAME_STEP else None
-            result = (target, mode, None, 'resolved' if target in inventoried_paths else 'unscanned', None, form,
+            result = (target, mode, None, 'resolved' if target in inventoried_paths else unread(target), None, form,
                       {'project': other} if other else None)
         else:
             declaration = absorb(source, clean, p) if status == 'missing' and declarations else None
@@ -2576,7 +2700,9 @@ def read(roots, scope, conventions=True):
         try:
             keyed = nodes[source]['kind'] == 'manifest' or Path(source).name in KEYED_MANIFESTS
             own_lines, fields, hooks = harness_reading(source, text)
-            extracted = ((raw, typ, line, evidence, fence, code, None) for raw, typ, line, evidence, fence, code in extract(text, Path(source).suffix, keyed, ignored)
+            # The marks of a project are no references: a `path` or a `./x.md` inside them is never read.
+            hidden = project_marks.locate(text)[0] if Path(source).name == 'agent-architecture.json' else ()
+            extracted = ((raw, typ, line, evidence, fence, code, None) for raw, typ, line, evidence, fence, code in extract(text, Path(source).suffix, keyed, ignored, hidden)
                          if not (line in own_lines and typ in {'path', 'manifest'}))
             for raw, typ, line, evidence, fence, code, from_folder in chained(extracted, ((raw, 'manifest', line, evidence, None, False, plugin) for raw, line, evidence, plugin in fields)):
                 if too_long(raw):
@@ -2807,6 +2933,27 @@ def read(roots, scope, conventions=True):
             issue('scope-unused-pattern', say('Scope pattern without effect ({kind}: {pattern}): no reference absorbed and no inventoried file matched. Review or remove the declaration.',
                                                kind=item['kind'], pattern=item['pattern']),
                   origin, None, pattern=item['pattern'], scopeKind=item['kind'])
+    for item in scope_exclude:
+        origin = str(Path(item['root']) / 'agent-architecture.json') if 'root' in item else roots[0] if roots else None
+        if kept.get(id(item)):
+            # What a session loads is never left out in silence: the pattern stays, and the folder is read.
+            folders = list(kept[id(item)].values())
+            issue('scope-kept-folder', say('Exclude pattern {pattern} matches folders a harness reads, such as {folder}: the reading keeps them ({count}). '
+                                           'Narrow the pattern to the folders to leave out.', pattern=item['pattern'], folder=folders[0], count=number(len(folders))),
+                  origin, None, pattern=item['pattern'], scopeKind='exclude', folder=folders[0], kept=len(folders))
+        elif not item['folders']:
+            if elsewhere.get(id(item)):
+                # Opened alone, the project leaves those folders out: the pattern works, it is not to be removed.
+                issue('scope-unused-pattern', say('Exclude pattern without effect in this scan ({pattern}): the folders it matches belong to another open project, '
+                                                  'which reads them by its own declaration; opened alone, this project leaves them out.', pattern=item['pattern']),
+                      origin, None, pattern=item['pattern'], scopeKind='exclude')
+                continue
+            message = say('Exclude pattern without effect ({pattern}): no folder matched. Review or remove the declaration.', pattern=item['pattern'])
+            if not lookup['complete']:
+                # The walk stopped before listing every folder: the one the pattern names may be in what it did not list.
+                message = say('{finding} Not conclusive: the scan did not list every folder, and the one the pattern names may be among them.', finding=message)
+            issue('scope-unused-pattern', message, origin, None, pattern=item['pattern'], scopeKind='exclude',
+                  **({} if lookup['complete'] else {'conclusive': False}))
     # A root read in part (inventory cut, text not analysed or unreadable, relations cut): an
     # unreached document there may be reached by what was not read, so `unreachable` is no fact.
     partial_roots = set(truncated_roots) | (set(roots) if cut_keys else set())
@@ -2818,21 +2965,32 @@ def read(roots, scope, conventions=True):
             partial_roots.update(owners(item['node']))
     reach = reachability(nodes, edges, inventoried_paths, declared_starts, absorbed_files, issue, partial_roots, convention_starts)
     resolution = dict.fromkeys((*RESOLUTION_MODES, 'unresolved'), 0)
-    unscanned = 0
+    unscanned = excluded = 0
     for edge in edges:
         if edge['kind'] != 'scope':
             resolution[edge['resolvedBy'] or 'unresolved'] += 1
-            unscanned += nodes[edge['target']]['status'] == 'unscanned'
+            status = nodes[edge['target']]['status']
+            unscanned += status == 'unscanned'
+            if status == 'excluded':
+                excluded += 1
+                current = edge['target']
+                while current not in excluded_at and os.path.dirname(current) != current:
+                    current = os.path.dirname(current)
+                if current in excluded_at:
+                    excluded_at[current]['references'] += 1
     # Part of `unresolved`: edges whose missing destination was written as a bare name.
     resolution['unresolvedNames'] = unresolved_names
     # Across modes: edges to a destination that exists on disk but was not read (`unscanned`),
     # among them those found past the inventory budget, which would otherwise look missing.
     resolution['unscanned'] = unscanned
+    # Across modes too: edges to a file that exists inside a folder a declaration leaves out.
+    resolution['excluded'] = excluded
     if conventions_stats is not None:
         conventions_stats['harnesses'] = context_harnesses(nodes, roots)
         conventions_stats['facts'] = project_facts(nodes, texts, git_entries, homes, truncated_roots)
+    marks = apply_marks(issues, nodes, root_marks, issue)
     return {'roots': root_info, 'nodes': list(nodes.values()), 'edges': edges, 'objects': objects,
-            'issues': issues, 'signals': signals, 'scope': {'source': scope_source, 'patterns': scope_patterns},
+            'issues': issues, 'signals': signals, 'scope': {'source': scope_source, 'patterns': scope_patterns, 'exclude': scope_exclude}, 'marks': marks,
             # files: inventoried files that exist (as `find -type f`): no directory, symlink or
             # reference placeholder; the placeholders are unresolvedTargets.
             'stats': {'files': sum(n['kind'] not in {'directory', 'symlink', 'unresolved'} for n in nodes.values()),
@@ -3476,6 +3634,65 @@ def unreached_finding(inbound):
     return (say('No path by explicit reference from the entries considered: no other file references it. '
                 'Candidate for review: the file can still be found by search, and the tool does not observe execution.'),
             {'class': 'orphan', 'inbound': 0})
+
+
+def legacy_code(item):
+    """The code an unverified or outside-root finding would have as an affirmed absence (broken or
+    unresolved-name), else None."""
+    if item['code'] not in {'unverified', 'outside-root'} or 'legacyId' not in item or 'syntax' not in item:
+        return None
+    return 'unresolved-name' if item.get('form') in NAME_FORMS.get(item['syntax'], ()) else 'broken'
+
+
+def apply_marks(issues, nodes, root_marks, issue):
+    """Give each finding a project mark takes `expected: {reason, mark}`, and each mark that takes none an
+    `expected-unused`; returns the marks of the model, each with `root` and `matched`.
+
+    A finding is matched against the marks of the root it is reported under, the most specific opened root
+    that holds its file (the `root` and `path` of the audit), never those of an enclosing root. An
+    unverified or outside-root finding is the reference another reading gives as broken or unresolved-name
+    (`legacyId`): a mark of that code takes it too, so a mark holds in a loose copy and in the checkout alike.
+    """
+    if not root_marks:
+        return []
+    # A partial reading may have left out what a mark covers: its absence of effect is not a fact.
+    partial = (any(item['code'] in {'limit', 'unreadable'} for item in issues)
+               or any(record.get('analysis') in {'partial', 'skipped'} for record in nodes.values()))
+    for item in issues:
+        code = item['code'] if item['code'] in project_marks.CODES else legacy_code(item)
+        record = nodes.get(item['node']) if code and isinstance(item.get('node'), str) else None
+        if record is None or record.get('root') not in root_marks:
+            continue
+        relative = below(item['node'], record['root'])
+        mark = root_marks[record['root']][1].match(code, relative, item.get('target')) if relative else None
+        if mark:
+            item['expected'] = {'reason': mark['reason'], 'mark': mark['mark']}
+    result, budget = [], [project_marks.SHADOW_BUDGET]
+    for root, (manifest, marks) in root_marks.items():
+        for position, (mark, matched) in enumerate(zip(marks.marks, marks.matched)):
+            result.append({'root': root, **mark, 'matched': matched})
+            if matched:
+                continue
+            # The index of the mark (`discriminator`) tells apart two identical marks of a manifest written on one line.
+            pattern = project_marks.label(mark)
+            shadow, checked = marks.shadowed_by(position, budget)
+            if shadow is not None:
+                # A fact of what was read, even in a partial reading: the mark matches, and an earlier one takes it.
+                message = say('Expected mark without effect ({pattern}): every observation it matches is taken first by an earlier mark, such as mark {mark}. '
+                              'Review or remove the mark.', pattern=pattern, mark=marks.marks[shadow]['mark'])
+                issue('expected-unused', message, manifest, mark['line'], discriminator=mark['mark'], pattern=pattern, mark=mark['mark'],
+                      shadowedBy=marks.marks[shadow]['mark'])
+                continue
+            message = say('Expected mark without effect ({pattern}): no observation of this project matched it. Review or remove the mark.', pattern=pattern)
+            if not checked:
+                message = say('Expected mark without effect ({pattern}): it took no observation. Whether an earlier mark takes first what it matches '
+                              'was not checked, past the limit of {max} comparisons in a scan. Review or remove the mark.',
+                              pattern=pattern, max=number(project_marks.SHADOW_BUDGET))
+            if partial:
+                message = say('{finding} Not conclusive: the scan is partial, and what the mark covers may be in what was not read.', finding=message)
+            issue('expected-unused', message, manifest, mark['line'], discriminator=mark['mark'], pattern=pattern, mark=mark['mark'],
+                  **({'conclusive': False} if partial else {}))
+    return result
 
 
 def partial_finding(message):

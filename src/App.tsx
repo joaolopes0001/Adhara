@@ -108,7 +108,7 @@ import { MenuButton } from './MenuButton';
 import { BrandMark } from './BrandMark';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
 import HomeList from './HomeList';
-import { HelpDialog } from './Help';
+import { HelpDialog, projectExclusions } from './Help';
 import { Tour, useTour } from './Tour';
 import { notEditable, observationKey, targetRanges } from './editing';
 import { codeLanguage, codeSpans, jsonLine, tomlLines } from './codeText';
@@ -3646,7 +3646,12 @@ export default function App() {
           />
         )}
         {dialog === 'help' && (
-          <HelpDialog policy={model?.policy} folder={model?.roots[0]?.path} onClose={closeDialog} />
+          <HelpDialog
+            policy={model?.policy}
+            exclusions={projectExclusions(model)}
+            folder={model?.roots[0]?.path}
+            onClose={closeDialog}
+          />
         )}
         <EditingDialogs editing={editing} />
       </div>

@@ -528,7 +528,9 @@ class ExpectedTests(unittest.TestCase):
             'sem-arquivo': (None, 'absent', []),
             'sem-scope': ({'version': 1}, 'no-scope', []),
             'scope-vazio': ({'version': 1, 'scope': {'version': 1}}, 'empty-scope', []),
-            'scope-invalido': ({'version': 1, 'scope': {'version': 2, 'runtimeWorkspace': ['x/']}}, 'invalid-scope', []),
+            'scope-invalido': ({'version': 1, 'scope': {'version': 3, 'runtimeWorkspace': ['x/']}}, 'invalid-scope', []),
+            # Only `exclude`: a kind is added to it, never written over it.
+            'so-exclude': ({'scope': {'version': 2, 'exclude': ['arquivo']}}, 'scope', []),
             'scope-local': ({'scope': {'version': 1, 'localFiles': ['config/*.local.json']}}, 'scope', ['localFiles']),
             'json-quebrado': ('{"version": 1, "scope": ', 'broken', []),
         }

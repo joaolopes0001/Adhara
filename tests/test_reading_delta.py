@@ -198,7 +198,7 @@ class ReadingDeltaTests(unittest.TestCase):
         encoded = json.dumps(reference, ensure_ascii=False)
         self.assertNotIn('REQUISITO_A', encoded)
         self.assertNotIn('[Contrato repetido]', encoded)
-        self.assertEqual(set(reference), {'version', 'root', 'name', 'at', 'reader', 'files', 'relations', 'unlisted', 'listed', 'audit', 'origin', 'context', 'phrases'})
+        self.assertEqual(set(reference), {'version', 'root', 'name', 'at', 'reader', 'files', 'relations', 'unlisted', 'listed', 'exclude', 'audit', 'origin', 'context', 'phrases'})
         self.assertEqual(set(reference['relations'][0]), {'origin', 'source', 'target', 'kind', 'raw', 'line', 'evidenceHash', 'status', 'edge'})
         self.assertEqual(reference['files']['AGENTS.md']['sha256'], hashlib.sha256((self.root / 'AGENTS.md').read_bytes()).hexdigest())
         self.assertEqual(reference['files']['diagram.png'], {'sha256': None, 'bytes': 16})
@@ -324,7 +324,8 @@ class ReadingDeltaTests(unittest.TestCase):
             self.ws.open(str(child))
             third(child)
             delta = self.ws.refresh()['delta']
-        self.assertEqual([item['context'] for item in delta['roots']], ['same', 'same'])
+        # The roots are the same; a declaration that changed is compared all the same.
+        self.assertEqual([item['context'] in {'same', 'scope'} for item in delta['roots']], [True, True])
         return delta['findings']
 
     @staticmethod
@@ -469,7 +470,7 @@ class ReadingDeltaTests(unittest.TestCase):
         nested.mkdir(parents=True)
         (nested / 'AGENTS.md').write_text('# Pacote\n[X](x.md)\n[Ausente](ausente.md)\n', encoding='utf-8')
         (nested / 'x.md').write_text('# X\n', encoding='utf-8')
-        with patch.object(readings, '_unwalked', lambda relative: False):
+        with patch.object(readings, '_unwalked', lambda relative, exclusion=None, plugin=None: False):
             self.ws.open(str(self.root))
             self.ws.open(str(nested))
             self.ws.adopt_reference()

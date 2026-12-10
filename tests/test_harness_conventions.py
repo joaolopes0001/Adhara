@@ -111,7 +111,7 @@ class TableTests(Tree):
         self.assertEqual({(item['harness'], os.path.relpath(item['base'], root)) for item in model['stats']['conventions']['detected']},
                          {('claude-code', '.'), ('agents-md', '.')})
         # Conventions are not the declared scope: no pattern, no hash, no unused pattern.
-        self.assertEqual(model['scope'], {'source': None, 'patterns': []})
+        self.assertEqual(model['scope'], {'source': None, 'patterns': [], 'exclude': []})
         report = self.audit(root)
         self.assertIsNone(report['scopeHash'])
         self.assertNotIn('scope-unused-pattern', [finding['code'] for finding in report['findings']])

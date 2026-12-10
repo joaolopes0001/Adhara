@@ -187,6 +187,7 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
         n.status === 'declared' ||
         n.status === 'external' ||
         n.status === 'unscanned' ||
+        n.status === 'excluded' ||
         (n.kind === 'directory' && data.filtered) ? (
           <span>
             {n.status === 'missing'
@@ -197,7 +198,9 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
                   ? t('Outside open projects')
                   : n.status === 'unscanned'
                     ? t('Not read')
-                    : t('Referenced folder')}
+                    : n.status === 'excluded'
+                      ? t('In excluded folder')
+                      : t('Referenced folder')}
           </span>
         ) : null}
         <span

@@ -65,6 +65,7 @@ export const ptBR: Pack = {
   'Missing': 'Ausente',
   'Outside open projects': 'Fora dos projetos abertos',
   'In unread folder': 'Em pasta não lida',
+  'In excluded folder': 'Em pasta excluída',
   'Not followed': 'Não seguido',
   'Declared outside the package': 'Declarado fora do pacote',
   'Unverified': 'Não verificado',
@@ -111,6 +112,7 @@ export const ptBR: Pack = {
   'declared outside the package': 'declarado fora do pacote',
   'outside open projects': 'fora dos projetos abertos',
   'in unread folder': 'em pasta não lida',
+  'in excluded folder': 'em pasta excluída',
   'unverified': 'não verificado',
 
   // Observation dictionary, diagnosis sentences, inventory limit and signals (src/observations.ts)
@@ -144,6 +146,12 @@ export const ptBR: Pack = {
   'Scope pattern with no effect': 'Padrão de escopo sem efeito',
   'A pattern of the scope declaration absorbed no reference and matched no file.':
     'Um padrão da declaração de escopo não absorveu nenhuma referência nem casou com algum arquivo.',
+  'Excluded folder read': 'Pasta excluída lida',
+  'An exclude pattern of the scope declaration matches a folder a harness reads, so the scan reads it.':
+    'Um padrão de exclusão da declaração de escopo casa com uma pasta que um harness lê, e a leitura a mantém.',
+  'Expected mark with no effect': 'Marcação esperada sem efeito',
+  'A mark of the expected list of agent-architecture.json took no observation: none matched it, or an earlier mark took them first.':
+    'Uma marcação da lista expected do agent-architecture.json não tomou nenhuma observação: nenhuma casou com ela, ou uma marcação anterior as tomou antes.',
   'Scan limit': 'Limite de leitura',
   'Part of the material was not read because of a limit on items, text size or relations.':
     'Parte do material não foi lida por um limite de itens, de tamanho de texto ou de relações.',
@@ -354,6 +362,8 @@ export const ptBR: Pack = {
   'Cancel': 'Cancelar',
   'Unmark': 'Desmarcar',
   'Marked as expected on {date}': 'Marcada como esperada em {date}',
+  'In agent-architecture.json: <quote>{reason}</quote>':
+    'Em agent-architecture.json: <quote>{reason}</quote>',
   'Marked as expected on {date}: <quote>{reason}</quote>':
     'Marcada como esperada em {date}: <quote>{reason}</quote>',
   '{date}: <quote>{reason}</quote>': '{date}: <quote>{reason}</quote>',
@@ -1184,6 +1194,8 @@ export const ptBR: Pack = {
   '{items} items divided among the open projects, {file} MiB per file, {text} MiB of text per scan. Symbolic links are not followed.':
     '{items} itens repartidos pelos projetos, {file} MiB por arquivo, {text} MiB de texto por leitura. Links simbólicos não são seguidos.',
   'Ignored folders: {folders}.': 'Pastas ignoradas: {folders}.',
+  'Excluded folders in {project}: {folders}.': 'Pastas excluídas em {project}: {folders}.',
+  'Excluded folder': 'Pasta excluída',
 
   // Header of a view, Structure | Map, the view opened by the scope rule (src/ScopeWorkspace.tsx)
   'View mode of {name}': 'Modo da vista {name}',
@@ -1636,6 +1648,12 @@ export const ptBRServer: Pack = {
     'Orçamento de texto da leitura atingido: {count} arquivo(s) de texto listado(s), mas não analisado(s) ({bytes} bytes). Referências e achados dentro deles não entram nesta leitura; cada um tem análise “skipped” e a lista completa está no relatório audit.',
   'Invalid scope declaration, ignored: {reason}':
     'Declaração de escopo inválida e ignorada: {reason}',
+  'The expected list must be a list of marks; it was ignored.':
+    'A lista expected deve ser uma lista de marcações; foi ignorada.',
+  'The expected list takes at most {max} marks; it has {count} and was ignored whole.':
+    'A lista expected admite no máximo {max} marcações; tem {count} e foi ignorada inteira.',
+  'Invalid expected mark {index}, ignored: {reason}':
+    'Marcação esperada {index} inválida e ignorada: {reason}',
   'Reference with a character that is not valid UTF-8: {raw}':
     'Referência com caractere que não é UTF-8 válido: {raw}',
   'Invalid file URI: {raw}': 'URI de arquivo inválida: {raw}',
@@ -1671,6 +1689,14 @@ export const ptBRServer: Pack = {
     'Limite de {max} relações atingido: {omitted} relação(ões) além dele ficaram fora da leitura, e a alcançabilidade, os sinais e as contagens de resolução são calculados sem elas.',
   'Scope pattern without effect ({kind}: {pattern}): no reference absorbed and no inventoried file matched. Review or remove the declaration.':
     'Padrão de escopo sem efeito ({kind}: {pattern}): nenhuma referência absorvida e nenhum arquivo inventariado casou. Revise ou remova a declaração.',
+  'Exclude pattern without effect ({pattern}): no folder matched. Review or remove the declaration.':
+    'Padrão de exclusão sem efeito ({pattern}): nenhuma pasta casou. Revise ou remova a declaração.',
+  'Exclude pattern {pattern} matches folders a harness reads, such as {folder}: the reading keeps them ({count}). Narrow the pattern to the folders to leave out.':
+    'O padrão de exclusão {pattern} casa com pastas que um harness lê, como {folder}: a leitura as mantém ({count}). Restrinja o padrão às pastas a deixar de fora.',
+  'Exclude pattern without effect in this scan ({pattern}): the folders it matches belong to another open project, which reads them by its own declaration; opened alone, this project leaves them out.':
+    'Padrão de exclusão sem efeito nesta leitura ({pattern}): as pastas com que ele casa pertencem a outro projeto aberto, que as lê pela própria declaração; aberto sozinho, este projeto as deixa de fora.',
+  '{finding} Not conclusive: the scan did not list every folder, and the one the pattern names may be among them.':
+    '{finding} Não conclusivo: a leitura não listou todas as pastas, e a que o padrão nomeia pode estar entre elas.',
   'the source file was not read whole (size, inventory limit, folder not read or type not analyzed)':
     'o arquivo de origem não foi lido inteiro (tamanho, limite de inventário, pasta não lida ou tipo não analisado)',
   'one end does not resolve to a definite file (symbolic link, unverifiable absence or several candidates); no link with its other end is reported as missing from the manifest':
@@ -1703,13 +1729,21 @@ export const ptBRServer: Pack = {
     '{finding} Não conclusivo: a leitura desta raiz é parcial (inventário cortado, texto não analisado ou relações cortadas).',
   '{finding} Not conclusive: the scan of another root of the workspace is partial, and a file of it may reference this one.':
     '{finding} Não conclusivo: a leitura de outra raiz do workspace é parcial, e um arquivo dela pode citá-lo.',
+  'Expected mark without effect ({pattern}): no observation of this project matched it. Review or remove the mark.':
+    'Marcação esperada sem efeito ({pattern}): nenhuma observação deste projeto casou com ela. Revise ou remova a marcação.',
+  'Expected mark without effect ({pattern}): every observation it matches is taken first by an earlier mark, such as mark {mark}. Review or remove the mark.':
+    'Marcação esperada sem efeito ({pattern}): toda observação com que ela casa é tomada antes por uma marcação anterior, como a marcação {mark}. Revise ou remova a marcação.',
+  'Expected mark without effect ({pattern}): it took no observation. Whether an earlier mark takes first what it matches was not checked, past the limit of {max} comparisons in a scan. Review or remove the mark.':
+    'Marcação esperada sem efeito ({pattern}): ela não tomou nenhuma observação. Se uma marcação anterior toma antes o que ela casa não foi conferido, passado o limite de {max} comparações numa leitura. Revise ou remova a marcação.',
+  '{finding} Not conclusive: the scan is partial, and what the mark covers may be in what was not read.':
+    '{finding} Não conclusivo: a leitura é parcial, e o que a marcação cobre pode estar no que não foi lido.',
   'Select two files of the workspace.': 'Selecione dois arquivos do workspace.',
   'Invalid direction.': 'Direção inválida.',
   // Scope declaration (server/scope.py)
   '{kind}: each pattern must be a text of 1 to {max} characters.':
     '{kind}: cada padrão deve ser um texto de 1 a {max} caracteres.',
-  '{kind}: a pattern with a backslash or a control character is not accepted.':
-    '{kind}: padrão com barra invertida ou caractere de controle não é aceito.',
+  '{kind}: a pattern with a backslash, a control character or a text direction mark is not accepted.':
+    '{kind}: padrão com barra invertida, caractere de controle ou marca de direção de texto não é aceito.',
   '{kind}: a pattern with a character that is not valid UTF-8 (a JSON escape such as \\udcff) is not accepted.':
     '{kind}: padrão com caractere que não é UTF-8 válido (escape de JSON como \\udcff) não é aceito.',
   '{kind}: the pattern {pattern} must be relative to the root, without a leading /.':
@@ -1721,11 +1755,32 @@ export const ptBRServer: Pack = {
     'Campo desconhecido na declaração de escopo: {sample} (e mais {more}).',
   'Unknown field in the scope declaration: {sample}.':
     'Campo desconhecido na declaração de escopo: {sample}.',
-  'Incompatible scope version; use version: 1.': 'Versão de escopo incompatível; use version: 1.',
+  'Incompatible scope version; use version: 1 or 2.':
+    'Versão de escopo incompatível; use version: 1 ou 2.',
+  'exclude: the pattern {pattern} would leave out the whole root.':
+    'exclude: o padrão {pattern} deixaria de fora a raiz inteira.',
+  'exclude: the pattern {pattern} may leave out {folder}, a folder a harness reads.':
+    'exclude: o padrão {pattern} pode deixar de fora {folder}, uma pasta que um harness lê.',
   '{kind} must be a list of patterns.': '{kind} deve ser uma lista de padrões.',
   'The scope declaration takes at most {max} patterns in all.':
     'A declaração de escopo admite no máximo {max} padrões no total.',
   '{kind}: repeated pattern.': '{kind}: padrão repetido.',
+  // Project marks: the expected list of agent-architecture.json (server/project_marks.py)
+  'a mark must be a JSON object.': 'uma marcação deve ser um objeto JSON.',
+  'unknown field {sample}; a mark has code, in, to and reason.':
+    'campo desconhecido {sample}; uma marcação tem code, in, to e reason.',
+  'code must be one of {codes}.': 'code deve ser um destes: {codes}.',
+  'in is required: the path or the pattern of the files.':
+    'in é obrigatório: o caminho ou o padrão dos arquivos.',
+  'to does not apply to unreachable, which has no target.':
+    'to não se aplica a unreachable, que não tem destino.',
+  'to must be a text of 1 to {max} characters.': 'to deve ser um texto de 1 a {max} caracteres.',
+  '{field} cannot have control characters or text direction marks.':
+    '{field} não pode ter caracteres de controle nem marcas de direção do texto.',
+  '{field}: a text with a character that is not valid UTF-8 (a JSON escape such as \\udcff) is not accepted.':
+    '{field}: texto com caractere que não é UTF-8 válido (escape de JSON como \\udcff) não é aceito.',
+  'reason is required: a text of 1 to {max} characters.':
+    'reason é obrigatório: um texto de 1 a {max} caracteres.',
   // Audit findings and comparison notes shown in Changes (server/audit.py)
   './ mention that does not exist from the folder of the file, resolved from the opened root; write the path without ./ if it is relative to the root, or fix it from the file.':
     'Menção ./ que não existe a partir da pasta do arquivo, resolvida a partir da raiz aberta; escreva o caminho sem ./ se ele é relativo à raiz, ou corrija-o a partir do arquivo.',
@@ -1751,6 +1806,8 @@ export const ptBRServer: Pack = {
     '{note} Escopo efetivo diferente (fonte antes: {before}; depois: {after}): parte do delta, sobretudo achados resolvidos, pode ser artefato da declaração de escopo, não da revisão.',
   '{note} Different harness conventions (another version of the tables, or conventions turned off on one side): starting points, unreachable files and the mass per harness may change because of the reader, not of the revision.':
     '{note} Convenções de harness diferentes (outra versão das tabelas, ou convenções desligadas de um lado): pontos de partida, arquivos sem caminho e a massa por harness podem mudar por causa do leitor, não da revisão.',
+  '{note} Different project marks (the expected list of agent-architecture.json): the delta lists the findings whether a mark takes them or not; review the change of marks.':
+    '{note} Marcações do projeto diferentes (a lista expected do agent-architecture.json): o delta lista os achados, com ou sem marcação que os cubra; revise a mudança das marcações.',
   'Partial or inconclusive audit in {sides}: missing findings do not prove resolution.':
     'Auditoria parcial ou inconclusiva em {sides}: achados ausentes não comprovam resolução.',
   '{before} and {after}': '{before} e {after}',
@@ -2187,6 +2244,12 @@ export const ptBRServer: Pack = {
     'Diretório criado em {path}, mas não foi possível abrir ou salvar o projeto. Os arquivos foram preservados. Use “Adicionar diretório” para abrir esse caminho após resolver o erro: {error}',
   'Its matcher is a regular expression, which the app does not evaluate.':
     'O matcher é uma expressão regular, que o app não avalia.',
+  'The scope declaration of the project changed since the saved scan: relations and observations may change because of it, with no change in the files. Files in a folder it leaves out in one of the scans are not compared.':
+    'A declaração de escopo do projeto mudou desde a leitura salva: relações e observações podem mudar por causa dela, sem mudança nos arquivos. Os arquivos de uma pasta que ela deixa de fora em uma das leituras não são comparados.',
+  'It is in a folder the scope declaration leaves out: its size and its imports are not known.':
+    'Está numa pasta que a declaração de escopo deixa de fora: o tamanho e os imports dele não são conhecidos.',
+  'These files are imported from a folder the scope declaration leaves out (scope.exclude): they were not read, so their size and their own imports are not known.':
+    'Estes arquivos são importados de uma pasta que a declaração de escopo deixa de fora (scope.exclude): não foram lidos, então o tamanho e os imports deles não são conhecidos.',
   'The scan of {path} failed ({kind}); the project was not opened.':
     'A leitura de {path} falhou ({kind}); o projeto não foi aberto.',
   'Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.':

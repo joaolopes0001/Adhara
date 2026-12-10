@@ -4,7 +4,7 @@
  * 1. `folderSums`: sums by item the references written in the folder's files. An arrow from A to B adds
  *    the references from the files of A (at any depth) to the files of B. A reference inside one item
  *    is "internal"; one that leaves the folder or reaches something that is not an item (a missing
- *    file, an unread folder, the folder itself) goes to the group "outside this folder". The three
+ *    file, an unread or excluded folder, the folder itself) goes to the group "outside this folder". The three
  *    parts add up to the total. References written outside the folder that reach it are summed apart,
  *    by where they are written (the box "from outside this folder").
  * 2. `folderLayers`: the column of each linked item. The instructions of the folder and the items that
@@ -36,6 +36,7 @@ export type OutsideKind =
   | 'listed'
   | 'outside'
   | 'unread'
+  | 'excluded'
   | 'missing'
   | 'declared'
   | 'unverified';
@@ -46,6 +47,7 @@ export const OUTSIDE_ORDER: OutsideKind[] = [
   'listed',
   'outside',
   'unread',
+  'excluded',
   'missing',
   'declared',
   'unverified',
@@ -54,6 +56,7 @@ const PLACEHOLDER: Record<string, OutsideKind> = {
   missing: 'missing',
   external: 'outside',
   unscanned: 'unread',
+  excluded: 'excluded',
   declared: 'declared',
   unverified: 'unverified',
 };

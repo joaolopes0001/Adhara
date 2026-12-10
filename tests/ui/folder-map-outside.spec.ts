@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enterProject, folderSummary, newProfile, openOnly, writeTree } from './helpers';
+import { runMenuAction } from './more-menu';
 
 test.use({ storageState: newProfile });
 
@@ -166,5 +167,37 @@ test('in a short map area the cards are framed first; the box from outside joins
     })
     .toBe(true);
   console.log(`normal pane: ${JSON.stringify(await geometry(view))}`);
+  await close();
+});
+
+test('a folder the project excludes: a reference into it is a group of its own, and the Help lists the exclusion', async ({
+  page,
+}) => {
+  // `archive` is left out by the scope of agent-architecture.json (version 2, `exclude`); `docs/plan.md`
+  // links to a file that is there and to one that is not.
+  const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-outside-')), 'project');
+  writeTree(root, {
+    'AGENTS.md': '# Project\n[Plan](docs/plan.md)\n',
+    'agent-architecture.json': JSON.stringify({ scope: { version: 2, exclude: ['archive'] } }),
+    'docs/plan.md': '# Plan\n[Old](../archive/old.md)\n[Gone](../archive/gone.md)\n',
+    'archive/old.md': '# Old\n',
+  });
+  const close = await openOnly(page, [root]);
+  const view = await mapOfFolder(page, root, 'docs');
+  const box = view.locator('.react-flow__node-outside');
+  await expect(box.locator('.outside-group[data-kind="excluded"] .outside-kind')).toHaveText(
+    'In excluded folder · 1',
+  );
+  // The one that is not there is missing, as anywhere else.
+  await expect(box.locator('.outside-group[data-kind="missing"] .outside-kind')).toHaveText(
+    'Missing · 1',
+  );
+  await expect(box.locator('.outside-group[data-kind="unread"]')).toHaveCount(0);
+  await runMenuAction(page, 'More', 'Help');
+  const limits = page.getByRole('dialog').locator('details', { hasText: 'Scan limits' });
+  await limits.locator('summary').click();
+  await expect(limits.locator('.help-exclusions')).toHaveText(
+    'Excluded folders in project: archive.',
+  );
   await close();
 });

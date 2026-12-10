@@ -151,7 +151,7 @@ export type Issue = {
   levels?: number;
   candidates?: string[];
   candidatesTotal?: number;
-  /** `unreachable` in a reading whose relations were cut by the cap: not conclusive. */
+  /** `unreachable`, `expected-unused` or the `scope-unused-pattern` of an `exclude` pattern in a partial reading: not conclusive. */
   conclusive?: boolean;
   /** Text-budget `limit` of a root: files left out, their bytes and how many per top-level folder ('.' at the root). */
   count?: number;
@@ -161,7 +161,11 @@ export type Issue = {
   inbound?: number;
   referencedAncestor?: string;
   pattern?: string;
-  scopeKind?: ScopeKind;
+  /** `exclude` on a `scope-unused-pattern` or a `scope-kept-folder` of a folder pattern (scope version 2). */
+  scopeKind?: ScopeKind | 'exclude';
+  /** `scope-kept-folder`: the first folder the pattern matches that a harness reads (relative to the declaring root), and how many. */
+  folder?: string;
+  kept?: number;
   /**
    * `manifest-mismatch` (a manifest with `linkedRelationships: true`): what is absent, `link` (a relationship
    * without an explicit link of its source file; the observation is on the relationship line of the manifest)
@@ -174,6 +178,12 @@ export type Issue = {
   manifest?: string;
   /** Hook observations (`hook-local-only`, `hook-external`, `hook-not-executable`): the event of the hook. */
   event?: string;
+  /** The project mark that takes the observation, from the reader: it is expected, as with a mark of the app. */
+  expected?: ProjectMarkOf;
+  /** `expected-unused`: the index of the mark in the `expected` list (`pattern` says what it covers). */
+  mark?: number;
+  /** `expected-unused`: an earlier mark that takes first every observation this one matches. */
+  shadowedBy?: number;
   key?: string;
   suggestion?: ScopeSuggestion;
 };
@@ -200,6 +210,22 @@ export type ExpectedMark = {
   reason: string;
   at: string;
 };
+/** What an observation carries of the project mark that takes it: its reason and its index in the list. */
+export type ProjectMarkOf = { reason: string; mark: number };
+/**
+ * A valid mark of the `expected` list of the agent-architecture.json at a root (docs/reading-model.md, "Project
+ * marks"): the class it covers, its reason, its line in the manifest and how many observations it took.
+ */
+export type ProjectMark = {
+  root: string;
+  mark: number;
+  code: 'broken' | 'unresolved-name' | 'ambiguous' | 'unreachable';
+  in: string;
+  to?: string;
+  reason: string;
+  line: number | null;
+  matched: number;
+};
 export type ScopePattern = {
   kind: ScopeKind;
   pattern: string;
@@ -207,7 +233,18 @@ export type ScopePattern = {
   files: number;
   root?: string;
 };
-export type Scope = { source: 'flag' | 'manifest' | null; patterns: ScopePattern[] };
+/** A folder pattern of a scope version 2 (`exclude`): the folders it left out and the references into them. */
+export type ScopeExclusion = {
+  pattern: string;
+  folders: number;
+  references: number;
+  root?: string;
+};
+export type Scope = {
+  source: 'flag' | 'manifest' | null;
+  patterns: ScopePattern[];
+  exclude: ScopeExclusion[];
+};
 /** A harness whose files the reader knows by convention (server/harness.py). */
 export type Harness =
   | 'agents-md'
@@ -251,15 +288,16 @@ export type Inventory = {
 };
 export type Stats = {
   files: number;
-  /** Reference placeholders (missing, declared, external, unscanned, unverified), never counted as files. */
+  /** Reference placeholders (missing, declared, external, unscanned, excluded, unverified), never counted as files. */
   unresolvedTargets?: number;
   parsed: number;
   edges: number;
   entries: number;
-  /** Edges by resolution mode and `unresolved`; `unresolvedNames` and `unscanned` count across them. */
+  /** Edges by resolution mode and `unresolved`; `unresolvedNames`, `unscanned` and `excluded` count across them. */
   resolution: Record<ResolvedBy | 'unresolved', number> & {
     unresolvedNames?: number;
     unscanned?: number;
+    excluded?: number;
   };
   inventory: Inventory;
   /** Written syntax that is not a reference, by reason (variable, template, elision, code, manifest-key, fenced, cut, txt, too-long, shell, convention-name). */
@@ -496,6 +534,8 @@ export type Model = {
   issues: Issue[];
   signals: Signal[];
   scope: Scope;
+  /** Project marks of the opened projects, in the order of each list; an observation one takes has `expected`. */
+  marks: ProjectMark[];
   notes: Record<string, string>;
   /** Marks of the opened projects: project root → stable key → mark. */
   expected: Record<string, Record<string, ExpectedMark>>;
@@ -598,6 +638,7 @@ export const statuses: Record<string, string> = labels({
   missing: () => t('Missing'),
   external: () => t('Outside open projects'),
   unscanned: () => t('In unread folder'),
+  excluded: () => t('In excluded folder'),
   skipped: () => t('Not followed'),
   declared: () => t('Declared outside the package'),
   unverified: () => t('Unverified'),
@@ -712,7 +753,7 @@ export const scopeKinds: Record<ScopeKind, string> = labels({
   entries: () => t('Entry'),
   implicitLoads: () => t('Implicit load'),
 });
-/** Reference placeholders (missing, declared, external, unscanned): never counted or listed as files. */
+/** Reference placeholders (missing, declared, external, unscanned, excluded): never counted or listed as files. */
 export const isUnresolved = (node: FileNode) => node.kind === 'unresolved';
 export const isFile = (node: FileNode) => node.kind !== 'directory' && node.kind !== 'unresolved';
 /**
@@ -726,6 +767,7 @@ export const unresolvedLabels: Record<string, string> = labels({
   declared: () => t('declared outside the package'),
   external: () => t('outside open projects'),
   unscanned: () => t('in unread folder'),
+  excluded: () => t('in excluded folder'),
   unverified: () => t('unverified'),
 });
 /* Titles, explanations and tones of observation codes: the dictionary in src/observations.ts. */
@@ -790,6 +832,7 @@ export type DeltaFinding = {
  * `persisted`: loaded from the app state at the first reading of this server; `referenceSaved`: on disk, valid after a restart.
  * `context`: whether the reference was read with the same opened roots, in the same order (`same`); otherwise relations
  * and observations of this root are not compared (`changed`, or `unknown` for a reference that does not record them).
+ * `scope`: the same roots, and the scope declaration of the root changed: compared, with the `reference-context-scope` warning.
  */
 export type DeltaRoot = {
   path: string;
@@ -797,9 +840,9 @@ export type DeltaRoot = {
   referenceAt: string;
   referenceOrigin: 'first-reading' | 'user' | 'persisted';
   referenceSaved: boolean;
-  context: 'same' | 'changed' | 'unknown';
+  context: 'same' | 'changed' | 'unknown' | 'scope';
 };
-/** `reference-ignored`: an invalid saved file was ignored and this reading became the reference; `reference-not-saved`: kept in memory only; `reference-update-not-saved`: the earlier saved reference, after a refused update; `reference-context-changed` and `reference-context-unknown`: relations and observations of the root were not compared (see `DeltaRoot.context`). */
+/** `reference-ignored`: an invalid saved file was ignored and this reading became the reference; `reference-not-saved`: kept in memory only; `reference-update-not-saved`: the earlier saved reference, after a refused update; `reference-context-changed` and `reference-context-unknown`: relations and observations of the root were not compared (see `DeltaRoot.context`); `reference-context-scope`: they were, under another scope declaration. */
 export type DeltaWarning = {
   root: string;
   /** `reference-reader-changed` is said once for every project it applies to, listed here; `root` is the first. */

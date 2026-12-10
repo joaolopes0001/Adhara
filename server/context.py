@@ -131,6 +131,7 @@ UNSURE = {
     'cursor-rule-type': 'Its frontmatter is a case the documentation leaves out, or could not be read: how the rule loads is not known.',
     'hook-output': 'The output of its hooks enters the context during the session and is not seen.',
     'hook-matcher': 'Its matcher is a regular expression, which the app does not evaluate.',
+    'import-excluded': 'It is in a folder the scope declaration leaves out: its size and its imports are not known.',
     'above-unread': 'Only the name is seen.',
     'codex-config-unparsed': 'Some keys of this file were not understood.',
     'external-refused': 'This file could not be read.',
@@ -1260,8 +1261,11 @@ class _Session:
                 entry['_file'] = file
                 result.append(entry)
                 if found['status'] != 'resolved':
-                    # Outside the scan: it may be there, with a size and imports of its own that are not known.
+                    # Outside the scan: it may be there, with a size and imports of its own that are not known. In a
+                    # folder the scope declaration leaves out, it is there and was not read: the answer says so.
                     self.partial['start'] = True
+                    if found['status'] == 'excluded':
+                        self._report('import-excluded', [target])
                     continue
                 if target in left:
                     never.remove(left.pop(target))

@@ -25,7 +25,7 @@ import {
   showsMarker,
   strongestTone,
 } from './observations';
-import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
+import { ExpectedButton, ExpectedForm, ExpectedNote, ProjectMarkNote } from './ExpectedMark';
 import { observationKey } from './editing';
 import { formatNumber, useI18n } from './i18n';
 import { messageText } from './serverText';
@@ -727,7 +727,7 @@ export function FileObservations({
                           </div>
                           {detail && (
                             <div className="occurrence-detail">
-                              {mark && (
+                              {mark ? (
                                 <ExpectedNote
                                   mark={mark}
                                   subject={subject}
@@ -737,6 +737,9 @@ export function FileObservations({
                                     focusIn(item.id, '.file-observation-open');
                                   }}
                                 />
+                              ) : (
+                                isExpected &&
+                                item.expected && <ProjectMarkNote reason={item.expected.reason} />
                               )}
                               <Diagnosis
                                 diagnosis={diagnoseItem(item)}

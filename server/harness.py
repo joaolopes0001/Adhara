@@ -142,6 +142,8 @@ UNKNOWNS = {
                     'the app does not see it.'),
     'outside-repository-root': ('Whether the harness reads these files outside the repository root, where its documentation places them, '
                                 'is not documented.'),
+    'import-excluded': ('These files are imported from a folder the scope declaration leaves out (scope.exclude): they were not read, '
+                        'so their size and their own imports are not known.'),
 }
 # What the app never knows of a harness, whatever the files: the interface shows them as fixed notes.
 NOTES = {
@@ -707,6 +709,22 @@ HARNESSES = tuple(TABLES)
 INSTRUCTION_RULES = frozenset({'memory', 'local-memory', 'user-memory', 'managed-memory', 'nested-memory', 'agents-md', 'nested-agents-md',
                                'instructions', 'nested-instructions', 'global-instructions', 'project-instructions', 'below', 'claude-md',
                                'cursorrules', 'nested', 'import'})
+# The patterns of a project table under a folder of a harness (`.claude/skills/*/SKILL.md`), as segments.
+_CONFIG_PATTERNS = tuple(pattern.split('/') for table in TABLES.values() for rule in table['rules'] for pattern in rule['patterns']
+                         if '/' in pattern and pattern[:1] in {'.', '_'} and not rule['anchor'].startswith(('user:', 'managed:', 'plugin')))
+# The folders of a project a harness reads its configuration from (`.claude`, `.codex`, `.agents`, `.cursor`,
+# `.gemini`, …): the first folder of each of those patterns, and of the plugin manifest. A declared `exclude`
+# that may name one is refused (`scope._exclude`), since a session would load what the reading left out.
+CONFIG_FOLDERS = frozenset({PLUGIN_MANIFEST.split('/')[0]} | {parts[0] for parts in _CONFIG_PATTERNS})
+# The patterns of the plugin table, from a plugin root, which may be any folder (`skills/*/SKILL.md`).
+_PLUGIN_PATTERNS = tuple(pattern.split('/') for table in TABLES.values() for rule in table['rules'] for pattern in rule['patterns']
+                         if '/' in pattern and rule['anchor'].startswith('plugin'))
+# The folders those patterns name, as segments: below a folder of a harness, `('.claude', 'skills')` and
+# `('.claude', 'skills', '*')` of the skills, `('.claude', 'agents', '**')` of the agents at any depth; in a plugin,
+# `('skills',)`, `('hooks',)` and the like. A declared `exclude` that may name one is refused too; a folder there
+# that no pattern names (`.claude/worktrees`) is not.
+CONFIG_PATHS = tuple(sorted({tuple(parts[:end]) for parts in _CONFIG_PATTERNS for end in range(2, len(parts) + (parts[-1] == '**'))}
+                            | {tuple(parts[:end]) for parts in _PLUGIN_PATTERNS for end in range(1, len(parts) + (parts[-1] == '**'))}))
 # The names of the instruction files some harness loads: the file class Instructions (`scanner.kind`).
 INSTRUCTION_NAMES = frozenset(pattern.rsplit('/', 1)[-1] for table in TABLES.values() for rule in table['rules']
                               if rule['id'] in INSTRUCTION_RULES and rule['load'] != 'never' for pattern in rule['patterns'])

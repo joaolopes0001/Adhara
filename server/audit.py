@@ -17,14 +17,14 @@ from pathlib import PurePosixPath
 
 try:
     from . import doc_snapshot, harness, suite_contract
-    from .scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, is_entry, scan
+    from .scanner import DOCUMENTS, MAX_ROOTS, InvalidInput, below, is_entry, legacy_code, scan
     from .scope import KINDS, _pattern, matches
     from .texts import is_text, of, say
 except ImportError:
     import doc_snapshot
     import harness
     import suite_contract
-    from scanner import DOCUMENTS, MAX_ROOTS, NAME_FORMS, InvalidInput, below, is_entry, scan
+    from scanner import DOCUMENTS, MAX_ROOTS, InvalidInput, below, is_entry, legacy_code, scan
     from scope import KINDS, _pattern, matches
     from texts import is_text, of, say
 
@@ -60,7 +60,10 @@ CODES = {
     'no-entry': ('warning', 'Root without AGENTS.md or CLAUDE.md.'),
     'other-project-resolved': ('warning', 'Resolved by the only file with that name or path suffix, in another project: the nearest folder with AGENTS.md or CLAUDE.md '
                                           'above it is neither that of the source nor above or below it (target, resolvedTo, resolvedBy, project).'),
-    'scope-unused-pattern': ('warning', 'Scope pattern without effect (pattern, scopeKind).'),
+    'scope-unused-pattern': ('warning', 'Scope pattern without effect (pattern, scopeKind; exclude: no folder matched).'),
+    'scope-kept-folder': ('warning', 'Exclude pattern matching folders a harness reads, which are kept (pattern, folder: the first, kept: count).'),
+    'expected-unused': ('warning', 'Mark of the expected list of agent-architecture.json that took no finding (pattern: code in [to], mark: its index); '
+                                   'shadowedBy: an earlier mark that takes what it matches; else conclusive false on a partial read.'),
     'requirement-unbound': ('warning', 'Requirements without contentHash (count): a shift is not detected; use freeze.'),
     'policy-excluded': ('warning', 'The suite snapshot excluded sensitive paths by policy.'),
     'unreachable': ('info', 'Candidate: document with no path by explicit reference from the entries (class orphan|island, inbound); it affirms nothing about the runtime.'),
@@ -94,6 +97,8 @@ BY_NAME = {'basename': 'basename-resolved', 'skill-basename': 'basename-resolved
 GATE_ALIASES = {'broken': ('broken', 'outside-root')}
 # compare-audit meta-finding that --fail-on also accepts (any includes it: severity warning).
 CONTEXT_CODE = 'audit-context-differs'
+# The context of an audit: two reports that differ in one of these yield CONTEXT_CODE.
+CONTEXT_HASHES = ('suiteHash', 'contractHash', 'scopeHash', 'conventionsHash', 'expectedHash')
 LIMITATIONS = [
     'Findings describe explicit references of the material analyzed; they do not observe execution or loading by an agent.',
     'A wikilink without a folder resolves first by the name: a file declares in its frontmatter (frontmatter-name; only a top-level name: with its value on the same line is read, up to 200 lines/16 KiB; it is not a YAML parser). Unanchored references resolve in cascade (file, skill folder, root, unique name/suffix, first under the source skill); a convention name mentioned without a folder (SKILL.md, README.md…) skips the unique name step. A ./ or ../ mention also tries the opened roots, and a link without an extension the Markdown file of that name in the same place. Each edge declares resolvedBy, and the resolutions not by the written path appear as info, or as a warning when the only candidate by name lies in another project (other-project-resolved).',
@@ -105,9 +110,15 @@ LIMITATIONS = [
     'Harness conventions (conventions, tables agents-md, claude-code, claude-plugin, codex, cursor and antigravity) come from the documentation of each harness and from runs of it, by existence of the files; they do not observe what a harness version loads. byHarness counts what the repository brings (scope project): the user\'s folders, a project\'s memory and the system folders are not read, and the @ imports are those the reader extracts (.md, .txt, .json): an @README or an @x.yaml stays out.',
     'A declared scope is a statement of the author: absorptions are counted (declared-external, scope.patterns) and dead patterns reported, but not verified.',
     'Structural signals (cycles, repetitions, concentration of references) are metrics in metrics.structure, not findings nor proof that operation got worse.',
+    'A project mark (the expected list of agent-architecture.json) is a statement of the author: the finding it takes stays in findings with expected, '
+    'out of summary, status and gate; compare-audit does not apply marks.',
     'Mass is cost in bytes delivered (and the risk of a cut by the ceiling of the runtime loader); it is not a token count.',
     'Suite paths use explicit references; scope conventions between ancestor AGENTS.md files stay out of the BFS.',
 ]
+EXCLUDE_LIMITATION = ('A folder the declared scope leaves out (scope.exclude) is not listed, read or counted, like the folders of policy.excluded: an '
+                      'AGENTS.md, CLAUDE.md or skill inside it is not seen, and byHarness does not count it. A reference into one is checked on disk only: '
+                      'a file that is there resolves to an excluded placeholder (metrics.resolution.excluded), one that is not is broken. An @ import '
+                      'there is not read (byHarness: complete false, unknown import-excluded), nor is a hook script there checked (hook-not-executable).')
 SUITE_LIMITATION = ('Content of the requirements (contentHash, lines) and the always-loaded budget (only the suite entry, without the entries of the scope) '
                     'are verified in the snapshot of the first root; with several roots, those findings hold only for it. Paths and hops are computed in each root.')
 COMPARISON_LIMITATIONS = [
@@ -115,6 +126,8 @@ COMPARISON_LIMITATIONS = [
     'Renaming a file resolves the findings of the old name and creates those of the new one; the comparison does not recognize renames.',
     'scopeHash covers the effective scope (--scope or the one embedded in each root): changing the declaration yields audit-context-differs, and what it absorbs or exempts appears as resolved.',
     'conventionsHash covers the harness tables of the reader (null with --no-conventions): another version of the tables, or conventions turned off on one side, yields audit-context-differs.',
+    'expectedHash covers the project marks (null without marks or with --no-expected): a change of marks yields audit-context-differs. Marks are not applied here: '
+    'a new finding is new even when a mark takes it (it keeps expected), and --fail-on counts it.',
     'Imported reports are statements of the producer; the comparison does not authenticate their origin.',
 ]
 
@@ -315,7 +328,11 @@ def _suite_paths(model, suite, frame, partial):
                 paths.append(item)
                 lines = {'startLine': req['startLine'], 'endLine': req['endLine']}
                 if not found:
-                    findings.append(_finding('required-unreachable', 'There is no directed path by explicit reference from the entry to the requirement.', index, req['path'],
+                    # A reference to a file of an excluded folder ends at an `excluded` marker, which the walk never enters.
+                    message = ('The requirement is in a folder the scope declaration leaves out (exclude): the reading does not enter it, '
+                               'so no path by explicit reference reaches it.' if nodes.get(target, {}).get('status') == 'excluded' else
+                               'There is no directed path by explicit reference from the entry to the requirement.')
+                    findings.append(_finding('required-unreachable', message, index, req['path'],
                                              severity='incomplete' if partial else 'error', scenarioId=scenario['id'], **lines))
                 elif 'maxHops' in scenario and hops > scenario['maxHops']:
                     findings.append(_finding('hop-budget-exceeded', 'The shortest path exceeds the hop budget of the scenario.', index, req['path'],
@@ -379,13 +396,6 @@ def _suite_static(snapshot, snapshot_error, suite, structural, model):
 RECLASSIFICATIONS = frozenset((before, now) for before in ('broken', 'unresolved-name') for now in ('unverified', 'outside-root'))
 
 
-def _legacy_code(item):
-    """Code an unverified or outside-root finding would have as an affirmed absence, else None."""
-    if item['code'] not in {'unverified', 'outside-root'} or 'legacyId' not in item or 'syntax' not in item:
-        return None
-    return 'unresolved-name' if item.get('form') in NAME_FORMS.get(item['syntax'], ()) else 'broken'
-
-
 def _identity(findings, multi):
     """Stable id: no absolute path, line number or message; ordinal by line within a key.
 
@@ -407,7 +417,7 @@ def _identity(findings, multi):
         order = item['line'] if item.get('line') is not None else item.get('startLine', -1)
         member = (order if isinstance(order, int) else -1, position, item)
         groups.setdefault(key, []).append(member)
-        legacy.setdefault((_legacy_code(item) or item['code'], *key[1:]), []).append(member)
+        legacy.setdefault((legacy_code(item) or item['code'], *key[1:]), []).append(member)
     for key, members in groups.items():
         for ordinal, (_, _, item) in enumerate(sorted(members, key=lambda member: member[:2])):
             item['id'] = suite_contract._hash([*key, ordinal])[:16]
@@ -417,7 +427,7 @@ def _identity(findings, multi):
         if key[0] not in {'broken', 'unresolved-name'}:
             continue
         for ordinal, (_, _, item) in enumerate(sorted(members, key=lambda member: member[:2])):
-            item['legacyId' if _legacy_code(item) else 'id'] = suite_contract._hash([*key, ordinal])[:16]
+            item['legacyId' if legacy_code(item) else 'id'] = suite_contract._hash([*key, ordinal])[:16]
 
 
 def _public(item, multi):
@@ -440,7 +450,8 @@ def _sort_key(item):
     return (SEVERITY_RANK[item['severity']], root, item.get('path') or '', line if isinstance(line, int) else 0, item['code'], item['id'])
 
 
-def _summary(findings, top, multi):
+def _summary(findings, marked, top, multi):
+    """Counts of the active findings; `marked`, those a project mark takes, only in `expected`."""
     by_severity = dict.fromkeys(SEVERITIES, 0)
     codes = Counter()
     sources, targets = {}, {}
@@ -465,7 +476,8 @@ def _summary(findings, top, multi):
     top_targets = [{'target': target, 'count': sum(counter.values()), 'codes': sorted(counter)}
                    for target, counter in sorted(targets.items(), key=lambda pair: (-sum(pair[1].values()), pair[0]))[:top]]
     return {'total': len(findings), 'bySeverity': by_severity, 'byCode': ranked(codes), 'top': top,
-            'topSources': top_sources, 'topTargets': top_targets}
+            'topSources': top_sources, 'topTargets': top_targets,
+            'expected': {'total': len(marked), 'byCode': ranked(Counter(item['code'] for item in marked))}}
 
 
 def _mass(model, suite, frame):
@@ -570,13 +582,17 @@ def _roots(model, frame):
 
 def _scope(model, frame):
     scope = model.get('scope') or {'source': None, 'patterns': []}
-    patterns = []
-    for pattern in scope['patterns']:
-        item = {key: pattern[key] for key in ('kind', 'pattern', 'references', 'files')}
-        if frame.multi and pattern.get('root') in frame.roots:
-            item['root'] = frame.roots.index(pattern['root'])
-        patterns.append(item)
-    return {'source': scope['source'], 'patterns': patterns}
+
+    def listed(items, keys):
+        result = []
+        for pattern in items:
+            item = {key: pattern[key] for key in keys}
+            if frame.multi and pattern.get('root') in frame.roots:
+                item['root'] = frame.roots.index(pattern['root'])
+            result.append(item)
+        return result
+    return {'source': scope['source'], 'patterns': listed(scope['patterns'], ('kind', 'pattern', 'references', 'files')),
+            'exclude': listed(scope.get('exclude', ()), ('pattern', 'folders', 'references'))}
 
 
 def _conventions(model, frame):
@@ -612,7 +628,9 @@ def _scope_hash(model, frame):
     The scanner keeps every validated pattern in declared order (kinds in KINDS
     order), so the declaration is rebuilt exactly: one shared by --scope, or one
     per root (by index, never the absolute path) when embedded. An embedded
-    declaration without patterns has no effect and only marks the source.
+    declaration without patterns has no effect and only marks the source. A
+    declaration with `exclude` is rebuilt as version 2; one without, as version 1
+    (the hash of a version-1 declaration is the one it always had).
     """
     scope = model.get('scope') or {}
     if scope.get('source') not in {'flag', 'manifest'}:
@@ -623,9 +641,24 @@ def _scope_hash(model, frame):
     for item in scope.get('patterns', []):
         index = frame.roots.index(item['root']) if scope['source'] == 'manifest' and item.get('root') in frame.roots else None
         declarations.setdefault(index, empty())[item['kind']].append(item['pattern'])
+    for item in scope.get('exclude', ()):
+        index = frame.roots.index(item['root']) if scope['source'] == 'manifest' and item.get('root') in frame.roots else None
+        declaration = declarations.setdefault(index, empty())
+        declaration['version'] = 2
+        declaration.setdefault('exclude', []).append(item['pattern'])
     if scope['source'] == 'flag':
         return suite_contract._hash({'source': 'flag', 'declaration': declarations.get(None, empty())})
     return suite_contract._hash({'source': 'manifest', 'roots': [[index, declarations[index]] for index in sorted(declarations, key=lambda index: -1 if index is None else index)]})
+
+
+def _expected_hash(model, frame):
+    """Hash of the effective project marks of the roots of `frame`, by root index (never the absolute path), in
+    declared order; None when no root has one."""
+    marks = {}
+    for mark in model.get('marks') or []:
+        if mark.get('root') in frame.roots:
+            marks.setdefault(frame.roots.index(mark['root']), []).append({key: mark[key] for key in ('code', 'in', 'to', 'reason') if key in mark})
+    return suite_contract._hash({'roots': sorted(marks.items())}) if marks else None
 
 
 def _cap(container, key, top, order=None):
@@ -666,6 +699,7 @@ def _capped_views(report, top):
         _cap(value, 'files', top, _largest)
     _cap(mass, 'reachableByHops', top)
     _cap(report['scope'], 'patterns', top)
+    _cap(report['scope'], 'exclude', top)
     if report['conventions'].get('enabled'):
         # A folder of many plugins detects one base each: the bases and their rules grow with the tree too.
         _cap(report['conventions'], 'detected', top)
@@ -718,6 +752,13 @@ def _gate(findings, fail_on, always=()):
     return {'failOn': list(fail_on), 'matched': matched}
 
 
+def gated(item, fail_on, always=GATED_WHEN_NEW):
+    """Whether the --fail-on of compare-audit counts this new finding, as `_gate` does: its code, or a subtype of
+    it, was asked, or `any` was and the finding is a warning, an error or of a code in `always`."""
+    asked = {alias for code in fail_on if code != 'any' for alias in GATE_ALIASES.get(code, (code,))}
+    return item['code'] in asked or 'any' in fail_on and (item.get('severity') in {'warning', 'error'} or item['code'] in always)
+
+
 def _selected(item, codes, sources):
     if codes and item['code'] not in codes:
         return False
@@ -745,12 +786,14 @@ def audit(model, suite=None, *, summary=False, codes=None, sources=None, top=DEF
         findings += structural + _suite_static(snapshot, snapshot_error, suite, structural, model)
     _identity(findings, frame.multi)
     findings.sort(key=_sort_key)
-    status = suite_contract._status(findings)
-    gate = _gate(findings, options['fail_on']) if options['fail_on'] else None
+    # A finding a project mark takes stays listed, with `expected`, but counts for nothing.
+    active = [item for item in findings if 'expected' not in item]
+    status = suite_contract._status(active)
+    gate = _gate(active, options['fail_on']) if options['fail_on'] else None
     if gate and any(gate['matched'].values()):
         status = 'fail'
     report = {'version': REPORT_VERSION, 'kind': 'audit', 'status': status, 'roots': _roots(model, frame),
-              'summary': _summary(findings, options['top'], frame.multi)}
+              'summary': _summary(active, [item for item in findings if 'expected' in item], options['top'], frame.multi)}
     if gate:
         report['gate'] = gate
     listed = [item for item in findings if _selected(item, options['codes'], options['sources'])]
@@ -764,7 +807,8 @@ def audit(model, suite=None, *, summary=False, codes=None, sources=None, top=DEF
                   contractHash=suite_contract.contract_hash(suite) if suite else None,
                   scopeHash=_scope_hash(model, frame),
                   conventionsHash=harness.signature() if conventions['enabled'] else None,
-                  limitations=LIMITATIONS + ([SUITE_LIMITATION] if suite else []),
+                  expectedHash=_expected_hash(model, frame),
+                  limitations=LIMITATIONS + ([EXCLUDE_LIMITATION] if (model.get('scope') or {}).get('exclude') else []) + ([SUITE_LIMITATION] if suite else []),
                   policy=copy.deepcopy(model['policy']))
     if options['summary']:
         _capped_views(report, options['top'])
@@ -779,19 +823,19 @@ def audit(model, suite=None, *, summary=False, codes=None, sources=None, top=DEF
 def _snapshot(model, suite):
     """(snapshot, None) or (None, reason): a missing snapshot degrades the suite checks, never the audit."""
     try:
-        # Resolved roots from the model: the snapshot reads the same first root the scan inventoried.
-        return doc_snapshot.prepare([root['path'] for root in model['roots']], suite)[1], None
+        # The model of the audit: the snapshot reads the same first root, under the same declared scope.
+        return doc_snapshot.prepare([root['path'] for root in model['roots']], suite, model)[1], None
     except ValueError as exc:
         return None, str(exc)
     except OSError:
         return None, 'Could not read the first root for the snapshot.'
 
 
-def run(roots, suite=None, scope=None, conventions=True, **view):
-    """CLI entry: validate flags first, scan with the declared scope (and the harness conventions, unless
-    turned off), then audit."""
+def run(roots, suite=None, scope=None, conventions=True, expected=True, **view):
+    """CLI entry: validate flags first, scan with the declared scope (and the harness conventions and the project
+    marks, unless turned off), then audit."""
     options = view_options(**view)
-    model = scan(roots, scope=scope, conventions=conventions)
+    model = scan(roots, scope=scope, conventions=conventions, expected=expected)
     return audit(model, suite, summary=options['summary'], codes=options['codes'],
                  sources=options['sources'], top=options['top'], fail_on=options['fail_on'])
 
@@ -824,7 +868,7 @@ def _imported(report, side):
         ids.add(item['id'])
     if not isinstance(report.get('roots'), list) or not 1 <= len(report['roots']) <= MAX_ROOTS:
         raise InvalidInput(f'{side}: roots missing or invalid.')
-    for key in ('suiteHash', 'contractHash', 'scopeHash', 'conventionsHash'):
+    for key in CONTEXT_HASHES:
         if report.get(key) is not None and not _hex(report[key], 64):
             raise InvalidInput(f'{side}: invalid {key}.')
     metrics = report.get('metrics', {})
@@ -906,7 +950,8 @@ def compare_audits(before, after, fail_on=None):
             by_code.setdefault(item['code'], {'new': 0, 'resolved': 0, 'persisting': 0})[label] += 1
     by_code = dict(sorted(by_code.items(), key=lambda pair: (-(pair[1]['new'] + pair[1]['resolved']), pair[0])))
     findings = []
-    differs = [key for key in ('suiteHash', 'contractHash', 'scopeHash', 'conventionsHash') if before.get(key) != after.get(key)]
+    # A report of a version without expectedHash has none: null, as a report without marks.
+    differs = [key for key in CONTEXT_HASHES if before.get(key) != after.get(key)]
     # A suite relocated under the same frozen contract (freeze --relocate) is the same oracle.
     if before.get('contractHash') is not None and before.get('contractHash') == after.get('contractHash'):
         differs = [key for key in differs if key != 'suiteHash']
@@ -923,6 +968,10 @@ def compare_audits(before, after, fail_on=None):
         if 'conventionsHash' in differs:
             context['message'] = say('{note} Different harness conventions (another version of the tables, or conventions turned off on one side): '
                                      'starting points, unreachable files and the mass per harness may change because of the reader, not of the revision.',
+                                     note=context['message'])
+        if 'expectedHash' in differs:
+            context['message'] = say('{note} Different project marks (the expected list of agent-architecture.json): '
+                                     'the delta lists the findings whether a mark takes them or not; review the change of marks.',
                                      note=context['message'])
         findings.append(context)
     incomplete = [side for side, report in (('before', before), ('after', after))

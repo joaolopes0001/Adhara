@@ -137,6 +137,8 @@ export function outsideWord(t: T, kind: OutsideKind, projects: string[] = [], ba
       return t('Outside open projects', { context: 'map' });
     case 'unread':
       return t('In unread folder');
+    case 'excluded':
+      return t('In excluded folder');
     case 'missing':
       return t('Missing');
     case 'declared':

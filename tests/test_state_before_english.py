@@ -367,8 +367,11 @@ class FindingsBeforeEnglishTests(unittest.TestCase):
         pairs = findings_before_english.pairs()
         self.assertEqual(len(pairs), 110)
         # Only the candidates of a skill under `.claude/skills/` (and its support file) are gone: the Claude Code convention starts the reading there.
-        self.assertEqual({(pair['before']['code'], pair['before']['path']) for pair in pairs if pair['now'] is None},
-                         {('unreachable', '.claude/skills/uma/SKILL.md'), ('unreachable', '.claude/skills/uma/fundo/apoio.md')})
+        # So is the invalid version of `{"version": 2}`, a valid scope declaration now.
+        self.assertEqual({(pair['before']['code'], pair['before']['path'], pair['root']) for pair in pairs if pair['now'] is None},
+                         {('unreachable', '.claude/skills/uma/SKILL.md', f'{findings_before_english.BASE}/principal'),
+                          ('unreachable', '.claude/skills/uma/fundo/apoio.md', f'{findings_before_english.BASE}/principal'),
+                          ('manifest', 'agent-architecture.json', f'{findings_before_english.BASE}/escopo4')})
         pairs = [pair for pair in pairs if pair['now'] is not None]
         self.assertGreaterEqual({pair['before']['code'] for pair in pairs}, {
             'limit', 'unreadable', 'manifest', 'manifest-unchecked', 'analysis-partial', 'unverified', 'ambiguous', 'scope-unused-pattern'})

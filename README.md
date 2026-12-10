@@ -69,6 +69,15 @@ On a sample project with one missing target, the report says why it failed and w
 
 `--fail-on` is repeatable and accepts any finding code. `--fail-on any` fails on every `warning` or `error`. Treat only exit `0` as a pass.
 
+A finding the project expects, such as the example links in a style guide, can be marked with a reason. A folder that is not agent context, such as an archive, can be left out of the scan. Both go in the `agent-architecture.json` at the project root:
+
+```json
+{"scope": {"version": 2, "exclude": ["archive"]},
+ "expected": [{"code": "broken", "in": "docs/link-syntax.md", "reason": "Examples of link syntax."}]}
+```
+
+A marked finding stays in the report, with its reason, but no longer counts for the status or `--fail-on`. The formats are in [project marks](docs/reading-model.md#project-marks) and [scope declaration](docs/reading-model.md#scope-declaration).
+
 ### 3. Before and after
 
 Keep a full audit (without `--summary`) from before a change and compare it with one from after:

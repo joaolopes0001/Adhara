@@ -26,8 +26,14 @@ import {
   shortText,
 } from './observations';
 import { Diagnosis } from './Diagnosis';
-import { markOf, rememberedReason, signalCodes as signalCodeSet, splitExpected } from './expected';
-import { ExpectedButton, ExpectedForm, ExpectedNote } from './ExpectedMark';
+import {
+  markOf,
+  projectMarkOf,
+  rememberedReason,
+  signalCodes as signalCodeSet,
+  splitExpected,
+} from './expected';
+import { ExpectedButton, ExpectedForm, ExpectedNote, ProjectMarkNote } from './ExpectedMark';
 import { formatNumber, plural, rich, t, useI18n } from './i18n';
 
 /**
@@ -427,11 +433,13 @@ export default function AuditPanel({
   }
   const expectedTotal = split.expectedIssues.length + split.expectedSignals.length;
   const reach = model.stats.reachability;
-  const { source, patterns } = model.scope;
-  const roots = new Set(patterns.map((pattern) => pattern.root).filter(Boolean));
+  const { source, patterns, exclude } = model.scope;
+  const roots = new Set([...patterns, ...exclude].map((pattern) => pattern.root).filter(Boolean));
   const absorbed = patterns.filter((pattern) => absorbing.has(pattern.kind));
   const starting = patterns.filter((pattern) => !absorbing.has(pattern.kind));
-  const unused = patterns.filter((pattern) => !pattern.references && !pattern.files).length;
+  const unused =
+    patterns.filter((pattern) => !pattern.references && !pattern.files).length +
+    exclude.filter((pattern) => !pattern.folders).length;
   // A file outside the projects by its path in its base, under the base's heading.
   const name = (id: string) => {
     const node = nodes.get(id);
@@ -953,7 +961,7 @@ export default function AuditPanel({
                 : roots.size > 1
                   ? t('Declared scope in {count} manifests', { count: roots.size })
                   : t('Declared scope in agent-architecture.json'),
-              plural(patterns.length, '{count} pattern', '{count} patterns'),
+              plural(patterns.length + exclude.length, '{count} pattern', '{count} patterns'),
               // Absorption only when some pattern absorbs; starting points counted in their own words.
               absorbed.length
                 ? t('absorbs {references} and {files}', {
@@ -1011,6 +1019,19 @@ export default function AuditPanel({
                 )}
               </li>
             ))}
+            {exclude.map((pattern, index) => (
+              <li key={`exclude-${index}`} className={!pattern.folders ? 'unused' : undefined}>
+                <span className="audit-tag">{t('Excluded folder')}</span>
+                <code>{pattern.pattern}</code>
+                <span>
+                  {plural(pattern.folders, '{count} folder', '{count} folders')}
+                  {!pattern.folders ? ` · ${t('no effect')}` : ''}
+                </span>
+                {roots.size > 1 && pattern.root && (
+                  <small title={pattern.root}>{pattern.root.split('/').at(-1)}</small>
+                )}
+              </li>
+            ))}
           </ul>
         </details>
       )}
@@ -1055,17 +1076,22 @@ export default function AuditPanel({
                   <ChevronRight size={14} />
                 </button>
                 <div className="audit-expected-actions">
-                  <ExpectedNote
-                    mark={markOf(model, item)!}
-                    subject={subject}
-                    onUndo={async () => {
-                      await onExpected(root.path, item.key!, false);
-                      setStatus({
-                        say: () => t('Unmarked: {subject}.', { subject: describe(item, where) }),
-                      });
-                      focusLater('.audit-expected summary', '.audit-levels [tabindex="0"]');
-                    }}
-                  />
+                  {/* A mark of the app, which can be undone here; else that of the project file. */}
+                  {markOf(model, item) ? (
+                    <ExpectedNote
+                      mark={markOf(model, item)!}
+                      subject={subject}
+                      onUndo={async () => {
+                        await onExpected(root.path, item.key!, false);
+                        setStatus({
+                          say: () => t('Unmarked: {subject}.', { subject: describe(item, where) }),
+                        });
+                        focusLater('.audit-expected summary', '.audit-levels [tabindex="0"]');
+                      }}
+                    />
+                  ) : (
+                    <ProjectMarkNote reason={projectMarkOf(item)!.reason} />
+                  )}
                   {!signalCodeSet.has(item.code) && (
                     <button
                       className="audit-explain"

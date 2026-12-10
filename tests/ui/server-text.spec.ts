@@ -170,10 +170,12 @@ test('server text: a finding the earlier server saved in a baseline shows as it 
     }),
   );
   expect(all).toHaveLength(110);
-  // Only the candidates of a skill under `.claude/skills/` and its support file are gone: the Claude Code convention starts the reading there (tests/test_state_before_english.py says the same).
+  // Only the candidates of a skill under `.claude/skills/` and its support file are gone: the Claude Code convention starts the reading there;
+  // and the invalid version of `{"version": 2}`, a valid scope declaration now (tests/test_state_before_english.py says the same).
   expect(
     all.filter(({ now }) => now === null).map(({ before }) => [before.code, before.path]),
   ).toEqual([
+    ['manifest', 'agent-architecture.json'],
     ['unreachable', '.claude/skills/uma/SKILL.md'],
     ['unreachable', '.claude/skills/uma/fundo/apoio.md'],
   ]);

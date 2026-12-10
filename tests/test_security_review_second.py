@@ -1,6 +1,6 @@
 """Bounds and races: the siblings of the limits in tests/test_security_review.py (lone surrogates in the shared
-settings, caps on broken targets, on the objects of a manifest and on the cost of a declared scope, links never asked
-about), editing under forced races and real concurrency, what a request refused for its size leaves behind, what of
+settings, caps on broken targets, on the objects of a manifest and on the cost of a declared scope, of the folders it
+leaves out and of the marks of a project, links never asked about), editing under forced races and real concurrency, what a request refused for its size leaves behind, what of
 the files outside the projects reaches the interface, names that are not UTF-8, the protected paths over HTTP and
 the CLI.
 
@@ -121,6 +121,62 @@ class ReaderCostFindings(Home):
             'version': 1, 'runtimeWorkspace': patterns[:100], 'localFiles': patterns[100:], 'entries': [], 'implicitLoads': []}}))
         declared, model = seconds()
         self.assertEqual(model['scope']['source'], 'manifest')
+        self.assertLess(declared / plain, 5, f'{plain:.2f}s without the declaration, {declared:.2f}s with it')
+
+    @unittest.expectedFailure
+    def test_R5_the_marks_a_project_declares_cost_no_more_than_a_few_times_its_reading(self):
+        """The marks of the `expected` list (200 patterns of 300 characters, the limits) are one alternation, matched
+        against the file of every finding of their class: findings x patterns x length of the path, as the declared
+        scope is per file. With 1,000 broken links under a path of 3,500 characters the reading takes 52 s, against
+        0.34 s without the marks. Here 80 findings: the marks must not multiply the reading by more than 5."""
+        folder = self.project
+        for _ in range(12):
+            folder = folder / ('a' * 200)
+        for index in range(80):
+            self.write(folder / f'f{index}.md', f'# x\n[gone](gone-{index}.md)\n')
+        patterns = list(dict.fromkeys((('**/' if index % 2 else '') + '*a*a*a*a*a*/' * 20 + f'*{index}*' + '*a' * 100)[:300].rstrip('/')
+                                      for index in range(200)))
+
+        def seconds():
+            best = None
+            for _ in range(2):
+                start = time.perf_counter()
+                model = self.scan()
+                spent = time.perf_counter() - start
+                best = spent if best is None else min(best, spent)
+            return best, model
+        plain, _ = seconds()
+        self.write(self.project / 'agent-architecture.json', json.dumps({'expected': [{'code': 'broken', 'in': pattern, 'reason': 'r'} for pattern in patterns]}))
+        marked, model = seconds()
+        self.assertEqual(len(model['marks']), 200)
+        self.assertLess(marked / plain, 5, f'{plain:.2f}s without the marks, {marked:.2f}s with them')
+
+    @unittest.expectedFailure
+    def test_R6_the_folders_a_project_leaves_out_cost_no_more_than_a_few_times_its_reading(self):
+        """The `exclude` patterns of the scope (200 patterns of 300 characters, the limits) are one alternation, matched
+        against every folder the walk lists, names-only part included (up to 200,000 names): folders x patterns x
+        length of the path, as the other kinds are per file. With 3,000 folders the reading went from 1.0 s to 14.6 s.
+        Here 120 folders under a path of 2,400 characters: the patterns must not multiply the reading by more than 5."""
+        folder = self.project
+        for _ in range(12):
+            folder = folder / ('a' * 200)
+        for index in range(120):
+            self.write(folder / f'd{index}' / 'f.md', '# x\n')
+        patterns = list(dict.fromkeys((('**/' if index % 2 else '') + '*a*a*a*a*a*/' * 20 + f'*{index}*' + '*a' * 100)[:300].rstrip('/')
+                                      for index in range(200)))
+
+        def seconds():
+            best = None
+            for _ in range(2):
+                start = time.perf_counter()
+                model = self.scan()
+                spent = time.perf_counter() - start
+                best = spent if best is None else min(best, spent)
+            return best, model
+        plain, _ = seconds()
+        self.write(self.project / 'agent-architecture.json', json.dumps({'scope': {'version': 2, 'exclude': patterns}}))
+        declared, model = seconds()
+        self.assertEqual(len(model['scope']['exclude']), 200)
         self.assertLess(declared / plain, 5, f'{plain:.2f}s without the declaration, {declared:.2f}s with it')
 
     def test_R4_the_target_of_a_link_of_a_project_is_never_asked_about(self):

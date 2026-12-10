@@ -20,16 +20,17 @@ import json
 import os
 import posixpath
 import re
-import unicodedata
 from datetime import datetime
 
 try:
     from . import audit
+    from .project_marks import hidden, normal
     from .scanner import MAX_BYTES, InvalidInput, below, open_regular_file
     from .scope import KINDS, _pattern, validate_scope
     from .texts import number, plural, say
 except ImportError:
     import audit
+    from project_marks import hidden, normal
     from scanner import MAX_BYTES, InvalidInput, below, open_regular_file
     from scope import KINDS, _pattern, validate_scope
     from texts import number, plural, say
@@ -38,8 +39,6 @@ KEY = re.compile(r'[0-9a-f]{16}')
 MAX_REASON = 500
 MAX_PER_ROOT = 5000
 LIMIT_TEXT = number(MAX_PER_ROOT)
-# Bidirectional embeddings and isolates turn a reason around on screen; control characters hide in it.
-BIDI = frozenset(range(0x202A, 0x202F)) | frozenset(range(0x2066, 0x206A)) | {0x200E, 0x200F, 0x061C}
 MAX_TEXT = 4096
 MAX_CODE = 100
 MAX_TIME = 64
@@ -226,7 +225,8 @@ def manifest_state(root):
     except ValueError:
         return {'state': 'invalid-scope', 'lists': []}
     lists = [kind for kind in KINDS if kind in manifest['scope']]
-    return {'state': 'scope' if lists else 'empty-scope', 'lists': lists}
+    # A declaration with `exclude` only is no empty one: a new kind is added to it, never written over it.
+    return {'state': 'scope' if lists or manifest['scope'].get('exclude') else 'empty-scope', 'lists': lists}
 
 
 def _bounded(value):
@@ -237,24 +237,14 @@ def _text(value, limit):
     return value if isinstance(value, str) and len(value) <= limit else None
 
 
-def _normal(text):
-    """CR LF, a lone CR and a pasted tab are ordinary text: a line break and a space."""
-    return text.replace('\r\n', '\n').replace('\r', '\n').replace('\t', ' ').strip()
-
-
-def _hidden(text):
-    """Whether a reason carries a control character (other than a line break) or a bidi mark."""
-    return any(ord(char) in BIDI or char != '\n' and unicodedata.category(char) == 'Cc' for char in text)
-
-
 def _mark(key, entry):
     """A stored mark normalized to its known fields, or None when anything is off."""
     if not isinstance(key, str) or not KEY.fullmatch(key) or not isinstance(entry, dict):
         return None
-    reason = _normal(entry['reason']) if isinstance(entry.get('reason'), str) else None
+    reason = normal(entry['reason']) if isinstance(entry.get('reason'), str) else None
     code, reason, at = _text(entry.get('code'), MAX_CODE), _text(reason, MAX_REASON), _text(entry.get('at'), MAX_TIME)
     path, target = entry.get('path'), entry.get('target')
-    if not code or reason is None or _hidden(reason) or not at:
+    if not code or reason is None or hidden(reason) or not at:
         return None
     if path is not None and _text(path, MAX_TEXT) is None or target is not None and _text(target, MAX_TEXT) is None:
         return None
@@ -348,9 +338,9 @@ def validate(root, key, expected, reason, open_roots):
         reason = ''
     if not isinstance(reason, str):
         raise InvalidInput(say('The reason must be a text of up to {max} characters.', max=MAX_REASON))
-    reason = _normal(reason)
+    reason = normal(reason)
     if len(reason) > MAX_REASON:
         raise InvalidInput(say('The reason must be a text of up to {max} characters.', max=MAX_REASON))
-    if _hidden(reason):
+    if hidden(reason):
         raise InvalidInput(say('The reason cannot have control characters or text direction marks; only line breaks are accepted.'))
     return expected, reason

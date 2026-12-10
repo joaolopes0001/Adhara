@@ -170,14 +170,14 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual(report['scope'], {'source': 'flag', 'patterns': [
             {'kind': 'runtimeWorkspace', 'pattern': 'drafts/', 'references': 1, 'files': 0},
             {'kind': 'localFiles', 'pattern': 'config/*.local.json', 'references': 0, 'files': 0},
-            {'kind': 'entries', 'pattern': 'orfao.md', 'references': 0, 'files': 1}]})
+            {'kind': 'entries', 'pattern': 'orfao.md', 'references': 0, 'files': 1}], 'exclude': []})
         dead = self.by_code(report, 'scope-unused-pattern')
         self.assertEqual([(f['path'], f['pattern'], f['scopeKind'], f['severity']) for f in dead], [('.', 'config/*.local.json', 'localFiles', 'warning')])
         self.assertNotIn('orfao.md', {f['path'] for f in self.by_code(report, 'unreachable')})
         self.assertIn({'path': 'orfao.md', 'source': 'declared-entry'}, report['metrics']['reachability']['starts'])
         self.assertEqual(report['scopeHash'], suite_contract._hash({'source': 'flag', 'declaration': evaluation_scope(scope)}))
         self.assertIsNone(self.audit()['scopeHash'])
-        for invalid in ({'version': 2}, {'version': 1, 'runtimeWorkspace': ['/abs/']}, {'version': 1, 'extra': []}):
+        for invalid in ({'version': 3}, {'version': 1, 'runtimeWorkspace': ['/abs/']}, {'version': 1, 'extra': []}):
             with self.subTest(invalid=invalid):
                 self.audit('--scope', self.save('invalid.json', invalid), code=2)
 
@@ -190,7 +190,7 @@ class AuditReportTests(unittest.TestCase):
         report = self.audit(root=root, code=0)
         self.assertEqual(report['scope'], {'source': 'manifest', 'patterns': [
             {'kind': 'runtimeWorkspace', 'pattern': 'run/', 'references': 1, 'files': 0},
-            {'kind': 'entries', 'pattern': 'nada/*.md', 'references': 0, 'files': 0}]})
+            {'kind': 'entries', 'pattern': 'nada/*.md', 'references': 0, 'files': 0}], 'exclude': []})
         # The embedded declaration is the effective scope: hashed by root index, never by absolute path.
         embedded = {'version': 1, 'runtimeWorkspace': ['run/'], 'localFiles': [], 'entries': ['nada/*.md'], 'implicitLoads': []}
         self.assertEqual(report['scopeHash'], suite_contract._hash({'source': 'manifest', 'roots': [[0, embedded]]}))
@@ -495,11 +495,12 @@ class AuditReportTests(unittest.TestCase):
         self.assertIn('compare-audit', ' '.join(schema['workflow']['overhaul']))
         evaluation_scope(schema['scopeContract']['example'])
         flags = {flag['flag']: flag for flag in schema['commands']['audit']}
-        self.assertEqual(set(flags), {'--root', '--suite', '--scope', '--no-conventions', '--summary', '--code', '--source', '--top', '--fail-on'})
+        self.assertEqual(set(flags), {'--root', '--suite', '--scope', '--no-conventions', '--no-expected', '--summary', '--code', '--source', '--top', '--fail-on'})
         self.assertFalse(flags['--no-conventions']['takesValue'])
+        self.assertFalse(flags['--no-expected']['takesValue'])
         self.assertFalse(flags['--summary']['takesValue'])
         self.assertTrue(flags['--fail-on']['repeatable'] and flags['--code']['repeatable'] and flags['--source']['repeatable'])
-        self.assertEqual({flag['flag'] for flag in schema['commands']['compare-audit']}, {'--before', '--after', '--fail-on'})
+        self.assertEqual({flag['flag'] for flag in schema['commands']['compare-audit']}, {'--before', '--after', '--fail-on', '--format'})
         # The whole schema stays within one reply of an agent's tool (32,000 characters).
         self.assertLess(len(json.dumps(schema, ensure_ascii=False)), 32000)
         text = json.dumps(schema, ensure_ascii=False).lower()

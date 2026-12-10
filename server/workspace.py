@@ -19,6 +19,7 @@ import context as sessions
 import delta as readings
 import editing
 import expected as marks
+from project_marks import BIDI
 from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, legacy_state_dir, protected_paths
 from texts import is_text, of, plural, restored, say, unwire, wire
 
@@ -754,7 +755,7 @@ def _description(item, slug, pointer):
     text = text.strip()
     if len(text) > DESCRIPTION_MAX:
         raise ValueError(say('Description of {name}: use up to {max} characters.', name=slug, max=DESCRIPTION_MAX))
-    if any(ord(c) in marks.BIDI or unicodedata.category(c) in DESCRIPTION_CATEGORIES for c in text):
+    if any(ord(c) in BIDI or unicodedata.category(c) in DESCRIPTION_CATEGORIES for c in text):
         raise ValueError(say('Description of {name}: use a single line, without control characters.', name=slug))
     if any(c in DESCRIPTION_FORBIDDEN for c in text):
         raise ValueError(say('Description of {name}: do not use backticks, brackets, @ or the signs < and >.', name=slug))

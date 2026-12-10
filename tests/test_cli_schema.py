@@ -23,7 +23,7 @@ class CliSchemaTests(unittest.TestCase):
         self.assertEqual((schema['kind'], schema['version'], schema['cliVersion']), ('schema', 2, cli.VERSION))
         self.assertEqual(schema['reportVersions'], cli.REPORT_VERSIONS)
         self.assertEqual(schema['exitCodes'], cli.EXIT_CODES)
-        self.assertEqual(set(schema['comparisonContract']), {'compare-audit', 'contractHash'})
+        self.assertEqual(set(schema['comparisonContract']), {'compare-audit', 'contractHash', 'formatLines'})
         self.assertEqual(set(schema['workflow']), {'audit', 'overhaul'})
         self.assertEqual([step.split('.')[0] for step in schema['workflow']['overhaul']], ['1', '2', '3', '4'])
         self.assertNotIn('actionsContract', schema)

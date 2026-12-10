@@ -145,7 +145,12 @@ function normalizeModel(raw: ModelInput): Model {
           })),
         }
       : null,
-    scope: { source: raw.scope?.source ?? null, patterns: raw.scope?.patterns ?? [] },
+    scope: {
+      source: raw.scope?.source ?? null,
+      patterns: raw.scope?.patterns ?? [],
+      exclude: raw.scope?.exclude ?? [],
+    },
+    marks: raw.marks ?? [],
     stats: {
       files: stats.files ?? 0,
       unresolvedTargets: stats.unresolvedTargets,

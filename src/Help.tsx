@@ -9,14 +9,17 @@ import { version } from '../package.json';
 
 /**
  * The Help dialog: how to use each part of the window, and the limits of the reading in force. `folder`, a
- * folder of an open project, lets it ask the server what each harness never shows the app.
+ * folder of an open project, lets it ask the server what each harness never shows the app. `exclusions`: the
+ * folder patterns each open project leaves out (`exclude` of its agent-architecture.json).
  */
 export function HelpDialog({
   policy,
+  exclusions = [],
   folder,
   onClose,
 }: {
   policy: Model['policy'] | undefined;
+  exclusions?: { project: string; patterns: string[] }[];
   folder: string | undefined;
   onClose: () => void;
 }) {
@@ -159,10 +162,31 @@ export function HelpDialog({
               ? ` ${t('Ignored folders: {folders}.', { folders: policy.excluded.join(', ') })}`
               : ''}
           </p>
+          {exclusions.map(({ project, patterns }) => (
+            <p key={project} className="help-exclusions">
+              {t('Excluded folders in {project}: {folders}.', {
+                project,
+                folders: patterns.join(', '),
+              })}
+            </p>
+          ))}
         </details>
       </div>
     </Modal>
   );
+}
+
+/** The `exclude` patterns of the scope of each open project, by project, in the order of the roots. */
+export function projectExclusions(model: Model | null | undefined) {
+  if (!model) return [];
+  return model.roots
+    .map((root) => ({
+      project: root.name,
+      patterns: model.scope.exclude
+        .filter((item) => item.root === root.path)
+        .map((item) => item.pattern),
+    }))
+    .filter((item) => item.patterns.length > 0);
 }
 
 /**

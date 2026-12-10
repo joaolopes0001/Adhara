@@ -51,6 +51,18 @@ BORN_IN_ENGLISH = {
         'A leitura de «path» falhou («kind»); o projeto não foi aberto.',
     'Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.':
         'Limite de «max» observações sobre referências sem relação atingido: «omitted» observação(ões) além dele ficaram fora da leitura.',
+    'The expected list takes at most {max} marks; it has {count} and was ignored whole.':
+        'A lista expected admite no máximo «max» marcações; tem «count» e foi ignorada inteira.',
+    'Invalid expected mark {index}, ignored: {reason}':
+        'Marcação esperada «index» inválida e ignorada: «reason»',
+    'exclude: the pattern {pattern} may leave out {folder}, a folder a harness reads.':
+        'exclude: o padrão «pattern» pode deixar de fora «folder», uma pasta que um harness lê.',
+    'Expected mark without effect ({pattern}): every observation it matches is taken first by an earlier mark, such as mark {mark}. Review or remove the mark.':
+        'Marcação esperada sem efeito («pattern»): toda observação com que ela casa é tomada antes por uma marcação anterior, como a marcação «mark». Revise ou remova a marcação.',
+    'Exclude pattern {pattern} matches folders a harness reads, such as {folder}: the reading keeps them ({count}). Narrow the pattern to the folders to leave out.':
+        'O padrão de exclusão «pattern» casa com pastas que um harness lê, como «folder»: a leitura as mantém («count»). Restrinja o padrão às pastas a deixar de fora.',
+    'Expected mark without effect ({pattern}): it took no observation. Whether an earlier mark takes first what it matches was not checked, past the limit of {max} comparisons in a scan. Review or remove the mark.':
+        'Marcação esperada sem efeito («pattern»): ela não tomou nenhuma observação. Se uma marcação anterior toma antes o que ela casa não foi conferido, passado o limite de «max» comparações numa leitura. Revise ou remova a marcação.',
 }
 # Strings of server/ that are Portuguese on purpose, by (file, text): data the reader recognizes or writes into a
 # snapshot, never a sentence for a person.

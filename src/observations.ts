@@ -33,6 +33,8 @@ const codeTones: Record<string, Tone> = {
   'no-entry': 'warning',
   'other-project-resolved': 'warning',
   'scope-unused-pattern': 'warning',
+  'scope-kept-folder': 'warning',
+  'expected-unused': 'warning',
   limit: 'warning',
   unreadable: 'warning',
   'analysis-partial': 'warning',
@@ -116,6 +118,20 @@ function codeWords(code: string): { title: string; meaning: string } | undefined
       return {
         title: t('Scope pattern with no effect'),
         meaning: t('A pattern of the scope declaration absorbed no reference and matched no file.'),
+      };
+    case 'scope-kept-folder':
+      return {
+        title: t('Excluded folder read'),
+        meaning: t(
+          'An exclude pattern of the scope declaration matches a folder a harness reads, so the scan reads it.',
+        ),
+      };
+    case 'expected-unused':
+      return {
+        title: t('Expected mark with no effect'),
+        meaning: t(
+          'A mark of the expected list of agent-architecture.json took no observation: none matched it, or an earlier mark took them first.',
+        ),
       };
     case 'limit':
       return {
@@ -645,9 +661,15 @@ export function scopeEdit(kind: ScopeKind, pattern: string, manifest: ScopeManif
   }
 }
 
-/** "inconclusive" of an `unreachable` that a partial scan makes not conclusive (the `conclusive` field). */
+/**
+ * "inconclusive" of an `unreachable`, an `expected-unused` or the `scope-unused-pattern` of an `exclude` pattern
+ * that a partial scan makes not conclusive (the `conclusive` field).
+ */
 export const inconclusive = (item: { code: string; conclusive?: boolean }) =>
-  item.code === 'unreachable' && item.conclusive === false;
+  (item.code === 'unreachable' ||
+    item.code === 'expected-unused' ||
+    item.code === 'scope-unused-pattern') &&
+  item.conclusive === false;
 /** Short mark on the line of a not conclusive observation. */
 export const inconclusiveNote = () => t('inconclusive: partial scan');
 /**
@@ -805,7 +827,13 @@ export function shortText(
           'only {count} files without a path reference it',
         )
       : t('orphan');
-  if (item.code === 'scope-unused-pattern' && item.pattern) return item.pattern;
+  if (
+    (item.code === 'scope-unused-pattern' ||
+      item.code === 'scope-kept-folder' ||
+      item.code === 'expected-unused') &&
+    item.pattern
+  )
+    return item.pattern;
   if (item.code === 'symlink' || item.code === 'no-entry') return '';
   if (item.code === 'limit') {
     const limit = inventoryLimit(item);

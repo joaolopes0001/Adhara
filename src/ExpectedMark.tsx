@@ -175,3 +175,18 @@ export function ExpectedNote({
     </div>
   );
 }
+
+/** The mark of the project that takes an observation: its reason, from the project file, where it is changed. */
+export function ProjectMarkNote({ reason }: { reason: string }) {
+  const { rich } = useI18n();
+  return (
+    <div className="expected-note">
+      <span>
+        {rich('In agent-architecture.json: <quote>{reason}</quote>', {
+          reason,
+          quote: (chunks) => <q>{chunks}</q>,
+        })}
+      </span>
+    </div>
+  );
+}

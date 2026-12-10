@@ -548,3 +548,93 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// A mark of the project, in the `expected` list of its agent-architecture.json: the observation leaves the
+// active counts as one marked in the app does, and its line says the reason and where it comes from, with no
+// "Desmarcar" (the mark changes in the file). The counts agree with `aae audit` of the same folder.
+test('a project mark of agent-architecture.json: in "Esperadas" with its reason, out of the counts, without Desmarcar', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { base, root, state } = fixture();
+  const manifest = join(root, 'agent-architecture.json');
+  const text = JSON.stringify(
+    {
+      expected: [
+        {
+          code: 'broken',
+          in: 'CLAUDE.md',
+          to: 'out/relatorio.md',
+          reason: 'Criado pelo agente durante a execução',
+        },
+      ],
+    },
+    null,
+    2,
+  );
+  writeFileSync(manifest, text);
+  await page.addInitScript(() => {
+    localStorage.setItem('aae-lang', 'pt');
+    localStorage.setItem('aae-tour', 'seen');
+  });
+  const server = await startServer(state);
+  try {
+    const { token } = await (await page.request.get(`${server.url}/api/session`)).json();
+    expect(
+      (
+        await page.request.post(`${server.url}/api/open`, {
+          headers: { 'X-AAE-Token': token },
+          data: { path: root },
+        })
+      ).status(),
+    ).toBe(200);
+    await page.goto(server.url);
+    await enterProject(page);
+    const audit = page.locator('.audit-content');
+    await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+    await showAudit(page, 'Todas');
+    // The 6 observations of the folder, less the one the project marks.
+    await expect(auditTab(page, 'Todas')).toHaveText('Todas 5');
+    await expect(audit.locator('.audit-summary')).toContainText('1 esperada');
+    const section = audit.locator('details.audit-expected:not(.audit-orphans)');
+    await expect(section.locator('summary')).toContainText('Esperadas (1)');
+    await section.locator('summary').click();
+    const marked = section.locator('.audit-expected-item');
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toContainText('Referência ausente · out/relatorio.md');
+    await expect(marked.locator('.expected-note')).toHaveText(
+      /^No agent-architecture\.json: “?Criado pelo agente durante a execução”?$/,
+    );
+    await expect(marked.getByRole('button', { name: 'Desmarcar' })).toHaveCount(0);
+    // The other missing destination of the same line stays active.
+    await openAllAuditFiles(page);
+    await expect(
+      audit.getByRole('button', {
+        name: 'Ver detalhe: Referência ausente (docs/falta.md) em CLAUDE.md:3',
+      }),
+    ).toBeVisible();
+    await expect(
+      audit.getByRole('button', {
+        name: 'Ver detalhe: Referência ausente (out/relatorio.md) em CLAUDE.md:3',
+      }),
+    ).toHaveCount(1);
+    // The Summary counts the target apart, as expected.
+    await openSummary(page, 'references');
+    const unresolved = summaryRow(page, 'unresolved');
+    await expect(unresolved.locator('.summary-number')).toHaveText('1');
+    await expect(unresolved.locator('.summary-detail')).toHaveText('+1 esperado');
+    await closeSummary(page);
+    // The app wrote nothing in the project, and kept no mark of its own.
+    expect(readFileSync(manifest, 'utf8')).toBe(text);
+    expect(readFileSync(join(root, 'CLAUDE.md'), 'utf8')).toBe(files['CLAUDE.md']);
+    expect(JSON.parse(readFileSync(join(state, 'workspace.json'), 'utf8')).expected ?? {}).toEqual(
+      {},
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await stopServer(server.child);
+    rmSync(base, { recursive: true, force: true });
+  }
+});

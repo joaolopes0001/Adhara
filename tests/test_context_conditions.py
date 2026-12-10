@@ -55,7 +55,7 @@ class Sentences(Tree):
 
     def test_each_code_an_unknown_condition_may_carry_has_one_sentence(self):
         codes = {code for name in context.HARNESSES for rule in harness.TABLES[name]['rules'] for code in rule['condition']}
-        added = {'import-approval', 'memory-location', 'cited-within-cut', 'hook-matcher'}
+        added = {'import-approval', 'memory-location', 'cited-within-cut', 'hook-matcher', 'import-excluded'}
         self.assertEqual(set(context.UNSURE), (codes - DECIDED) | added | context.MAYBE | set(harness.NOTE_RULES) | ON_A_FILE)
         self.assertEqual(context.MAYBE, {'above-undocumented', 'below-undocumented', 'cursor-rule-type', 'outside-repository-root'})
         block = server_pack.block()

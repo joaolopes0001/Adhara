@@ -1,11 +1,21 @@
-import type { DeltaFinding, ExpectedMark, Issue, Model, Root, Signal } from './types';
+import type {
+  DeltaFinding,
+  ExpectedMark,
+  Issue,
+  Model,
+  ProjectMarkOf,
+  Root,
+  Signal,
+} from './types';
 import { nodeIndex, projectOf } from './observations';
 import { formatDate } from './i18n';
 
 /**
- * Observations marked as expected (a false positive or something intentional). The mark lives in the app
- * state, per project, under the stable `key` the API gives each observation; the reading, the audit and
- * the CLI keep reporting everything. Here a marked item only leaves what the interface counts as active.
+ * Observations marked as expected (a false positive or something intentional). A mark of the app lives in its
+ * state, per project, under the stable `key` the API gives each observation; the reading, the audit and the CLI
+ * keep reporting everything. A mark of the project comes from the reader, as the `expected` of the observation
+ * (the `expected` list of the project's agent-architecture.json, which `aae audit` applies too). Here a marked
+ * item only leaves what the interface counts as active.
  */
 export type Orphan = { root: Root; key: string; mark: ExpectedMark };
 export type ExpectedSplit = {
@@ -28,6 +38,10 @@ export function markOf(model: Model, item: Issue | Signal): ExpectedMark | undef
   const root = projectOf(model.roots, item.node);
   return root ? model.expected[root.path]?.[item.key] : undefined;
 }
+
+/** The project mark that takes an observation, if one does (a signal never has one). */
+export const projectMarkOf = (item: Issue | Signal): ProjectMarkOf | undefined =>
+  'expected' in item ? item.expected : undefined;
 
 // One split per reading and set of marks: many components ask for it on every render.
 const splits = new WeakMap<
@@ -58,7 +72,10 @@ export function splitExpected(model: Model): ExpectedSplit {
         keys.add(item.key);
         current.set(root.path, keys);
       }
-      (root && model.expected[root.path]?.[item.key!] ? expected : active).push(item);
+      (projectMarkOf(item) || (root && model.expected[root.path]?.[item.key!])
+        ? expected
+        : active
+      ).push(item);
     }
   for (const root of model.roots)
     for (const [key, mark] of Object.entries(model.expected[root.path] ?? {})) {
@@ -86,7 +103,7 @@ export function settledDestinations(model: Model) {
     const issue = references.get(`${edge.origin}\n${edge.line}\n${edge.raw}`);
     settled.set(
       edge.target,
-      (settled.get(edge.target) ?? true) && !!issue && !!markOf(model, issue),
+      (settled.get(edge.target) ?? true) && !!issue && !!(markOf(model, issue) || issue.expected),
     );
   }
   return new Set([...settled].filter(([, all]) => all).map(([id]) => id));
