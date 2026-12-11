@@ -2,7 +2,14 @@ import { expect, test } from '@playwright/test';
 import { chmodSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAllProjects, enterProject, sessionHeaders, writeTree } from './helpers';
+import {
+  closeAllProjects,
+  enterProject,
+  fileFacts,
+  openObservations,
+  sessionHeaders,
+  writeTree,
+} from './helpers';
 
 // What a harness loads by itself: the Agents class, the conventions that name a file, in the inspector, and
 // a hook of the Claude Code settings as a relation to its script, with the observation of a script called
@@ -76,9 +83,11 @@ test('harness conventions: the Agents class, the convention label in the inspect
   ).toHaveAttribute('title', 'Agente');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('revisor.md');
-  const label = page.locator('.inspector .convention-start');
-  // The tabs whose table names the file, without how: what each does with it is the Context view's.
-  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
+  // The tabs whose table names the file, in its “…”, without how: what each does with it is the Context
+  // view's.
+  const conventions = async () =>
+    (await fileFacts(page)).filter((fact) => fact.startsWith('Convenções'));
+  expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
   await page
     .locator('.inspector')
     .screenshot({ path: test.info().outputPath('agent-inspector.png') });
@@ -89,16 +98,16 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await classes.selectOption('entry');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
-  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
+  expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
 
   // The settings: one relation of type Hook per script, and the script without the execute bit.
   await classes.selectOption('other');
   await expect(files).toHaveText(['guarda.py', 'sem-bit.sh', 'settings.json']);
   await files.last().click();
   await expect(page.locator('.inspector h2')).toHaveText('settings.json');
-  await expect(label).toHaveText('Convenções: Claude Code, Cursor');
+  expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
   await expect(
-    page.locator('.inspector .observation-group-head strong', {
+    (await openObservations(page)).locator('.observation-group-head strong', {
       hasText: 'Script de hook sem permissão de execução',
     }),
   ).toHaveCount(1);

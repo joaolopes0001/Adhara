@@ -679,7 +679,10 @@ test('edit: a save or a conflict of another document from the list of unsaved do
     );
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nGravado pela lista.\n');
     await page.keyboard.press('Escape');
-    await expect(page.locator('.inspector .copy-path code')).toHaveText(join(root, 'longo.md'));
+    await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+      'title',
+      join(root, 'longo.md'),
+    );
     await page.waitForTimeout(500);
     expect(asked).toEqual([]);
     expect(await scrollTop()).toBe(2000);
@@ -693,7 +696,10 @@ test('edit: a save or a conflict of another document from the list of unsaved do
     await page.waitForTimeout(500);
     await conflict(page).getByRole('button', { name: 'Decidir depois' }).click();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.inspector .copy-path code')).toHaveText(join(root, 'longo.md'));
+    await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+      'title',
+      join(root, 'longo.md'),
+    );
     expect(asked).toEqual([]);
     expect(await scrollTop()).toBe(2000);
     await expect(page.locator('.inspector .source-code')).toContainText('Linha 300.');

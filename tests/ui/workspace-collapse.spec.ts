@@ -102,7 +102,7 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
   await selectFile(page, join(root, 'AGENTS.md'));
   // In the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.file-details')).toHaveCount(0);
-  await expect(page.locator('.inspector .endpoint-more')).toBeVisible();
+  await expect(page.locator('.inspector .inspector-more')).toBeVisible();
   await setAs(page, 'A');
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue(`${basename(root)}/AGENTS.md`);
   await expect(page.locator('.bottom-panel')).toBeVisible();

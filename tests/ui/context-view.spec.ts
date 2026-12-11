@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   closeSummary,
   enterProject,
+  fileFacts,
   openSummary,
   ownServerEnv,
   readable,
@@ -200,7 +201,7 @@ const rowOf = (page: Page, path: RegExp) =>
     has: page.locator('.context-path', { hasText: path }),
   });
 const linked = (page: Page) => page.getByRole('region', { name: 'Linked to loja' });
-const inspectorPath = (page: Page) => page.locator('.inspector .copy-path code');
+const inspectorPath = (page: Page) => page.locator('.inspector .inspector-head h2');
 
 test('Claude Code at the root: the start in order with the cut of MEMORY.md and the mark of the hook, then what enters later, the configuration with its hooks, and what does not enter, each with its reason', async ({
   page,
@@ -311,7 +312,7 @@ test('Claude Code at the root: the start in order with the cut of MEMORY.md and 
   // A row opens its file in the inspector; the view stays. The lines that do not enter are marked
   // after the last one that does.
   await memoryRow.click();
-  await expect(inspectorPath(page)).toHaveText(join(memory, 'MEMORY.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   await expect(page.locator('#top-view-mode button').nth(2)).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -378,7 +379,7 @@ test('Codex at the root: the user file, then the chain cut at its ceiling, a das
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   await row(page, 'start', 'AGENTS.override.md').click();
-  await expect(inspectorPath(page)).toHaveText(join(project, 'AGENTS.override.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(project, 'AGENTS.override.md'));
   await expect(page.locator('.inspector .source-cut')).toHaveText('Lines 513 to 600: do not enter');
   await capture(page, 'codex-root.png');
 });
@@ -453,7 +454,7 @@ test('the folder opened in the explorer is the working directory: its own files 
   // A file outside the project opens in the inspector: the path and the view keep the folder of the session.
   await linked(page).getByRole('button', { name: 'Expand folder Memory · Claude Code' }).click();
   await linked(page).locator('.tree-file-row', { hasText: 'MEMORY.md' }).click();
-  await expect(inspectorPath(page)).toHaveText(join(memory, 'MEMORY.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('api');
   await expect(rootAgents).toHaveAttribute('data-tip', new RegExp(above.replace(/\./g, '\\.')));
 });
@@ -478,16 +479,19 @@ test('in the Context view the path stays on the folder of the session: a file ch
     ],
   ] as const) {
     await click();
-    await expect(inspectorPath(page)).toHaveText(path);
+    await expect(inspectorPath(page)).toHaveAttribute('title', path);
     await expect(current).toHaveText('api');
     await expect(nested).toBeVisible();
   }
   const back = page.getByRole('button', { name: 'Back', exact: true });
   await back.click();
-  await expect(inspectorPath(page)).toHaveText(join(project, 'packages/api/CLAUDE.md'));
+  await expect(inspectorPath(page)).toHaveAttribute(
+    'title',
+    join(project, 'packages/api/CLAUDE.md'),
+  );
   await expect(current).toHaveText('api');
   await back.click();
-  await expect(inspectorPath(page)).toHaveText(join(memory, 'MEMORY.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   await expect(current).toHaveText('api');
   await page.getByRole('button', { name: 'Forward', exact: true }).click();
   await expect(current).toHaveText('api');
@@ -603,39 +607,45 @@ test('does not enter: the files of another convention are one row per convention
   ).toHaveText('não é lido automaticamente');
 });
 
-test('the inspector names no session inside the view; outside it, on one line, the tabs whose table names the file', async ({
+test('the inspector names no session inside the view; outside it, in its “…”, the tabs whose table names the file', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1512, height: 671 });
   await open(page);
-  const line = page.locator('.inspector .convention-start');
+  const conventions = async () =>
+    (await fileFacts(page)).filter((fact) => fact.startsWith('Conventions'));
   await row(page, 'start', 'docs/conventions.md').click();
-  await expect(inspectorPath(page)).toHaveText(join(project, 'docs', 'conventions.md'));
-  await expect(line).toHaveCount(0);
+  await expect(inspectorPath(page)).toHaveAttribute(
+    'title',
+    join(project, 'docs', 'conventions.md'),
+  );
+  expect(await conventions()).toEqual([]);
   await section(page, 'start')
     .locator('.context-row', { has: page.locator('.context-path', { hasText: /^CLAUDE\.md$/ }) })
     .click();
-  await expect(inspectorPath(page)).toHaveText(join(project, 'CLAUDE.md'));
-  await expect(line).toHaveCount(0);
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(project, 'CLAUDE.md'));
+  expect(await conventions()).toEqual([]);
   // In the Structure, the tabs whose table names the file by its pattern, without how: that is the view's.
   await page.locator('#top-view-mode button').nth(0).click();
   const structure = async (name: RegExp) =>
     page.locator('.structure-row', { hasText: name }).first().locator('.structure-open').click();
   await structure(/^AGENTS\.md/);
-  await expect(inspectorPath(page)).toHaveText(join(project, 'AGENTS.md'));
-  const all = 'Conventions: Claude Code, Codex, Cursor, Antigravity, AGENTS.md';
-  await expect(line).toHaveText(all);
-  await expect(line).toHaveAttribute('title', all);
-  await expect(line).toHaveCSS('white-space', 'nowrap');
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(project, 'AGENTS.md'));
+  expect(await conventions()).toEqual([
+    'Conventions: Claude Code, Codex, Cursor, Antigravity, AGENTS.md',
+  ]);
   // Claude Code's table names AGENTS.override.md only to say it never reads it.
   await structure(/^AGENTS\.override\.md/);
-  await expect(inspectorPath(page)).toHaveText(join(project, 'AGENTS.override.md'));
-  await expect(line).toHaveText('Conventions: Codex');
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(project, 'AGENTS.override.md'));
+  expect(await conventions()).toEqual(['Conventions: Codex']);
   // A file no table names has no line.
   await structure(/^docs/);
   await structure(/^conventions\.md/);
-  await expect(inspectorPath(page)).toHaveText(join(project, 'docs', 'conventions.md'));
-  await expect(line).toHaveCount(0);
+  await expect(inspectorPath(page)).toHaveAttribute(
+    'title',
+    join(project, 'docs', 'conventions.md'),
+  );
+  expect(await conventions()).toEqual([]);
 });
 
 test('the section titles scroll with their rows, so none covers a row', async ({ page }) => {
@@ -837,7 +847,7 @@ test('the small window: the ceiling and the cut fit or give way with their whole
 
   await harness(page, 'Claude Code').click();
   await row(page, 'start', 'MEMORY.md').click();
-  await expect(inspectorPath(page)).toHaveText(join(memory, 'MEMORY.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   await settled(page);
   const bar = await page.evaluate(() => {
     const view = document.querySelector('.context-view')!.getBoundingClientRect();
@@ -861,7 +871,7 @@ test('the small window: the ceiling and the cut fit or give way with their whole
       .locator('.context-name')
       .evaluate((item) => item.scrollWidth <= item.clientWidth),
   ).toBe(true);
-  await expect(page.locator('.inspector .convention-start')).toHaveCount(0);
+  expect((await fileFacts(page)).filter((fact) => fact.startsWith('Conventions'))).toEqual([]);
   await capture(page, 'small-inspector.png');
   // A narrower window cuts the last tab: under the pointer its name is whole in the tooltip, and a
   // whole one has none.
@@ -920,7 +930,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
   await group.getByRole('button', { name: 'Expand folder Memory · Claude Code' }).click();
   await expect(group.locator('.tree-file-row')).toHaveText(['debug.md', 'MEMORY.md', 'old.md']);
   await group.locator('.tree-file-row', { hasText: 'MEMORY.md' }).click();
-  await expect(inspectorPath(page)).toHaveText(join(memory, 'MEMORY.md'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   // The centre stays: a file outside the projects has no view of its own.
   await expect(page.locator('.context-view')).toBeVisible();
   await capture(page, 'linked-roots.png');
@@ -956,7 +966,10 @@ test('the linked roots: each base with the files the harness reads, opened in th
   });
   await group.getByRole('button', { name: 'Expand folder User · Claude Code, Cursor' }).click();
   await group.locator('.tree-file-row', { hasText: 'settings.json' }).click();
-  await expect(inspectorPath(page)).toHaveText(join(home, '.claude', 'settings.json'));
+  await expect(inspectorPath(page)).toHaveAttribute(
+    'title',
+    join(home, '.claude', 'settings.json'),
+  );
   await expect(page.locator('.inspector .listed-facts li')).toHaveText([
     'PostToolUse · Edit · prettier',
     'outputStyle: concise',
@@ -965,7 +978,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
   await capture(page, 'settings-before-permission.png');
   await group.getByRole('button', { name: 'Expand folder User · Codex, Cursor' }).click();
   await group.locator('.tree-file-row', { hasText: 'config.toml' }).click();
-  await expect(inspectorPath(page)).toHaveText(join(home, '.codex', 'config.toml'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(home, '.codex', 'config.toml'));
   await expect(page.locator('.inspector .listed-facts li')).toHaveText([
     'MCP servers: db',
     'project_root_markers: .git, .hg',
@@ -973,7 +986,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
   await expect(page.locator('.inspector .edit-button')).toHaveAttribute('aria-disabled', 'true');
   await group.getByRole('button', { name: 'Expand folder User · Cursor' }).click();
   await group.locator('.tree-file-row', { hasText: 'mcp.json' }).click();
-  await expect(inspectorPath(page)).toHaveText(join(home, '.cursor', 'mcp.json'));
+  await expect(inspectorPath(page)).toHaveAttribute('title', join(home, '.cursor', 'mcp.json'));
   await expect(page.locator('.inspector .listed-facts li')).toHaveText(['MCP servers: docs']);
   await expect(page.locator('.inspector .edit-button')).toBeVisible();
   // Nowhere on the page, in no attribute: no value of the env or of the headers.

@@ -308,6 +308,16 @@ export const countTone = (tone: Tone, n: number) =>
     : tone === 'warning'
       ? pluralPhrase(n, '{count} warning', '{count} warnings')
       : pluralPhrase(n, '{count} info', '{count} info');
+/** The tone of each line with a problem or a warning, the worse one: the number of the line takes it. */
+export function lineTones(items: Issue[]) {
+  const tones = new Map<number, 'problem' | 'warning'>();
+  for (const item of items) {
+    const tone = issueInfo(item).tone;
+    if (item.line && tone !== 'info' && (tone === 'problem' || !tones.has(item.line)))
+      tones.set(item.line, tone);
+  }
+  return tones;
+}
 /** Items of a list written as a sentence: "a", "a and b", "a, b and c". */
 export function joinList(items: string[]) {
   return items.length < 2

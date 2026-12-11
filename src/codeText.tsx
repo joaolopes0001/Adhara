@@ -1,9 +1,10 @@
 /**
- * The text of a JSON or TOML file as the editor and the inspector draw it: in two tones, the structure in
- * the muted colour and the rest in the text colour (colour is for alerts), and where a JSON text stops being
- * strict JSON. Pure, apart from the spans that `codeSpans` returns.
+ * The text of a file as the editor and the inspector draw it: the syntax roles of `src/syntax.ts` as
+ * spans, whose colour the stylesheet gives; TOML in two tones, the structure in the colour of marks; and
+ * where a JSON text stops being strict JSON. Pure, apart from the spans it returns.
  */
 import type { ReactNode } from 'react';
+import type { SyntaxSpan } from './syntax';
 
 export type CodeLanguage = 'json' | 'toml';
 /** A stretch of a line: `quiet`, the muted colour; `header`, the name of a TOML table. */
@@ -20,25 +21,6 @@ function stringEnd(line: string, at: number, quote: string, escapes: boolean) {
   let end = at + 1;
   while (end < line.length && line[end] !== quote) end += escapes && line[end] === '\\' ? 2 : 1;
   return Math.min(line.length, end + 1);
-}
-
-/** The tokens of one line of JSON: a JSON string never spans lines, so each line is read alone. */
-export function jsonLine(line: string): Token[] {
-  const tokens: Token[] = [];
-  for (let at = 0; at < line.length; ) {
-    const char = line[at];
-    if (char === '"') {
-      const end = stringEnd(line, at, '"', true);
-      tokens.push({ from: at, to: at + 1, kind: 'quiet' });
-      if (end - 1 > at && line[end - 1] === '"')
-        tokens.push({ from: end - 1, to: end, kind: 'quiet' });
-      at = end;
-    } else {
-      if ('{}[],:'.includes(char)) tokens.push({ from: at, to: at + 1, kind: 'quiet' });
-      at++;
-    }
-  }
-  return tokens;
 }
 
 /** The tokens of each line of a TOML text: comments, table headers, keys and strings (multi-line too). */
@@ -194,47 +176,105 @@ export function jsonError(text: string): JsonError | null {
   }
 }
 
-/** The spans of a line: its tokens (in order), and the place where it stops being JSON underlined. */
-export function codeSpans(line: string, tokens: Token[], error?: number): ReactNode[] {
-  const wrong = error !== undefined ? [error, Math.min(line.length, error + 1)] : undefined;
-  const cuts = [
-    0,
-    line.length,
-    ...tokens.flatMap((token) => [token.from, token.to]),
-    ...(wrong ?? []),
-  ];
-  const points = [...new Set(cuts)].filter((cut) => cut <= line.length).sort((a, b) => a - b);
+/** The spans of a line of TOML: its tokens, in order. */
+export function codeSpans(line: string, tokens: Token[]): ReactNode[] {
   const parts: ReactNode[] = [];
+  let at = 0;
+  for (const token of tokens) {
+    const from = Math.max(at, token.from);
+    if (token.to <= from) continue;
+    if (from > at) parts.push(line.slice(at, from));
+    parts.push(
+      <span key={from} className={`code-${token.kind}`}>
+        {line.slice(from, token.to)}
+      </span>,
+    );
+    at = token.to;
+  }
+  if (at < line.length) parts.push(line.slice(at));
+  return parts;
+}
+
+/** A range of a line to highlight (an observation's target), as start and end offsets. */
+export type LineMark = readonly [number, number];
+
+/**
+ * The nodes of a line drawn from its syntax spans. A mark goes over the roles: one `mark` element holds
+ * the role spans inside it, and the place where the text stops being JSON is underlined within them. Only
+ * `<span>` and class names, never a change of size, spacing or font, so the text stays where the field's
+ * own text is. No character is lost or repeated (but an error past the end adds one underlined space).
+ */
+export function syntaxNodes(
+  line: string,
+  spans: readonly SyntaxSpan[],
+  options: { marks?: readonly LineMark[]; error?: number } = {},
+): ReactNode[] {
+  const { marks = [], error } = options;
+  const size = line.length;
+  const clamp = (at: number) => Math.min(size, Math.max(0, at));
+  const cuts = new Set([0, size]);
+  for (const span of spans) {
+    cuts.add(clamp(span.from));
+    cuts.add(clamp(span.to));
+  }
+  for (const [from, to] of marks) {
+    cuts.add(clamp(from));
+    cuts.add(clamp(to));
+  }
+  if (error !== undefined) {
+    cuts.add(clamp(error));
+    cuts.add(clamp(error + 1));
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  // Each piece of the line with the mark it falls in (-1 for none); runs of one mark go into one element.
+  const pieces: { node: ReactNode; mark: number; from: number }[] = [];
   let next = 0;
   for (let index = 0; index + 1 < points.length; index++) {
     const [from, to] = [points[index], points[index + 1]];
-    while (next < tokens.length && tokens[next].to <= from) next++;
-    const token = tokens[next];
-    const kind = token && token.from <= from && to <= token.to ? token.kind : undefined;
-    const text = line.slice(from, to);
-    const styled = kind ? (
-      <span key={from} className={`code-${kind}`}>
-        {text}
-      </span>
-    ) : (
-      text
-    );
-    parts.push(
-      wrong && from === wrong[0] ? (
+    while (next < spans.length && spans[next].to <= from) next++;
+    const span = spans[next];
+    const roles = span && span.from <= from && to <= span.to ? span.roles : '';
+    let node: ReactNode = line.slice(from, to);
+    if (roles)
+      node = (
+        <span
+          key={from}
+          className={roles
+            .split(' ')
+            .map((role) => `syn-${role}`)
+            .join(' ')}
+        >
+          {node}
+        </span>
+      );
+    if (error !== undefined && from === error && from < size)
+      node = (
         <u key={`e${from}`} className="code-error">
-          {styled}
+          {node}
         </u>
-      ) : (
-        styled
-      ),
-    );
+      );
+    const mark = marks.findIndex(([start, end]) => start <= from && to <= end);
+    pieces.push({ node, mark, from });
   }
-  // Past the end of the line (a missing value or bracket): a space, underlined.
-  if (wrong && wrong[0] >= line.length)
-    parts.push(
+  const out: ReactNode[] = [];
+  for (let index = 0; index < pieces.length; ) {
+    const { mark, from } = pieces[index];
+    let end = index + 1;
+    while (end < pieces.length && mark >= 0 && pieces[end].mark === mark) end++;
+    if (mark < 0) out.push(pieces[index].node);
+    else
+      out.push(
+        <mark className="line-target" key={`m${from}`}>
+          {pieces.slice(index, end).map((piece) => piece.node)}
+        </mark>,
+      );
+    index = end;
+  }
+  if (error !== undefined && error >= size)
+    out.push(
       <u key="end" className="code-error">
         {' '}
       </u>,
     );
-  return parts;
+  return out;
 }

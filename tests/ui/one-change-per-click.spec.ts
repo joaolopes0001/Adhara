@@ -19,6 +19,14 @@ import { runMoreAction, runProjectsAction } from './more-menu';
 // the file is already the selection) opens the inspector. A new selection keeps the mode of its view.
 // Panels, menus and the map move briefly (none with reduced motion), and the line of an observation or
 // an evidence marks where its destination is written.
+/** The text of a line before its mark, without the line number (the syntax splits it in pieces). */
+const textBefore = (mark: Element) => {
+  const row = mark.closest('[data-line]')!;
+  const range = document.createRange();
+  range.setStartAfter(row.querySelector(':scope > span')!);
+  range.setEndBefore(mark);
+  return range.toString();
+};
 const long = Array.from({ length: 2000 }, (_, index) =>
   index === 1499 ? 'Veja [Longe](longe-ausente.md) aqui.' : `Linha ${index + 1}`,
 ).join('\n');
@@ -497,7 +505,7 @@ test.describe('one change per click', () => {
       .locator('[data-slot="marker"] .observation-marker')
       .click();
     await inspecting(page, 'AGENTS.md');
-    await expect(page.locator('.inspector .file-observations')).toBeVisible();
+    await expect(page.locator('.inspector .observations-popover')).toBeVisible();
     // The marker of the tree, in a map, on a file that is not the selection.
     await mapOf(page, guia);
     await close(page);
@@ -506,14 +514,14 @@ test.describe('one change per click', () => {
       .locator('.observation-marker')
       .click();
     await inspecting(page, 'AGENTS.md');
-    await expect(page.locator('.inspector .file-observations')).toBeVisible();
+    await expect(page.locator('.inspector .observations-popover')).toBeVisible();
     // The badge of a tile that is not the selection.
     await treeItem(page, guia).click();
     await expect(location(page)).toHaveText('guia.md');
     await close(page);
     await tile(page, agents).locator('button.tile-observations').click();
     await inspecting(page, 'AGENTS.md');
-    await expect(page.locator('.inspector .file-observations')).toBeVisible();
+    await expect(page.locator('.inspector .observations-popover')).toBeVisible();
     // A line of the Auditoria.
     await treeItem(page, guia).click();
     await close(page);
@@ -730,9 +738,7 @@ test.describe('one change per click', () => {
     await expect(mark).toHaveCount(1);
     await expect(mark).toHaveText('ausente.md');
     // The occurrence of the reference: the destination of the link, after "](".
-    expect(
-      await mark.evaluate((element) => element.previousSibling?.textContent?.endsWith('](')),
-    ).toBe(true);
+    expect(await mark.evaluate(textBefore)).toBe('E também [Ausente](');
     // Weight, underline and outline, at least 3:1 against the highlighted line, in both themes.
     for (const next of ['claro', 'escuro']) {
       const style = await mark.evaluate((element) => {
@@ -809,11 +815,7 @@ test.describe('one change per click', () => {
       .click();
     await expect(line).toHaveAttribute('data-line', '2');
     await expect(line.locator('mark.line-target')).toHaveCount(1);
-    expect(
-      await line
-        .locator('mark.line-target')
-        .evaluate((element) => element.previousSibling?.textContent),
-    ).toBe('[ausente-duplo.md](');
+    expect(await line.locator('mark.line-target').evaluate(textBefore)).toBe('[ausente-duplo.md](');
     await auditRow(page, /^nada-duplo\.md/)
       .locator('.file-observation-line')
       .click();

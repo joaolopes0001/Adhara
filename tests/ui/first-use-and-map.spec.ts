@@ -176,7 +176,7 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
   // "Definir como A/B", in the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.inspector h2')).toHaveText('runbook.md');
   await expect(page.locator('.file-details')).toHaveCount(0);
-  await expect(page.locator('.inspector .endpoint-more')).toBeVisible();
+  await expect(page.locator('.inspector .inspector-more')).toBeVisible();
   await setAs(page, 'B');
   await expect(page.getByLabel('Arquivo de destino B')).toHaveValue(
     'pacote/servicos/pagamentos/runbook.md',

@@ -95,7 +95,8 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   const inspector = page.getByRole('separator', { name: 'Largura do inspetor' });
   await inspector.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(inspector).toHaveAttribute('aria-valuenow', '400');
+  // From the 580 px it opens at, 20 px wider.
+  await expect(inspector).toHaveAttribute('aria-valuenow', '600');
   await runMoreAction(page, 'Recolher explorador');
   await expect(page.locator('.explorer')).toBeHidden();
   await runMoreAction(page, 'Recolher inspetor');

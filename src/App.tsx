@@ -54,6 +54,7 @@ import {
   bounds,
   defaultBottomHeight,
   defaultBottomHeightCss,
+  defaults,
   explorerRoom,
   inspectorMax,
   paneMinHeight,
@@ -111,17 +112,20 @@ import HomeList from './HomeList';
 import { HelpDialog, projectExclusions } from './Help';
 import { Tour, useTour } from './Tour';
 import { notEditable, observationKey, targetRanges } from './editing';
-import { codeLanguage, codeSpans, jsonLine, tomlLines } from './codeText';
+import { codeLanguage, codeSpans, syntaxNodes, tomlLines } from './codeText';
+import { Highlighter, syntaxLanguage } from './syntax';
 import { configFacts, conventionsText, cutLines, shownContext, withheldText } from './context';
 import {
   EditButton,
   EditingDialogs,
   EditorSlot,
+  ReadBand,
   StaleNotice,
   cursorText,
   editingStatus,
   heldEditorLine,
   holdReadOnlyPlace,
+  motiveOf,
   restoreReadOnlyPlace,
   useEditing,
 } from './FileEditor';
@@ -156,6 +160,7 @@ import {
   projectPath,
   showsMarker,
   countTone,
+  lineTones,
 } from './observations';
 import type { Tone } from './observations';
 import {
@@ -276,6 +281,7 @@ const SourcePreview = memo(function SourcePreview({
   target = '',
   syntax = '',
   cut = null,
+  tones,
 }: {
   path: string;
   text: string;
@@ -283,15 +289,25 @@ const SourcePreview = memo(function SourcePreview({
   target?: string;
   syntax?: string;
   cut?: { from: number; to: number } | null;
+  /** The lines with a problem or a warning: their number takes its tone. */
+  tones?: Map<number, 'problem' | 'warning'>;
 }) {
   const { t } = useI18n();
   const partialPreview = t(
     'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.',
   );
   const lines = useMemo(() => text.split('\n'), [text]);
-  // JSON and TOML in two tones; a TOML string may span lines, so its tokens are read whole.
-  const language = codeLanguage(path);
-  const toml = useMemo(() => (language === 'toml' ? tomlLines(text) : undefined), [language, text]);
+  // Markdown and JSON by their syntax roles, read from the whole text (a fenced block or a comment spans
+  // lines); TOML in two tones, its tokens also read whole.
+  const language = syntaxLanguage(path);
+  const spans = useMemo(
+    () => (language ? new Highlighter(language).lines(text) : undefined),
+    [language, text],
+  );
+  const toml = useMemo(
+    () => (codeLanguage(path) === 'toml' ? tomlLines(text) : undefined),
+    [path, text],
+  );
   // The editor takes this text's place and gives it back with the line in view at the same top.
   const code = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => {
@@ -339,7 +355,7 @@ const SourcePreview = memo(function SourcePreview({
       )}
       {/* The column of the numbers is as wide as the largest number of the file (editor.css). */}
       <pre
-        className="source-code"
+        className={language === 'markdown' ? 'source-code is-prose' : 'source-code'}
         ref={code}
         style={{ '--line-digits': String(lines.length).length } as CSSProperties}
       >
@@ -366,13 +382,19 @@ const SourcePreview = memo(function SourcePreview({
                     .join(' ') || undefined
                 }
               >
-                <span>{number}</span>
+                <span className={tones?.has(number) ? `tone-${tones.get(number)}` : undefined}>
+                  {number}
+                </span>
                 <code>
-                  {ranges.length
-                    ? markedText(text, ranges)
-                    : language && text
-                      ? codeSpans(text, toml ? toml[number - 1] : jsonLine(text))
-                      : text || ' '}
+                  {!text
+                    ? ' '
+                    : spans
+                      ? syntaxNodes(text, spans[number - 1] ?? [], { marks: ranges })
+                      : ranges.length
+                        ? markedText(text, ranges)
+                        : toml
+                          ? codeSpans(text, toml[number - 1])
+                          : text}
                 </code>
               </div>
             </Fragment>
@@ -761,9 +783,11 @@ export default function App() {
   const [auditReveal, setAuditReveal] = useState('');
   // Class filter above the tree: it filters the tree and the Structure, never the map or the model.
   const [classFilter, setClassFilter] = useState<ClassFilter>(noClassFilter);
-  // Observations of the inspector: the whole list hidden under its summary (until shown again or opened
-  // by a marker), and the occurrence whose facts are open.
+  // Observations of the inspector: a folder's whole list hidden under its summary (until shown again or
+  // opened by a marker); the file whose list is open over its text (by its count, or a marker); and the
+  // occurrence whose facts are open.
   const [observationsHidden, setObservationsHidden] = useState(false);
+  const [observationsFor, setObservationsFor] = useState('');
   const [occurrence, setOccurrence] = useState('');
   const [relationLimit, setRelationLimit] = useState(100);
   const [evidenceScope, setEvidenceScope] = useState('');
@@ -1074,19 +1098,6 @@ export default function App() {
   // Inventoried, but its text is never read for references (a script, an image, a file without extension).
   const unanalyzed = !!node && isFile(node) && node.kind !== 'symlink' && !node.analysis;
   const activeEdge = useMemo(() => model?.edges.find((e) => e.id === edgeId), [model, edgeId]);
-  const openedObservation = useMemo(
-    () =>
-      observation &&
-      !activeEdge &&
-      observation.node === selected &&
-      observation.line === sourceLine &&
-      sourceLine > 0
-        ? [...(model?.issues || []), ...(model?.signals || [])].find(
-            (item) => item.id === observation.id,
-          )
-        : undefined,
-    [model, observation, activeEdge, selected, sourceLine],
-  );
   const evidence = activeEdge ? [activeEdge] : relevantEdges.filter((e) => e.kind !== 'scope');
   const highlightedLine = activeEdge?.line || sourceLine;
   // The destination marked on the highlighted line: the one the evidence wrote, or the one of the
@@ -1126,12 +1137,10 @@ export default function App() {
       ? observations.get(sourcePath)?.find((item) => item.id === observation.id)
       : undefined;
   /*
-   * While a file is edited, and after, until another file is selected, its observations above the text keep
-   * their place and height: the list taken when the editor opened, each one with what the reading says of
-   * it now; one a save resolved stays, marked "resolved", and new ones wait for "refresh list". The band of
-   * the evidence or observation at the highlighted line likewise keeps its height when a save takes away
-   * what it named. Only a gesture in them (a group, Hide, "refresh list", Clear highlight, a mark) or
-   * another file changes their height.
+   * While a file is edited, and after, until another file is selected, its list of observations keeps its
+   * lines: the list taken when the editor opened, each one with what the reading says of it now; one a
+   * save resolved stays, marked "resolved", and new ones wait for "refresh list". Only a gesture in it
+   * ("refresh list", a mark) or another file takes it again.
    */
   const [frozen, setFrozen] = useState<{ id: string; items: Issue[]; marked: Issue[] }>();
   useLayoutEffect(() => {
@@ -1143,58 +1152,175 @@ export default function App() {
         marked: settledObservations.get(selected) ?? NO_ISSUES,
       });
   }, [editingFile, selected, frozen]);
-  type Band =
-    | { kind: 'evidence'; own: boolean; source: string; target: string; line: number }
-    | { kind: 'observation'; line: number };
-  const bandMemory = useRef<Band & { id: string; height: number }>(undefined);
-  const bandRef = (band: Band) => (element: HTMLElement | null) => {
-    if (element)
-      bandMemory.current = {
-        ...band,
-        id: selected,
-        height: element.getBoundingClientRect().height,
-      };
-  };
-  // A band that left without the file being frozen (another highlight, the same file chosen again) is
-  // not kept.
-  const liveBand = !!activeEdge || !!openedObservation;
-  useLayoutEffect(() => {
-    if (!liveBand && frozen?.id !== selected) bandMemory.current = undefined;
-  });
-  const frozenBand =
-    frozen?.id === selected && bandMemory.current?.id === selected ? bandMemory.current : undefined;
-  const heldBand =
-    frozenBand && !activeEdge && !openedObservation && inspectorTab === 'source'
-      ? {
-          ...frozenBand,
-          resolved: (() => {
-            const opened =
-              observation?.node === selected && observation.line === frozenBand.line
-                ? frozen?.items.find((item) => item.id === observation.id)
-                : undefined;
-            return (
-              !!opened &&
-              !(observations.get(selected) ?? []).some(
-                (item) => observationKey(item) === observationKey(opened),
-              )
-            );
-          })(),
-        }
-      : undefined;
-  // The kept band says that its line changed ("· changed") only where that fits in the height it had;
-  // else it keeps its words as they were.
-  const heldBox = useRef<HTMLDivElement>(null);
-  const [heldShort, setHeldShort] = useState<object>();
-  useLayoutEffect(() => {
-    const box = heldBox.current;
-    const kept = bandMemory.current;
-    if (box && kept && heldShort !== kept && box.getBoundingClientRect().height > kept.height + 0.5)
-      setHeldShort(kept);
-  });
   const evidenceText = (source: string, target: string, line: number) =>
     line > 0
       ? t('Evidence of {source} → {target} · line {line}', { source, target, line: String(line) })
       : t('Evidence of {source} → {target}', { source, target });
+  // The list of the selected file's observations, open over its text (by the count on the name line, or a
+  // marker): Esc, a click outside it, the count again or a line chosen in it closes it.
+  const listOpen = !!selected && observationsFor === selected;
+  const countRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /*
+   * The count says its words ("2 problems · 1 info") only when the name and what the file is fit whole
+   * beside them; otherwise only the numbers, each in its tone, with the words in its name. The two forms
+   * are measured in a hidden copy; the room they share with the name is the same in both, since the name
+   * takes what the count leaves.
+   */
+  const [countShort, setCountShort] = useState(false);
+  const [head, setHead] = useState<HTMLDivElement | null>(null);
+  const fitCount = useCallback(() => {
+    const id = head?.querySelector<HTMLElement>('.inspector-head-id');
+    const name = head?.querySelector<HTMLElement>('h2');
+    const meta = head?.querySelector<HTMLElement>('.inspector-meta');
+    const count = countRef.current;
+    const full = head?.querySelector<HTMLElement>(
+      '.observations-open-measure > [data-form="full"]',
+    );
+    if (!id || !name || !count || !full) return setCountShort(false);
+    const room = id.clientWidth + count.offsetWidth;
+    const facts = meta && !meta.hidden && meta.scrollWidth > 0 ? meta.scrollWidth + 8 : 0;
+    setCountShort(name.scrollWidth + facts + full.offsetWidth > room + 0.5);
+  }, [head]);
+  // Again when the file, its observations, what the line says of it or the width change.
+  useLayoutEffect(fitCount, [fitCount, selected, observations, inspectorWidth, content, copied]);
+  useEffect(() => {
+    if (!head) return;
+    const observer = new ResizeObserver(() => fitCount());
+    observer.observe(head);
+    void document.fonts?.ready.then(() => fitCount());
+    return () => observer.disconnect();
+  }, [head, fitCount]);
+  const closeObservations = (focus: 'now' | 'kept' | false = false) => {
+    setObservationsFor('');
+    if (focus === 'now') countRef.current?.focus();
+    // A line chosen in it: the focus that left with the list comes back to the count, unless the editor
+    // took it.
+    else if (focus === 'kept')
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          countRef.current?.focus({ preventScroll: true });
+      });
+  };
+  useEffect(() => {
+    if (!listOpen) return;
+    const away = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (
+        listRef.current?.contains(target) ||
+        countRef.current?.contains(target) ||
+        target.closest?.('.dock-menu, .modal-shade, [role="dialog"]')
+      )
+        return;
+      setObservationsFor('');
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [listOpen]);
+  // The observation named in the foot line: the list opens with its facts.
+  const openListAt = useCallback(
+    (key: string) => {
+      const item = observations.get(sourcePath)?.find((each) => observationKey(each) === key);
+      if (item) setOccurrence(item.id);
+      setObservationsFor(selected);
+    },
+    [observations, sourcePath, selected],
+  );
+  // What the foot line says of the highlighted line: the observation opened at it, else the evidence it
+  // shows, else only its way out (a line whose observation a save or a later reading took away).
+  const band =
+    inspectorTab === 'source' && sourcePath && (openedIssue || activeEdge || sourceLine > 0)
+      ? {
+          issue: openedIssue,
+          evidence:
+            !openedIssue && activeEdge
+              ? evidenceText(
+                  nodeMap.get(activeEdge.source)?.name || activeEdge.source,
+                  nodeMap.get(activeEdge.target)?.name || activeEdge.target,
+                  activeEdge.line > 0 ? highlightedLine : 0,
+                )
+              : undefined,
+          out:
+            activeEdge && activeEdge.origin !== selected
+              ? t('Back to the file')
+              : t('Clear highlight'),
+        }
+      : undefined;
+  const clearHighlight = useCallback(() => {
+    setEdgeId('');
+    setSourceLine(0);
+  }, []);
+  const editorBand = useMemo(
+    () => band && { what: band.evidence, out: band.out, onOut: clearHighlight },
+    [!!band, band?.evidence, band?.out, clearHighlight],
+  );
+  // The numbers of the lines with a problem or a warning, in its tone.
+  const sourceTones = useMemo(
+    () => lineTones(observations.get(sourcePath) ?? NO_ISSUES),
+    [observations, sourcePath],
+  );
+  /**
+   * What the name line says of a file after its name (the class, the lines, a state other than found,
+   * how it was read), and the facts of its "…": what a narrow line leaves out, how it was read, the tabs
+   * whose table names it and the name it declares.
+   */
+  function fileFacts(file: FileNode) {
+    const kind = file.kind !== 'file' ? kinds[file.kind] : '';
+    const lines = file.lines ? i18nPlural(file.lines, '{count} line', '{count} lines') : '';
+    const status =
+      file.status !== 'resolved' && file.kind !== 'symlink' ? statuses[file.status] : '';
+    // A file kept out by its size or a read failure: its observation says so.
+    const read =
+      file.analysis === 'partial'
+        ? t('partly read: JSON depth limit')
+        : file.analysis === 'skipped' &&
+            file.skippedBy !== 'size' &&
+            file.skippedBy !== 'unreadable'
+          ? t('not read: text limit of the scan')
+          : '';
+    const preview =
+      content?.path === file.path && content.truncated ? t('preview limited to 1 MiB') : '';
+    // A narrow line leaves out the lines first (below 520 px), then the class (below 430 px).
+    const withClass = inspectorWidth >= 430;
+    const withLines = inspectorWidth >= 520;
+    const parts = [
+      withClass && kind && <span className={`type-label ${file.kind}`}>{kind}</span>,
+      withLines && lines && <span className="file-lines">{lines}</span>,
+      status && <span className="file-status">{status}</span>,
+      read && <span className="inspector-read tone-warning">{read}</span>,
+      preview && <span className="inspector-read">{preview}</span>,
+    ].filter(Boolean);
+    // Outside the Context view, the tabs whose table names the file, without how: that takes the folder,
+    // the masks and the settings, which only the view answers. In the view, its row already says it.
+    const conventions = sessionShown === undefined ? conventionsText(model, file.id) : '';
+    const declared =
+      file.declaredName &&
+      file.declaredName !== file.name &&
+      file.declaredName !== file.name.replace(/\.[^.]+$/, '')
+        ? file.declaredName
+        : '';
+    const left = [!withClass && kind, !withLines && lines].filter(Boolean).join(' · ');
+    return {
+      shown: parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && ' · '}
+          {part}
+        </Fragment>
+      )),
+      menu: [
+        left && { label: left },
+        read && { label: read, tone: 'warning' as const },
+        preview && { label: preview },
+        conventions && { label: conventions },
+        declared && {
+          label: `${t('Declared name:')} ${declared}`,
+          title: t(
+            'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it',
+          ),
+        },
+      ].filter((fact) => !!fact),
+    };
+  }
 
   useEffect(() => {
     setNote(drafts[selected] ?? model?.notes[selected] ?? '');
@@ -1661,6 +1787,7 @@ export default function App() {
     if (nodeMap.get(id)?.kind === 'directory') overview(id);
     else select(id);
     setObservationsHidden(false);
+    setObservationsFor(id);
     setInspectorTab('source');
     show('inspector', true);
   }
@@ -1690,7 +1817,8 @@ export default function App() {
     if (!limit) return t('({cause}: see the observation below).', { cause: unreadableWords });
     return t('({cause} and item limit; see the observation below).', { cause: unreadableWords });
   }
-  function observationBlock(id: string) {
+  /** The observations of an item as its list shows them: frozen while the file is edited. */
+  function observationView(id: string) {
     const live = observations.get(id) ?? NO_ISSUES;
     const liveMarked = settledObservations.get(id) ?? NO_ISSUES;
     // Frozen while the file is edited (see `frozen`): each one as the reading says it now, in its place.
@@ -1714,8 +1842,16 @@ export default function App() {
             };
           })()
         : undefined;
-    const items = view?.items ?? live;
-    const marked = view?.marked ?? liveMarked;
+    return {
+      items: view?.items ?? live,
+      marked: view?.marked ?? liveMarked,
+      resolved: view?.resolved,
+      fresh: view?.fresh ?? 0,
+    };
+  }
+  /** The list of an item's observations: in a folder's overview, or over the text of a file. */
+  function observationBlock(id: string, over = false) {
+    const { items, marked, resolved, fresh } = observationView(id);
     if (!model || (!items.length && !marked.length)) return null;
     // Same wording as the audit ("… in folder/file.md:7"), so names never collide with "line N".
     const subject = (item: Issue) => {
@@ -1734,17 +1870,21 @@ export default function App() {
         key={`observations\n${id}`}
         items={items}
         marked={marked}
-        hidden={observationsHidden}
-        onHidden={setObservationsHidden}
+        hidden={over ? false : observationsHidden}
+        onHidden={over ? undefined : setObservationsHidden}
         openId={occurrence}
         onOpen={setOccurrence}
         diagnoseItem={(item) => diagnose(model, item, observationEdge(model, item))}
         version={nodeMap.get(id)?.sha256}
         withheld={withheldText(nodeMap.get(id))}
         onSelect={selectAny}
-        onLine={openObservation}
-        resolved={view?.resolved}
-        fresh={view?.fresh ?? 0}
+        onLine={(item) => {
+          // The line is what was asked for: the list over the text closes.
+          if (over) closeObservations('kept');
+          openObservation(item);
+        }}
+        resolved={resolved}
+        fresh={fresh}
         onRefresh={() => setFrozen(undefined)}
         expected={{
           can: (item) => !!item.key && !!rootOf(item),
@@ -2973,7 +3113,7 @@ export default function App() {
                     value={inspectorWidth}
                     min={bounds.inspectorWidth[0]}
                     max={inspectorLimit}
-                    reset={Math.min(380, inspectorLimit)}
+                    reset={Math.min(defaults.inspectorWidth, inspectorLimit)}
                     onChange={(inspectorWidth) =>
                       setLayout((previous) => ({ ...previous, inspectorWidth }))
                     }
@@ -2988,14 +3128,17 @@ export default function App() {
                       inspectorPanel.done();
                   }}
                 >
-                  <button
-                    className="icon-button inspector-close"
-                    aria-label={t('Hide inspector', { context: 'close' })}
-                    title={t('Hide inspector')}
-                    onClick={() => showPanel('inspector', false)}
-                  >
-                    <X size={14} />
-                  </button>
+                  {/* A file has its × on its name line. */}
+                  {(isDirectory || !node) && (
+                    <button
+                      className="icon-button inspector-close"
+                      aria-label={t('Hide inspector', { context: 'close' })}
+                      title={t('Hide inspector')}
+                      onClick={() => showPanel('inspector', false)}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
                   {isDirectory ? (
                     <div className="directory-overview">
                       <FolderOpen size={24} />
@@ -3039,81 +3182,103 @@ export default function App() {
                     </div>
                   ) : node ? (
                     <>
-                      <div className="inspector-identity">
-                        <div className="inspector-name">
-                          <h2>
-                            <FileText size={16} />
-                            <span className="inspector-title">{breakableName(node.name)}</span>
+                      {/* One line above the text: the name and what the file is, then what is done with it
+                          (its observations, Edit or Save, the "…" and ×). The path and the facts that do not
+                          change are in the "…". */}
+                      <div
+                        className="inspector-head"
+                        data-fresh={freshRow || undefined}
+                        ref={setHead}
+                      >
+                        <div className="inspector-head-id">
+                          <h2 title={node.path}>
+                            <span className="inspector-title">{node.name}</span>
                           </h2>
-                          {node.kind !== 'file' && (
-                            <span className={`type-label ${node.kind}`}>{kinds[node.kind]}</span>
-                          )}
-                          {node.lines ? (
-                            <span className="file-lines">
-                              {i18nPlural(node.lines, '{count} line', '{count} lines')}
-                            </span>
-                          ) : null}
-                          {node.status !== 'resolved' && node.kind !== 'symlink' && (
-                            <span className="file-status">{statuses[node.status]}</span>
-                          )}
-                        </div>
-                        {node.declaredName &&
-                          node.declaredName !== node.name &&
-                          node.declaredName !== node.name.replace(/\.[^.]+$/, '') && (
-                            <p
-                              className="declared-name"
-                              title={t(
-                                'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it',
-                              )}
-                            >
-                              {t('Declared name:')} <code>{node.declaredName}</code>
-                            </p>
-                          )}
-                        {(() => {
-                          // Outside the Context view, the tabs whose table names the file, without how: that
-                          // takes the folder, the masks and the settings, which only the view answers. In the
-                          // view, its row already says it.
-                          if (sessionShown !== undefined) return null;
-                          const conventions = conventionsText(model, node.id);
-                          return conventions ? (
-                            <p className="convention-start" title={conventions}>
-                              {conventions}
-                            </p>
-                          ) : null;
-                        })()}
-                        <button
-                          className="copy-path"
-                          title={node.path}
-                          aria-label={t('Copy absolute path: {path}', { path: node.path })}
-                          onClick={() =>
-                            navigator.clipboard
-                              .writeText(node.path)
-                              .then(() => setCopied(true))
-                              .catch(() => setCopyFailed(true))
-                          }
-                        >
-                          {/* Cut at the start, so the end of the path (the file) stays visible. */}
-                          <span className="copy-path-text">
-                            <code>{node.path}</code>
+                          <span className="inspector-meta" hidden={copied}>
+                            {fileFacts(node).shown}
                           </span>
-                          {copied ? <Check size={13} /> : <Copy size={13} />}
-                        </button>
-                        {copied && <p role="status">{t('Path copied')}</p>}
-                        {/* A file kept out by its size or a read failure: its observation says so. */}
-                        {(node.analysis === 'partial' ||
-                          (node.analysis === 'skipped' &&
-                            node.skippedBy !== 'size' &&
-                            node.skippedBy !== 'unreadable')) && (
-                          <p className="analysis-note">
-                            {node.analysis === 'partial'
-                              ? t('partly read: JSON depth limit')
-                              : t('not read: text limit of the scan')}
-                          </p>
-                        )}
-                        {content?.path === sourcePath && content.truncated && (
-                          <p className="preview-note">{t('preview limited to 1 MiB')}</p>
-                        )}
-                        <div className="endpoint-actions" data-fresh={freshRow || undefined}>
+                          <span className="inspector-copied" role="status">
+                            {copied ? t('Path copied') : ''}
+                          </span>
+                        </div>
+                        {(() => {
+                          const { items, marked, resolved } = observationView(node.id);
+                          if (!items.length && !marked.length) return null;
+                          // Each tone in the list, counted without what a save resolved: the count stays in
+                          // place while the list is kept.
+                          const left = items.filter((item) => !resolved?.has(item.id));
+                          const tones = (['problem', 'warning', 'info'] as Tone[]).filter((tone) =>
+                            items.some((item) => issueInfo(item).tone === tone),
+                          );
+                          const counted = (tone: Tone) =>
+                            left.filter((item) => issueInfo(item).tone === tone).length;
+                          const form = (short: boolean) =>
+                            tones.length
+                              ? tones.map((tone, index) => (
+                                  <Fragment key={tone}>
+                                    {index > 0 && ' · '}
+                                    <span className={`tone-${tone}`}>
+                                      {short ? counted(tone) : countTone(tone, counted(tone))}
+                                    </span>
+                                  </Fragment>
+                                ))
+                              : i18nPlural(marked.length, '{count} expected', '{count} expected');
+                          const words = tones.length
+                            ? tones.map((tone) => countTone(tone, counted(tone))).join(' · ')
+                            : undefined;
+                          const short = countShort && tones.length > 0;
+                          return (
+                            <>
+                              <button
+                                ref={countRef}
+                                className="observations-open"
+                                aria-label={short ? words : undefined}
+                                aria-expanded={listOpen}
+                                aria-controls={listOpen ? 'inspector-observations' : undefined}
+                                title={
+                                  listOpen
+                                    ? t('Hide file observations')
+                                    : t('Show file observations')
+                                }
+                                onClick={() =>
+                                  listOpen ? closeObservations() : setObservationsFor(node.id)
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Escape' && listOpen) {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    closeObservations();
+                                  }
+                                }}
+                              >
+                                {form(short)}
+                              </button>
+                              {/* The form with the words, measured out of the line. */}
+                              <span className="observations-open-measure" aria-hidden="true">
+                                <span data-form="full">{form(false)}</span>
+                              </span>
+                              {listOpen && (
+                                <div
+                                  id="inspector-observations"
+                                  className="observations-popover"
+                                  ref={listRef}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Escape') {
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      closeObservations('now');
+                                    }
+                                  }}
+                                >
+                                  {observationBlock(node.id, true)}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+                        {/* Edit and Save in one box as wide as the wider word, so that nothing on the line
+                            moves when one takes the other's place. */}
+                        <span className="inspector-edit">
                           <EditButton
                             editing={editing}
                             node={node}
@@ -3127,156 +3292,73 @@ export default function App() {
                               }
                             }}
                           />
-                          {/* Used now and then, so in a menu: the line of the file's actions stays one button. */}
-                          {!editingFile && (
-                            <MenuButton
-                              id="inspector-trace-menu"
-                              className="endpoint-more"
-                              label={t('More actions for {name}', { name: node.name })}
-                              title={t('Set as A or B of the Trace')}
-                              icon={MoreHorizontal}
-                              hideLabel
-                              align="left"
-                              actions={[
-                                {
-                                  label: t('Set as <b>A</b>'),
-                                  title: t('Use this file as source A of the Trace'),
-                                  onSelect: () => {
-                                    fillField('start', selected);
-                                    setStartProblem(undefined);
-                                    setTrace(null);
-                                    openTool('trace');
-                                  },
-                                },
-                                {
-                                  label: t('Set as <b>B</b>'),
-                                  title: t('Use this file as target B of the Trace'),
-                                  onSelect: () => {
-                                    fillField('end', selected);
-                                    setEndProblem(undefined);
-                                    setTrace(null);
-                                    openTool('trace');
-                                  },
-                                },
-                              ]}
-                            />
-                          )}
-                        </div>
-                      </div>
-                      <div className="small-tabs inspector-tabs" aria-label={t('File details')}>
+                          <span className="inspector-edit-size" aria-hidden="true">
+                            <span>{t('Edit')}</span>
+                            <span>{t('Save')}</span>
+                          </span>
+                        </span>
+                        <MenuButton
+                          id="inspector-file-menu"
+                          className="inspector-more"
+                          label={t('More actions for {name}', { name: node.name })}
+                          title={t('More actions for {name}', { name: node.name })}
+                          icon={MoreHorizontal}
+                          hideLabel
+                          actions={[
+                            {
+                              label: t('Copy path'),
+                              icon: Copy,
+                              detail: node.path,
+                              title: t('Copy absolute path: {path}', { path: node.path }),
+                              onSelect: () =>
+                                void navigator.clipboard
+                                  .writeText(node.path)
+                                  .then(() => setCopied(true))
+                                  .catch(() => setCopyFailed(true)),
+                            },
+                            {
+                              label: t('Set as <b>A</b>'),
+                              title: t('Use this file as source A of the Trace'),
+                              onSelect: () => {
+                                fillField('start', selected);
+                                setStartProblem(undefined);
+                                setTrace(null);
+                                openTool('trace');
+                              },
+                            },
+                            {
+                              label: t('Set as <b>B</b>'),
+                              title: t('Use this file as target B of the Trace'),
+                              onSelect: () => {
+                                fillField('end', selected);
+                                setEndProblem(undefined);
+                                setTrace(null);
+                                openTool('trace');
+                              },
+                            },
+                            ...fileFacts(node).menu.map((fact, index) => ({
+                              ...fact,
+                              info: true,
+                              separator: index === 0,
+                              onSelect: () => {},
+                            })),
+                          ]}
+                        />
                         <button
-                          className={inspectorTab === 'source' ? 'active' : ''}
-                          onClick={() => setInspectorTab('source')}
+                          className="icon-button inspector-close"
+                          aria-label={t('Hide inspector', { context: 'close' })}
+                          title={t('Hide inspector')}
+                          onClick={() => showPanel('inspector', false)}
                         >
-                          {t('File')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'relations' ? 'active' : ''}
-                          onClick={() => setInspectorTab('relations')}
-                        >
-                          {t('Relations')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'evidence' ? 'active' : ''}
-                          onClick={() => setInspectorTab('evidence')}
-                        >
-                          {t('Evidence')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'notes' ? 'active' : ''}
-                          onClick={() => setInspectorTab('notes')}
-                        >
-                          <MessageSquare size={13} /> {t('Notes')}
-                          {model?.notes[selected] && <span className="status-dot" />}
+                          <X size={14} />
                         </button>
                       </div>
                       <div className="inspector-scroll" ref={contentRef}>
                         {inspectorTab === 'source' ? (
                           <>
-                            {/* The text of another file (the origin of an evidence): say which. What is above the text stays
-                                while the file is edited (see `frozen`). */}
+                            {/* The text of another file (the origin of an evidence): say which. */}
                             {sourcePath !== node.path && (
                               <div className="source-path">{sourcePath}</div>
-                            )}
-                            {observationBlock(selected)}
-                            {/* The line, its target and the observation are in the list above and in the
-                                highlight of the text: the band of the selected file's own line keeps only
-                                its way out. The text of another file says which evidence it shows. */}
-                            {openedObservation && (
-                              <div
-                                className="source-context observation-context"
-                                ref={bandRef({ kind: 'observation', line: sourceLine })}
-                              >
-                                <button
-                                  onClick={() => {
-                                    bandMemory.current = undefined;
-                                    setSourceLine(0);
-                                  }}
-                                >
-                                  {t('Clear highlight')}
-                                </button>
-                              </div>
-                            )}
-                            {activeEdge && (
-                              <div
-                                className="source-context"
-                                ref={bandRef({
-                                  kind: 'evidence',
-                                  own: activeEdge.origin === selected,
-                                  source: nodeMap.get(activeEdge.source)?.name || activeEdge.source,
-                                  target: nodeMap.get(activeEdge.target)?.name || activeEdge.target,
-                                  line: activeEdge.line > 0 ? highlightedLine : 0,
-                                })}
-                              >
-                                {activeEdge.origin !== selected && (
-                                  <span>
-                                    {evidenceText(
-                                      nodeMap.get(activeEdge.source)?.name || activeEdge.source,
-                                      nodeMap.get(activeEdge.target)?.name || activeEdge.target,
-                                      activeEdge.line > 0 ? highlightedLine : 0,
-                                    )}
-                                  </span>
-                                )}
-                                <button
-                                  onClick={() => {
-                                    bandMemory.current = undefined;
-                                    setEdgeId('');
-                                    setSourceLine(0);
-                                  }}
-                                >
-                                  {activeEdge.origin === selected
-                                    ? t('Clear highlight')
-                                    : t('Back to the file')}
-                                </button>
-                              </div>
-                            )}
-                            {heldBand && (
-                              // The band of an evidence or observation a save took away, in its form and
-                              // at the height it had: what is above the text does not move while the file
-                              // is selected.
-                              <div
-                                ref={heldBox}
-                                className={`source-context held-band${heldBand.kind === 'observation' ? ' observation-context' : ''}`}
-                                style={{ minHeight: heldBand.height }}
-                              >
-                                {heldBand.kind === 'evidence' && !heldBand.own && (
-                                  <span>
-                                    {evidenceText(heldBand.source, heldBand.target, heldBand.line)}
-                                    {heldShort !== bandMemory.current &&
-                                      !heldBand.resolved &&
-                                      ` · ${t('changed', { context: 'observation' })}`}
-                                  </span>
-                                )}
-                                <button
-                                  onClick={() => {
-                                    bandMemory.current = undefined;
-                                    setEdgeId('');
-                                    setSourceLine(0);
-                                  }}
-                                >
-                                  {t('Clear highlight')}
-                                </button>
-                              </div>
                             )}
                             <EditorSlot
                               editing={editing}
@@ -3288,6 +3370,9 @@ export default function App() {
                               foot={editorFoot}
                               observations={observations.get(sourcePath) ?? NO_ISSUES}
                               opened={openedIssue}
+                              listOpen={listOpen}
+                              onMotive={openListAt}
+                              band={editorBand}
                               menu={(items) => (
                                 <MenuButton
                                   id="editor-status-menu"
@@ -3310,6 +3395,7 @@ export default function App() {
                                   target={lineTarget?.text}
                                   syntax={lineTarget?.syntax}
                                   cut={sourceCut}
+                                  tones={sourceTones}
                                 />
                               ) : model &&
                                 (contentWithheld || withheldText(nodeMap.get(sourcePath))) ? (
@@ -3493,11 +3579,53 @@ export default function App() {
                           </div>
                         )}
                       </div>
-                      {/* The editor's state line, at the foot of the inspector and out of the area that
-                          scrolls (FileEditor.tsx draws into it). */}
-                      {inspectorTab === 'source' && editingFile && (
-                        <div className="editor-foot" ref={setEditorFoot} />
+                      {/* The foot line, out of the area that scrolls: the editor's state line while the file is
+                          edited (FileEditor.tsx draws into it), which then also says the highlighted line;
+                          else the highlighted line alone, with its way out. One element for both, so that
+                          its room never leaves while one takes the other's place: the text measures where
+                          its line is before the band goes, and at the end of a file a taller area would
+                          have pulled the text down. */}
+                      {inspectorTab === 'source' && (
+                        <div className="editor-foot" ref={setEditorFoot}>
+                          {!editingFile && band && (
+                            <ReadBand
+                              motive={motiveOf(band.issue)}
+                              what={band.evidence}
+                              line={highlightedLine}
+                              out={band.out}
+                              onOpen={() => band.issue && openListAt(observationKey(band.issue))}
+                              onOut={clearHighlight}
+                            />
+                          )}
+                        </div>
                       )}
+                      <div className="small-tabs inspector-tabs" aria-label={t('File details')}>
+                        <button
+                          className={inspectorTab === 'source' ? 'active' : ''}
+                          onClick={() => setInspectorTab('source')}
+                        >
+                          {t('File')}
+                        </button>
+                        <button
+                          className={inspectorTab === 'relations' ? 'active' : ''}
+                          onClick={() => setInspectorTab('relations')}
+                        >
+                          {t('Relations')}
+                        </button>
+                        <button
+                          className={inspectorTab === 'evidence' ? 'active' : ''}
+                          onClick={() => setInspectorTab('evidence')}
+                        >
+                          {t('Evidence')}
+                        </button>
+                        <button
+                          className={inspectorTab === 'notes' ? 'active' : ''}
+                          onClick={() => setInspectorTab('notes')}
+                        >
+                          <MessageSquare size={13} /> {t('Notes')}
+                          {model?.notes[selected] && <span className="status-dot" />}
+                        </button>
+                      </div>
                     </>
                   ) : (
                     <div className="inspector-empty">

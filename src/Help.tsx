@@ -67,7 +67,7 @@ export function HelpDialog({
           <summary>{t('Inspector')}</summary>
           <p>
             {rich(
-              'Shows the text and observations of the selected file; under its name, the harnesses whose conventions name it. Tabs: File, Relations, Evidence and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.',
+              'Shows the text and observations of the selected file. In the “…” next to its name: the path, <b>Set as A</b> and <b>Set as B</b>, which fill in the Trace, and the harnesses whose conventions name it. Tabs, at the foot: File, Relations, Evidence and Notes.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>

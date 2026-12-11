@@ -3,13 +3,15 @@ import type { Page } from '@playwright/test';
 import { linkSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { newProfile, selectFile } from './helpers';
+import { newProfile, openObservations, selectFile } from './helpers';
 import {
   editProject,
   editorText,
   enableEditing,
   openForEditing,
+  openLine,
   outcome,
+  outcomeText,
   selection,
   startEditing,
 } from './edit-helpers';
@@ -71,7 +73,7 @@ test('a save without change keeps the outcome and the undo of the last save (Ctr
     await expect(sentence).toHaveText('Nada novo a gravar');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     // Triple click on Gravar and Ctrl+S held (25 key repeats): not one more request.
-    const save = page.locator('.inspector .endpoint-actions .edit-save');
+    const save = page.locator('.inspector .inspector-edit .edit-save');
     await save.click({ clickCount: 3 });
     for (let repeat = 0; repeat < 25; repeat++) await page.keyboard.press('Control+s');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
@@ -141,13 +143,13 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
     await expect(outcome(page)).toContainText('Gravado');
     expect(await focused(page)).not.toBe('BODY.');
     // Fechar editor, by keyboard: the focus goes to Editar.
-    await page.locator('.inspector .edit-close').focus();
+    await page.locator('.inspector .editor-status .editor-status-close').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.inspector .edit-button')).toBeFocused();
     // The same by mouse.
     await page.keyboard.press('Enter');
     await expect(text).toBeFocused();
-    await page.locator('.inspector .edit-close').click();
+    await page.locator('.inspector .editor-status .editor-status-close').click();
     await expect(page.locator('.inspector .edit-button')).toBeFocused();
   } finally {
     await cleanup();
@@ -196,7 +198,10 @@ async function pick(page: Page, name: string) {
   const result = page.locator('.search-results button', { hasText: name }).first();
   await result.click();
   await result.click();
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(new RegExp(`/${name}$`));
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    new RegExp(`/${name}$`),
+  );
 }
 
 test.describe('in English', () => {
@@ -245,7 +250,7 @@ test.describe('in English', () => {
   });
 });
 
-test('when a note appears, nothing already on the screen moves: neither the observations nor the editor', async ({
+test('when a note appears, nothing already on the screen moves: neither the name line, the state line nor the editor', async ({
   page,
 }) => {
   const { file, cleanup } = await editing(page);
@@ -258,20 +263,18 @@ test('when a note appears, nothing already on the screen moves: neither the obse
     const scroller = page.locator('.inspector-scroll');
     const where = async () => ({
       scroll: await scroller.evaluate((element) => element.scrollTop),
-      observations: Math.round(
-        (await page.locator('.inspector .file-observations').boundingBox())!.y,
-      ),
+      head: Math.round((await page.locator('.inspector .inspector-head').boundingBox())!.y),
+      foot: Math.round((await page.locator('.inspector > .editor-foot').boundingBox())!.y),
       editor: Math.round((await text.boundingBox())!.y),
     });
-    // A click in the text and the cursor at its end. The editor fits the room
-    // under the observations, so taking the focus does not scroll the inspector.
+    // A click in the text and the cursor at its end: taking the focus does not scroll the inspector.
     await text.click();
     await text.press('Control+End');
     const before = await where();
     expect(before.scroll).toBe(0);
     // "Nada novo a gravar", a real save, and a refusal with a long sentence.
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     expect(await where()).toEqual(before);
     await text.fill(files['guia.md'].replace('anexo-ausente.md', 'guia.md'));
     await page.route('**/api/edit/save', (route) =>
@@ -282,12 +285,13 @@ test('when a note appears, nothing already on the screen moves: neither the obse
     expect(await where()).toEqual(before);
     await page.unrouteAll();
     await text.press('Control+s');
-    // The observation was resolved: its line stays in the inspector, marked (and in view, so the state
-    // line does not say it too), so neither the observations nor the editor moved.
-    await expect(page.locator('.inspector .file-observation-resolved')).toHaveText('resolvida');
+    // The observation was resolved: with the list closed the state line says it, and the list keeps it on
+    // its line, marked.
     await expect(outcome(page)).toContainText('Gravado');
-    await expect(outcome(page)).not.toContainText('resolvida');
+    await expect(outcome(page)).toContainText('L5 resolvida');
     expect(await where()).toEqual(before);
+    const list = await openObservations(page);
+    await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await cleanup();
@@ -307,10 +311,7 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
     // The cursor moved away, then a click on the same line number brings it back.
     await text.press('Control+Home');
     expect((await selection(page, 'guia.md')).start).toBe(0);
-    await page
-      .locator('.inspector .file-observations')
-      .getByRole('button', { name: 'Ir para a linha 5' })
-      .click();
+    await openLine(page, 5);
     await expect.poll(async () => (await selection(page, 'guia.md')).text).toBe('anexo-ausente.md');
 
     // The text buttons of the state line are click targets of at least 24 px.
@@ -394,7 +395,7 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
     // Unchanged on disk: then, and only then, "nothing new to save".
     await conflict.getByRole('button', { name: 'Recarregar do disco' }).click();
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     expect(readFileSync(file, 'utf8')).toBe('# Guia\n\nOutra vez de fora.\n');
   } finally {
     await cleanup();
@@ -468,7 +469,15 @@ for (const size of [
       await saved(() => expect(outcome(page)).toContainText('Não gravado'));
       await page.unrouteAll();
       await text.fill(lines.join('\n').replace('anexo-ausente.md', 'guia.md') + '\n');
-      await saved(() => expect(outcome(page)).toContainText('L3 resolvida'));
+      await saved(() => expect(outcome(page)).toContainText('Gravado · +1 −2'));
+      // In the small window the line has no room for it beside Desfazer and Fechar editor: it waits
+      // whole in the "…".
+      const more = outcome(page).locator('.editor-status-more');
+      if (await more.isVisible()) {
+        await more.click();
+        await expect(page.locator('.dock-menu')).toContainText('L3 resolvida');
+        await page.keyboard.press('Escape');
+      } else await expect(outcome(page)).toContainText('Gravado · +1 −2 · L3 resolvida');
       await expect(status).toHaveCSS('height', '28px');
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -495,10 +504,10 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     await text.press('Control+End');
     await page.keyboard.type('Um.\n');
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Gravando…');
+    await expect(outcomeText(page)).toHaveText('Gravando…');
     await page.keyboard.type('Dois.\n');
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Gravando…');
+    await expect(outcomeText(page)).toHaveText('Gravando…');
     // The second Ctrl+S waited for the first save and then saved the text typed meanwhile.
     await expect(outcome(page)).toContainText('Gravado · ');
     expect(saves).toHaveLength(2);
@@ -516,7 +525,7 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
       .click();
     await text.fill('# Guia\n\nDe fora.\n');
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // The project moved while editing: the sentence says so, and offers no permission (it would fail).

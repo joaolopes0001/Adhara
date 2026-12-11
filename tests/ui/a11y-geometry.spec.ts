@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   closeSummary,
   enterProject,
+  openObservations,
   openOnly,
   openSummary,
   readable,
@@ -157,13 +158,14 @@ test('click targets of at least 24×24px and text buttons underlined in both the
   await selectAgents(page, root);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(page.locator('.audit-observations .file-observation').first()).toBeVisible();
+  await openObservations(page);
   const targets = [
     '.inspector button.file-observation-line',
     '.audit-observations button.file-observation-line',
     '.explorer button.observation-marker',
     'button.audit-level',
     '.explorer .class-filter :is(select, button)',
-    '.inspector button.observations-toggle',
+    '.inspector button.observations-open',
   ];
   for (const selector of targets) {
     const all = page.locator(selector);
@@ -182,13 +184,18 @@ test('click targets of at least 24×24px and text buttons underlined in both the
       .evaluate((element) => getComputedStyle(element).fontSize),
   ).toBe('11px');
 
-  await page.locator('.inspector .file-observation-open').first().click();
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
+    // The menu of the theme closed the list: open it again, with the facts of an observation (which stay
+    // open from the round before).
+    const list = await openObservations(page);
+    if (!(await list.locator('.diagnosis').count()))
+      await list.locator('.file-observation-open').first().click();
+    await expect(list.locator('.diagnosis').first()).toBeVisible();
     for (const selector of [
       '.inspector button.expected-button',
       '.inspector button.diagnosis-link',
-      '.inspector button.observations-toggle',
+      '.inspector .observations-open > span',
       '.inspector button.file-observation-line',
     ]) {
       const element = page.locator(selector).first();

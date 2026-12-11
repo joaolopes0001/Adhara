@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {
   enterProject,
   expectSummaryRow,
+  fileFacts,
   openOnlyWithWorkspace,
   readable,
   scanCounts,
@@ -203,18 +204,22 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
   await expect(evidenceNote).not.toContainText('Confira se é o destino pretendido');
   await page.locator('.evidence-item').getByRole('button', { name: 'folha_c.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('folha_c.md');
-  await expect(page.locator('.declared-name')).toHaveText('Nome declarado: folha-c-slug');
+  // The declared name is a fact of the file's "…".
+  const declared = page.locator('#inspector-file-menu .menu-info', { hasText: 'Nome declarado' });
+  expect(await fileFacts(page)).toContain('Nome declarado: folha-c-slug');
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    expect(await readable(page.locator('.declared-name')), theme).toBeGreaterThanOrEqual(4.5);
+    await page.locator('.inspector .inspector-more').click();
+    expect(await readable(declared), theme).toBeGreaterThanOrEqual(4.5);
+    await page.keyboard.press('Escape');
     await runMoreAction(page, `Ativar tema ${next}`);
   }
   // A declared name equal to the file name adds nothing.
   await search(page, 'docs/unico', 'docs/unico.md');
-  await expect(page.locator('.declared-name')).toHaveCount(0);
+  expect((await fileFacts(page)).filter((fact) => fact.startsWith('Nome declarado'))).toEqual([]);
   await page.getByLabel('Limpar busca').click();
 
   // Two files declaring the same name: ambiguous, every candidate listed, none chosen.
@@ -230,6 +235,6 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
   ]);
   await ambiguity.getByRole('button', { name: 'dup_b.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('dup_b.md');
-  await expect(page.locator('.declared-name')).toHaveText('Nome declarado: dup-slug');
+  expect(await fileFacts(page)).toContain('Nome declarado: dup-slug');
   expect(errors).toEqual([]);
 });

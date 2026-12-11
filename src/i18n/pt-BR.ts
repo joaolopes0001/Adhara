@@ -1125,6 +1125,7 @@ export const ptBR: Pack = {
   'Identity the file itself declares in the frontmatter; wikilinks [[name]] without a folder resolve by it':
     'Identidade que o próprio arquivo declara no frontmatter; wikilinks [[nome]] sem pasta resolvem por ela',
   'Declared name:': 'Nome declarado:',
+  'Copy path': 'Copiar caminho',
   'Copy absolute path: {path}': 'Copiar caminho absoluto: {path}',
   'Could not copy the path.': 'Não foi possível copiar o caminho.',
   'Path copied': 'Caminho copiado',
@@ -1134,7 +1135,6 @@ export const ptBR: Pack = {
   'Use this file as source A of the Trace': 'Usar este arquivo como origem A do Caminho',
   'Set as <b>A</b>': 'Definir como <b>A</b>',
   'More actions for {name}': 'Mais ações para {name}',
-  'Set as A or B of the Trace': 'Definir como A ou B do Caminho',
   'Use this file as target B of the Trace': 'Usar este arquivo como destino B do Caminho',
   'Set as <b>B</b>': 'Definir como <b>B</b>',
   'File details': 'Detalhes do arquivo',
@@ -1167,8 +1167,8 @@ export const ptBR: Pack = {
     'O app não relê sozinho: depois de mudar arquivos fora dele, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text and observations of the selected file; under its name, the harnesses whose conventions name it. Tabs: File, Relations, Evidence and Notes. <b>Set as A</b> and <b>Set as B</b> fill in the Trace.':
-    'Mostra o texto e as observações do arquivo selecionado; sob o nome, os harnesses cujas convenções o nomeiam. Abas: Arquivo, Relações, Evidências e Anotações. <b>Definir como A</b> e <b>Definir como B</b> preenchem o Caminho.',
+  'Shows the text and observations of the selected file. In the “…” next to its name: the path, <b>Set as A</b> and <b>Set as B</b>, which fill in the Trace, and the harnesses whose conventions name it. Tabs, at the foot: File, Relations, Evidence and Notes.':
+    'Mostra o texto e as observações do arquivo selecionado. No “…” ao lado do nome: o caminho, <b>Definir como A</b> e <b>Definir como B</b>, que preenchem o Caminho, e os harnesses cujas convenções o nomeiam. Abas, no pé: Arquivo, Relações, Evidências e Anotações.',
   'Audit': 'Auditoria',
   'Lists the observations by level: Problems, Warnings, Info and All. Patterns (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações por nível: Problemas, Avisos, Informativos e Todas. Padrões (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
@@ -1565,7 +1565,6 @@ export const ptBR: Pack = {
     'Evidência de {source} → {target} · linha {line}',
   'Evidence of {source} → {target}': 'Evidência de {source} → {target}',
   'Back to the file': 'Voltar ao arquivo',
-  '[observation] changed': 'alterada',
   'Clear highlight': 'Limpar destaque',
 
   // Editing › "Ver mudanças": the text with its changes

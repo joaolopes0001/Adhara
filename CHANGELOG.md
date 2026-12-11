@@ -2,6 +2,12 @@
 
 Visible changes to Adhara, one entry per version, with the date. What has not been released yet goes under an **Unreleased** section at the top, which becomes the entry of the next version.
 
+## Unreleased
+
+- **Reading and editing a file:** the text of a file is in JetBrains Mono, which ships with the app, at 13 px on a 20 px line, in the editor and in the read-only text; before, it was the system's monospace at 11 px. Markdown and JSON have syntax colors: keys and the text of headings in one color, strings, code and paths in another, the marks of the syntax muted, headings and bold in bold, emphasis in italic; the front matter and fenced blocks in JSON, JavaScript, TypeScript, YAML, Python and shell in their language. The colors stay with **Show changes** on, except on a removed line. A Markdown text wraps at 80 characters at most. TOML keeps its two tones.
+- **Inspector of a file:** the name, the count of observations, **Edit** and the “…” share one line above the text, and the tabs moved to the foot, so the text starts right under the name. The path, **Set as A/B** and the facts that do not fit on the line are in the “…”. The count opens the observations in a box over the text, and the number of a line with a problem or a warning takes its color. One line at the foot of the text names the highlighted line, with **Clear highlight**; while editing, it is the status line, with **Show changes** and **Close editor**. The editor keeps the background of the read-only text, with an outline, and the number of the line under the pointer lights up. The inspector opens at 580 px.
+- **Editing a JSON file:** after a save refused because the text was not JSON, the state line no longer keeps saying “Invalid JSON; nothing saved” once the text is fixed: the next edit takes the refusal away.
+
 ## 2.2.0
 
 2026-12-10

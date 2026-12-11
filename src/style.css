@@ -24,6 +24,55 @@
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
     U+A720-A7FF;
 }
+/* The monospace of what is written in a file ships too (OFL): a named font, so that every system draws the
+   same letters and wraps a line at the same place, and its 600 and italic keep the width of its 400 (the
+   layer of colours behind the editor's field depends on it). */
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: italic;
+  font-display: block;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-italic.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: italic;
+  font-display: block;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-italic.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
 :root {
   /* Type scale: the only four sizes of the interface (nothing visible below --fs-meta, also in the compact
      window). Two weights, 400 and 600; 700 only for the inspector's title. */
@@ -33,7 +82,11 @@
   --fs-title: 15px;
   /* One family for the interface, one for what is written in a file: its text, code and paths. */
   --font-ui: 'Inter Variable', 'Segoe UI', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* The text of a file, in reading and editing alike: 13 px on a 20 px line (a whole number of pixels at
+     the usual screen scales, so that thousands of lines do not drift). */
+  --file-font: var(--fs-content) / 20px var(--font-mono);
+  --file-line: 20px;
   /* Spacing on a 4 px grid (2 px only inside dense rows) and the heights of list rows: one line (tree,
      menus), two lines (name and path) and the table rows of the Structure and Home. */
   --space-half: 2px;
@@ -874,9 +927,6 @@ html .source-code mark.line-target {
   display: flex;
   flex-direction: column;
 }
-.inspector-identity {
-  padding: 12px 19px 17px;
-}
 .type-label {
   font-size: var(--fs-meta);
   color: var(--muted);
@@ -901,29 +951,6 @@ html .source-code mark.line-target {
 }
 .inspector h2 svg {
   color: var(--muted);
-}
-.inspector-identity > p {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  line-height: 1.6;
-  margin: 8px 0 12px;
-}
-.copy-path {
-  width: 100%;
-  background: #f6f9fc;
-  border: 1px solid #e5ebf1;
-  padding: 8px;
-  border-radius: 4px;
-  text-align: left;
-  color: var(--muted);
-  white-space: normal;
-  justify-content: space-between;
-  gap: 8px;
-}
-.copy-path code {
-  font-size: var(--fs-meta);
-  overflow-wrap: anywhere;
-  line-height: 1.7;
 }
 .inspector-scroll {
   flex: 1;
@@ -1497,7 +1524,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
 }
 /* Keep evidence and file paths legible, including on lower contrast displays. */
 .tile-path,
-.copy-path,
 .source-path {
   color: var(--muted);
 }
@@ -1509,7 +1535,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
 .root-meta {
   color: var(--muted);
 }
-.inspector-identity > p,
 .note-editor p,
 .inspector-empty p,
 .empty-small {
@@ -1539,9 +1564,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   .brand {
     font-size: var(--fs-ui);
     gap: 7px;
-  }
-  .inspector-identity {
-    padding: 8px 12px 12px;
   }
   .inspector h2 {
     font-size: var(--fs-title);
@@ -1575,18 +1597,8 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
     height: 155px;
     min-height: 100px;
   }
-  .inspector-identity {
-    padding-top: 3px;
-    padding-bottom: 9px;
-  }
   .inspector h2 {
     margin-top: 9px;
-  }
-  .inspector-identity > p {
-    margin: 5px 0;
-  }
-  .copy-path {
-    padding: 4px 7px;
   }
   .inspector-empty {
     padding: 35px 20px;
@@ -1606,20 +1618,8 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
     height: 110px;
     min-height: 90px;
   }
-  .inspector-identity > p {
-    display: none;
-  }
-  .inspector-identity h2 {
-    font-size: var(--fs-content);
-  }
   .type-label {
     padding: 2px 4px;
-  }
-  .inspector-identity {
-    padding: 3px 10px 7px;
-  }
-  .copy-path {
-    margin-top: 6px;
   }
   .relation-heading {
     padding-top: 12px;
@@ -1779,11 +1779,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   overflow-wrap: break-word;
   margin: 10px 0;
 }
-.inspector-identity {
-  flex-shrink: 0;
-  max-height: 60%;
-  overflow: auto;
-}
 .inspector-scroll {
   min-height: 0;
 }
@@ -1807,9 +1802,6 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   }
   .panel-empty {
     min-height: 65px;
-  }
-  .inspector-identity {
-    max-height: 50%;
   }
 }
 
@@ -1847,80 +1839,6 @@ html .app-shell .inspector {
   min-width: 260px;
   background: var(--surface);
 }
-html .inspector-identity {
-  padding: 8px 14px 10px;
-  max-height: 48%;
-  overflow: auto;
-}
-html .inspector-identity h2 {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--fs-title);
-  line-height: 1.4;
-}
-html .inspector-identity h2 svg {
-  flex-shrink: 0;
-}
-/* Name, class, size and a state other than "found", on one line. */
-html .inspector-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  margin-bottom: 2px;
-}
-html .inspector-name .type-label,
-html .inspector-name .file-lines,
-html .inspector-name .file-status {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  white-space: nowrap;
-}
-/* The absolute path in one line, cut at the start so the file name stays visible; whole in the tooltip. */
-html[data-theme] .inspector-identity button.copy-path {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 1px 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-html[data-theme] .inspector-identity button.copy-path:hover {
-  background: transparent;
-  color: var(--text);
-}
-html .copy-path-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-html .inspector-identity .copy-path-text code {
-  direction: ltr;
-  unicode-bidi: isolate;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  line-height: 1.5;
-}
-/* A file read in part or not read: a level-2 line, the text in the warning tone (over the muted colour
-   the light theme gives the other lines of the identity). */
-html[data-theme] .inspector-identity > p.analysis-note {
-  margin: 4px 0 0;
-  font-size: var(--fs-ui);
-  line-height: 1.5;
-  color: var(--tone-warning);
-}
-html .inspector-identity > p.preview-note {
-  margin: 2px 0 0;
-  font-size: var(--fs-meta);
-  color: var(--muted);
-}
 html .inspector-tabs > button > svg {
   display: none;
 }
@@ -1944,23 +1862,24 @@ html .inspector .source-path > span {
   line-height: 1.5;
   color: var(--accent);
 }
-html .inspector .source-code {
-  font-size: var(--fs-meta);
-  line-height: 1.8;
-  color: var(--text);
+/* The text of a file: the letter and line of `--file-font`, one size and one line height for every line,
+   the same as the editor that replaces it, so that no line moves between the two. */
+html[data-theme] .inspector .source-code {
+  font-size: var(--fs-content);
+  line-height: var(--file-line);
+  color: var(--syntax-text);
 }
 html .inspector .source-code > div {
   min-width: 0;
   align-items: flex-start;
-  padding-right: 12px;
+  padding-right: 16px;
 }
-/* The line number with the line height of the text (19.8 px): a line takes the same height here and in
-   the editor that replaces this text, so that no line moves between the two. */
 html .inspector .source-code > div > span {
   width: var(--gutter);
-  padding-right: 11px;
-  font-size: var(--fs-meta);
+  padding-right: 12px;
+  font-size: var(--fs-content);
   line-height: inherit;
+  color: var(--syntax-mark);
 }
 html .inspector .source-code code {
   min-width: 0;
@@ -1968,6 +1887,10 @@ html .inspector .source-code code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 2;
+}
+/* Prose wraps at 80 characters at most, however wide the inspector; a JSON file takes the whole width. */
+html .inspector .source-code.is-prose code {
+  max-width: 80ch;
 }
 html .source-context {
   padding: 10px 13px;
@@ -1977,18 +1900,6 @@ html .source-context {
   line-height: 1.6;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
-}
-html .source-context button {
-  font-size: var(--fs-meta);
-  margin-top: 6px;
-  padding: 4px 7px;
-}
-/* The band of the selected file's own line: its way out alone, with no sentence above it. */
-html .source-context button:first-child {
-  margin-top: 0;
-}
-html .source-context.observation-context button {
-  display: flex;
 }
 html .inspector .panel-empty {
   align-items: flex-start;
@@ -2286,14 +2197,6 @@ html .welcome-actions button {
     padding-top: 3px;
     padding-bottom: 3px;
   }
-  html .inspector-identity {
-    padding: 5px 10px 7px;
-    max-height: 42%;
-  }
-  html .inspector-identity h2 {
-    font-size: var(--fs-content);
-    margin-bottom: 5px;
-  }
   html .small-tabs {
     height: 32px;
   }
@@ -2442,21 +2345,6 @@ html .relation-heading .self-count {
 }
 html .relation-path .self-mark {
   color: var(--muted);
-}
-html .inspector-identity > p.declared-name,
-/* The tabs whose table names the file: one line, whole in its tooltip. */
-html .inspector-identity > p.convention-start {
-  margin: 0 0 8px;
-  overflow: hidden;
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html .declared-name code {
-  font: var(--fs-meta) / 1.5 var(--font-mono);
-  color: var(--text);
-  overflow-wrap: anywhere;
 }
 html[data-theme='light'] .relation-heading .count {
   color: var(--muted);

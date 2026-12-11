@@ -27,6 +27,10 @@ const look = (locator: Locator) =>
     };
   });
 
+/** No frame drawn: none in its colour, or none wide (a text button has no border, whatever its colour). */
+const unframed = (seen: { frame: string; frameWidth: string }) =>
+  seen.frame === NONE || seen.frameWidth === '0px';
+
 /** The boxes of every button of a region: what must not move when one of them is hovered. */
 const boxes = (region: Locator) =>
   region.evaluate((node) =>
@@ -60,17 +64,17 @@ async function hovered(page: Page, target: Locator, region: Locator) {
   return now;
 }
 
-test('inspector actions: Edit is the plain button where the name starts; Close editor, Show changes and the “…” have no frame and take one on hover', async ({
+test('inspector actions: Edit is the plain button of the name line and Save takes its box; the “…” and × have no frame and take one on hover; Show changes and Close editor are text buttons of the status line', async ({
   page,
 }) => {
   const { close } = await begin(page, { width: 1536, height: 960 });
-  const row = page.locator('.inspector-identity .endpoint-actions');
+  const row = page.locator('.inspector .inspector-head');
   const edit = row.locator('.edit-button');
-  const more = row.locator('.endpoint-more');
   const tabs = page.locator('.inspector .inspector-tabs');
-  const nameX = (await page.locator('.inspector-identity h2').boundingBox())!.x;
+  const head = (await row.boundingBox())!;
   const tabsTop = (await tabs.boundingBox())!.y;
   await page.mouse.move(2, 400);
+  let editBox: number[] = [];
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
     await page.mouse.move(2, 400);
@@ -79,57 +83,69 @@ test('inspector actions: Edit is the plain button where the name starts; Close e
     expect(editRest.frame, `${name}: Edit has the frame of the plain button`).toBe(plain.frame);
     expect(editRest.plate, `${name}: Edit has the plate of the plain button`).toBe(plain.plate);
     expect(editRest.frame).not.toBe(NONE);
-    expect(editRest.box[0], `${name}: the box of Edit starts where the name starts`).toBe(nameX);
-    expect(editRest.box[3]).toBe(28);
-    const moreRest = await look(more);
-    expect([moreRest.frame, moreRest.plate], `${name}: the “…” has no frame`).toEqual([NONE, NONE]);
-    const before = await boxes(row);
-    const over = await hovered(page, more, row);
-    expect(over.look.frame, `${name}: hover draws the frame`).toBe(line);
-    expect(over.look.frameWidth).toBe('1px');
-    expect(over.look.plate, `${name}: and no plate`).toBe(NONE);
-    expect(over.boxes, `${name}: nothing moves`).toEqual(before);
+    expect(editRest.box[3]).toBe(24);
+    // Centred on the name line, above its 1 px rule.
+    expect(editRest.box[1] + 12, `${name}: Edit is centred on the name line`).toBe(
+      head.y + (head.height - 1) / 2,
+    );
+    editBox = editRest.box;
+    for (const button of [row.locator('.inspector-more'), row.locator('.inspector-close')]) {
+      const rest = await look(button);
+      expect([rest.frame, rest.plate], `${name}: no frame at rest`).toEqual([NONE, NONE]);
+      expect(rest.box[3]).toBe(24);
+      const before = await boxes(row);
+      const over = await hovered(page, button, row);
+      expect(over.look.frame, `${name}: hover draws the frame`).toBe(line);
+      expect(over.look.frameWidth).toBe('1px');
+      expect(over.look.plate, `${name}: and no plate`).toBe(NONE);
+      expect(over.boxes, `${name}: nothing moves`).toEqual(before);
+    }
     expect((await tabs.boundingBox())!.y).toBe(tabsTop);
   }
-  // Editing: Save, the primary, where Edit was; Close editor and Show changes without a frame.
+  // Editing: Save, the primary, in the box of Edit; nothing else on the line moves.
+  const before = await boxes(row);
   await edit.click();
   const text = page.locator('.editor-text');
   await expect(text).toBeVisible();
   await still(page);
-  await expect(row.locator('button')).toHaveText(['Gravar', 'Fechar editor', 'Ver mudanças']);
   const save = row.locator('.edit-save');
-  const closeEditor = row.locator('.edit-close');
-  const marks = row.locator('.edit-marks');
-  expect((await look(save)).box[0]).toBe(nameX);
+  await expect(save).toHaveText('Gravar');
+  expect((await look(save)).box).toEqual(editBox);
+  expect(await boxes(row)).toEqual(before);
   expect((await tabs.boundingBox())!.y).toBe(tabsTop);
+  // Show changes and Close editor: text buttons of the status line, underlined, with no frame or plate,
+  // also under the pointer.
+  const status = page.locator('.inspector .editor-status');
+  const marks = status.locator('.editor-status-marks');
+  const closeEditor = status.locator('.editor-status-close');
   await text.press('Control+End');
   await page.keyboard.type('x');
   await expect(marks).not.toHaveAttribute('aria-disabled', 'true');
   for (const name of ['light', 'dark'] as const) {
     await theme(page, name);
     await page.mouse.move(2, 400);
-    const { line } = await reference(page);
     for (const button of [closeEditor, marks]) {
       const rest = await look(button);
-      expect([rest.frame, rest.plate], `${name}: no frame at rest`).toEqual([NONE, NONE]);
-      expect(rest.box[3]).toBe(28);
-      const before = await boxes(row);
-      const over = await hovered(page, button, row);
-      expect([over.look.frame, over.look.plate], `${name}: a frame on hover, no plate`).toEqual([
-        line,
-        NONE,
-      ]);
-      expect(over.boxes, `${name}: nothing moves`).toEqual(before);
+      expect(unframed(rest), `${name}: no frame at rest`).toBe(true);
+      expect(rest.plate, `${name}: no plate at rest`).toBe(NONE);
+      expect(await button.evaluate((node) => getComputedStyle(node).textDecorationLine)).toContain(
+        'underline',
+      );
+      const statusBefore = await boxes(status);
+      const over = await hovered(page, button, status);
+      expect(unframed(over.look), `${name}: no frame on hover`).toBe(true);
+      expect(over.look.plate, `${name}: no plate on hover`).toBe(NONE);
+      expect(over.boxes, `${name}: nothing moves`).toEqual(statusBefore);
     }
   }
-  // Pressed, Show changes keeps its plate, also under the pointer, without the frame.
+  // Pressed, Show changes has a thicker underline, and no plate.
+  const thickness = (locator: Locator) =>
+    locator.evaluate((node) => getComputedStyle(node).textDecorationThickness);
+  const thin = await thickness(marks);
   await marks.click();
   await expect(marks).toHaveAttribute('aria-pressed', 'true');
-  const pressed = await look(marks);
-  expect(pressed.frame).toBe(NONE);
-  expect(pressed.plate).not.toBe(NONE);
-  await page.mouse.move(2, 400);
-  expect((await look(marks)).plate).toBe(pressed.plate);
+  expect(await thickness(marks)).not.toBe(thin);
+  expect((await look(marks)).plate).toBe(NONE);
   await marks.click();
   await expect(marks).toHaveAttribute('aria-pressed', 'false');
   await close();
@@ -166,8 +182,8 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
     const { line } = await reference(page);
     const inspector = await hovered(
       page,
-      page.locator('.inspector-identity .endpoint-more'),
-      page.locator('.inspector-identity'),
+      page.locator('.inspector .inspector-head .inspector-more'),
+      page.locator('.inspector .inspector-head'),
     );
     expect(inspector.look.frame).toBe(line);
     for (const [label, target, region] of targets) {
@@ -218,7 +234,7 @@ test('bars: the bottom bar has no icon-only button; under the pointer, an unavai
   for (const text of await footerButtons.allInnerTexts()) expect(text.trim()).not.toBe('');
   // A file the editor does not take: Edit unavailable, in the plain form, unchanged under the pointer.
   await pickFile(page, `${root}/config.json`);
-  const edit = page.locator('.inspector-identity .endpoint-actions .edit-button');
+  const edit = page.locator('.inspector .inspector-head .edit-button');
   await expect(edit).toHaveAttribute('aria-disabled', 'true');
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
@@ -233,15 +249,16 @@ test('bars: the bottom bar has no icon-only button; under the pointer, an unavai
   }
   // The editor open with nothing changed: Show changes unavailable, no frame and no plate under the pointer.
   await pickFile(page, `${root}/AGENTS.md`);
-  await page.locator('.inspector-identity .endpoint-actions .edit-button').click();
+  await page.locator('.inspector .inspector-head .edit-button').click();
   await expect(page.locator('.editor-text')).toBeVisible();
-  const marks = page.locator('.inspector-identity .endpoint-actions .edit-marks');
+  const marks = page.locator('.inspector .editor-status .editor-status-marks');
   await expect(marks).toHaveAttribute('aria-disabled', 'true');
   for (const name of ['light', 'dark'] as const) {
     await theme(page, name);
     await marks.hover();
     const over = await look(marks);
-    expect([over.frame, over.plate], `${name}: Show changes unavailable`).toEqual([NONE, NONE]);
+    expect(unframed(over), `${name}: Show changes unavailable, no frame`).toBe(true);
+    expect(over.plate, `${name}: and no plate`).toBe(NONE);
     await page.mouse.move(2, 400);
   }
   await close();

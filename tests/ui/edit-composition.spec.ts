@@ -1,16 +1,19 @@
 // The composition of the editor, by geometry, in the
-// large window (1536×960) and the small one (749×396). The editor takes the place of the read-only text:
-// nothing above the text, no line of it, the inspector or the map moves when entering, saving or leaving.
+// large window (1536×960) and the small one (749×396). The editor takes the place of the read-only text
+// and its state line that of the line of the highlight: nothing on the name line, no line of the text,
+// the inspector or the map moves when entering, saving or leaving.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openObservations } from './helpers';
 import {
   COMPOSITION_AGENTS,
   begin,
   compositionProject,
   editProject,
   editorText,
+  openLine,
   pickFile,
   still,
 } from './edit-helpers';
@@ -29,9 +32,12 @@ type Geometry = {
   center: Box | null;
   area: Box;
   scroll: number;
+  /** The name line, and the list of the observations open over the text (null when closed). */
+  head: Box;
   observations: Box | null;
   row: Box | null;
-  band: Box | null;
+  /** The line at the foot of the text: the line of the highlight, or the editor's state line. */
+  foot: Box | null;
   status: Box | null;
   actions: { text: string; box: Box }[];
   /** The top of each line of the file in view (read-only rows; in the editor, through a mirror). */
@@ -96,7 +102,7 @@ const geometry = (page: Page) =>
       ))
         lines[Number(row.dataset.line)] = row.getBoundingClientRect().top;
     const motive = document.querySelector(
-      '.file-observations [data-observation-key] .file-observation-row',
+      '.observations-popover [data-observation-key] .file-observation-row',
     );
     return {
       inspector: box(document.querySelector('.inspector'))!,
@@ -104,13 +110,19 @@ const geometry = (page: Page) =>
       center: box(document.querySelector('.react-flow')),
       area: box(area)!,
       scroll: area.scrollTop,
-      observations: box(document.querySelector('.file-observations')),
+      head: box(document.querySelector('.inspector-head'))!,
+      observations: box(document.querySelector('.observations-popover')),
       row: box(motive),
-      band: box(document.querySelector('.inspector-scroll > .source-context')),
-      status: box(document.querySelector('.editor-status')),
-      actions: [...document.querySelectorAll('.inspector-identity .endpoint-actions > *')].map(
-        (element) => ({ text: element.textContent ?? '', box: box(element)! }),
-      ),
+      foot: box(document.querySelector('.inspector > .editor-foot')),
+      status: box(document.querySelector('.inspector .editor-status')),
+      actions: [
+        ...document.querySelectorAll(
+          '.inspector-head :is(.observations-open, .inspector-edit > button, .inspector-more, .inspector-close)',
+        ),
+      ].map((element) => ({
+        text: element.getAttribute('aria-label') ?? element.textContent ?? '',
+        box: box(element)!,
+      })),
       lines,
       editor: textarea
         ? {
@@ -186,30 +198,27 @@ for (const size of WINDOWS) {
       expect(after.center).toEqual(before.center);
       expect(after.map).toBe(before.map);
       note(`inspector-after-entering ${W}`, after.inspector);
-      // Gravar in the place of Editar, then Fechar editor and Ver mudanças (unavailable while nothing
-      // changed) on the same line, at the same height: the "…" of Definir como A/B leaves the line.
-      expect(before.actions.map((each) => each.text)).toEqual([
-        'Editar',
-        'Mais ações para AGENTS.md',
-      ]);
-      expect(after.actions.map((each) => each.text)).toEqual([
-        'Gravar',
-        'Fechar editor',
-        'Ver mudanças',
-      ]);
-      await expect(page.locator('.inspector .edit-marks')).toHaveAttribute('aria-disabled', 'true');
-      expect(after.actions[0].box.x).toBe(before.actions[0].box.x);
-      for (const each of after.actions) {
-        expect(each.box.y).toBe(before.actions[0].box.y);
-        expect(each.box.height).toBe(before.actions[0].box.height);
-      }
+      // Gravar in the place of Editar, in its box: nothing on the name line moves. Ver mudanças
+      // (unavailable while nothing changed) and Fechar editor are on the state line.
+      expect(before.actions.map((each) => each.text)[1]).toBe('Editar');
+      expect(after.actions.map((each) => each.text)[1]).toBe('Gravar');
+      expect(after.actions.map((each) => each.box)).toEqual(before.actions.map((each) => each.box));
+      expect(after.head).toEqual(before.head);
+      await expect(page.locator('.editor-status .editor-status-marks')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await expect(page.locator('.editor-status .editor-status-close')).toBeVisible();
       note(
         `action-boxes ${W}`,
         after.actions.map((each) => each.box),
       );
+      // The state line at the foot of the text, the area above it shorter by its height; before, with
+      // no line highlighted, the foot takes no room.
+      expect(before.foot?.height ?? 0).toBe(0);
       expect(after.status!.height).toBe(28);
-      expect(after.status!.y + 28).toBe(before.area.y + before.area.height);
-      expect(after.status!.width).toBe(after.inspector.width);
+      expect(after.foot!.y).toBe(after.area.y + after.area.height);
+      expect(after.foot!.y + after.foot!.height).toBe(before.area.y + before.area.height);
       note(`state-line ${W}`, after.status);
       // The same letter, line height, first character and wrapping width.
       const metrics = await page.evaluate(() => {
@@ -226,10 +235,11 @@ for (const size of WINDOWS) {
           inspector: inspector.width,
         };
       });
-      expect(metrics.lineHeight).toBe('19.8px');
-      expect(metrics.font.startsWith('11px')).toBe(true);
-      expect(metrics.left).toBe(40);
-      expect(metrics.wrap).toBeCloseTo(metrics.inspector - 52, 0);
+      expect(metrics.lineHeight).toBe('20px');
+      expect(metrics.font.startsWith('13px')).toBe(true);
+      expect(metrics.left).toBe(48);
+      // Prose wraps at 80 characters (7.8 px each at 13 px) at most, 16 px from the right edge.
+      expect(metrics.wrap).toBeCloseTo(Math.min(metrics.inspector - 64, 80 * 7.8), 0);
       note(`metrics ${W}`, metrics);
       // No scroll of its own; the field reaches the state line.
       expect(after.editor!.scrollHeight).toBe(after.editor!.clientHeight);
@@ -245,43 +255,19 @@ for (const size of WINDOWS) {
       const samples = await page.evaluate(
         () => (window as unknown as { samples: [number, number][] }).samples,
       );
-      if (W === 1536) {
-        // The observations, the line of the observation and the 20 lines, 0 px.
-        expect(after.observations).toEqual(before.observations);
-        expect(after.row).toEqual(before.row);
-        expect(after.scroll).toBe(before.scroll);
-        expect(sameLines(before, after)).toBe(20);
+      // The text starts under the name line, with room for more than eight lines above the state line:
+      // the area does not slide, and the lines in view stay where they were.
+      expect(samples.every(([, scroll]) => scroll === samples[0][1])).toBe(true);
+      expect(after.scroll).toBe(before.scroll);
+      expect(sameLines(before, after)).toBeGreaterThanOrEqual(W === 1536 ? 20 : 8);
+      // A short file ends above the state line only where the panel is tall enough to hold it.
+      if (W === 1536)
         expect(after.editor!.box.y + after.editor!.box.height).toBeCloseTo(after.status!.y, 0);
-        // The observation's line is in view: the state line names nothing.
-        await expect(page.locator('.editor-status')).toHaveText('');
-        expect(textInView(after)).toBeGreaterThanOrEqual(158.4);
-        note(`observations-and-scroll ${W}`, {
-          observations: after.observations,
-          scroll: after.scroll,
-        });
-        note(`text-in-view ${W}`, textInView(after));
-      } else {
-        // Fewer than eight lines in view: the area slides in 180 ms (140 to 220) to 145 px, the
-        // first line of text at the top of the area (the meaning of the observation above it is in the
-        // tooltip of its title).
-        const moved = samples.filter(([, scroll]) => scroll !== samples[0][1]);
-        const first = samples.indexOf(moved[0]);
-        const end = samples.findIndex(
-          ([, scroll], index) => index >= first && scroll === after.scroll,
-        );
-        const duration = samples[end][0] - samples[first - 1][0];
-        expect(after.scroll).toBeCloseTo(145, 0);
-        expect(Math.abs(after.editor!.textTop - after.area.y)).toBeLessThanOrEqual(TEXT);
-        expect(duration).toBeGreaterThanOrEqual(140);
-        expect(duration).toBeLessThanOrEqual(220);
-        note(`scroll-and-duration ${W}`, { scroll: after.scroll, duration: Math.round(duration) });
-        // 8.5 lines in view (the line of the file's actions is one text button high).
-        expect(textInView(after)).toBeCloseTo(168.3, 0);
-        note(`text-in-view ${W}`, textInView(after));
-        // Entering by Editar chooses no observation, so none is named even with the list out of view
-        // (entering by a line number names one).
-        await expect(page.locator('.editor-status')).toHaveText('');
-      }
+      expect(textInView(after)).toBeGreaterThanOrEqual(160);
+      note(`text-in-view ${W}`, textInView(after));
+      // Entering by Editar chooses no observation: the state line names none.
+      await expect(page.locator('.editor-status .editor-motive')).toHaveCount(0);
+      await expect(page.locator('.editor-status .editor-status-text')).toHaveText('');
       await close();
     });
 
@@ -289,7 +275,7 @@ for (const size of WINDOWS) {
       page,
     }) => {
       const { close } = await begin(page, size);
-      await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+      await openLine(page, 7);
       await still(page);
       const before = await geometry(page);
       await page.locator('.inspector .edit-button').click();
@@ -300,9 +286,11 @@ for (const size of WINDOWS) {
       expect(Math.abs(editing.lines[7] - before.lines[7])).toBeLessThanOrEqual(TEXT);
       sameLines(before, editing);
       expect(editing.scroll).toBe(before.scroll);
-      // What is above the text, exact: the observations and the band of the evidence.
-      expect(editing.observations).toEqual(before.observations);
-      expect(editing.band).toEqual(before.band);
+      // The name line and the foot line, exact: the state line takes the place of the line of the
+      // highlight.
+      expect(editing.head).toEqual(before.head);
+      expect(before.foot).not.toBeNull();
+      expect(editing.foot).toEqual(before.foot);
       note(`entering-by-line ${W} 20 lines`, { before: before.lines[7], editor: editing.lines[7] });
       // The destination written is selected.
       expect(
@@ -310,13 +298,13 @@ for (const size of WINDOWS) {
           area.value.slice(area.selectionStart, area.selectionEnd),
         ),
       ).toBe('ausente.md');
-      await page.locator('.edit-close').click();
+      await page.locator('.editor-status .editor-status-close').click();
       await expect(page.locator('.editor-text')).toHaveCount(0);
       const after = await geometry(page);
-      // The scroll, the lines and the observations as they were; the line highlighted, the
-      // focus on Editar.
+      // The scroll, the lines and the foot line as they were; the line highlighted, the focus on
+      // Editar.
       expect(after.scroll).toBe(before.scroll);
-      expect(after.observations).toEqual(before.observations);
+      expect(after.foot).toEqual(before.foot);
       sameLines(before, after);
       await expect(page.locator('.inspector .source-code .highlight-line')).toHaveAttribute(
         'data-line',
@@ -337,7 +325,7 @@ for (const size of WINDOWS) {
       );
       const root = editProject({ 'longo.md': `${lines.join('\n')}\n` }, 'longo');
       const { close } = await begin(page, size, { root, file: 'longo.md' });
-      await page.getByRole('button', { name: 'Ir para a linha 4000' }).click();
+      await openLine(page, 4000);
       await still(page);
       const before = await geometry(page);
       await page.locator('.inspector .edit-button').click();
@@ -348,7 +336,7 @@ for (const size of WINDOWS) {
       // The lines around the highlighted one (some wrap).
       const around = Array.from({ length: 21 }, (_, index) => 3990 + index);
       sameLines(before, editing, around);
-      await page.locator('.edit-close').click();
+      await page.locator('.editor-status .editor-status-close').click();
       await expect(page.locator('.editor-text')).toHaveCount(0);
       const after = await geometry(page);
       expect(Math.abs(after.lines[4000] - before.lines[4000])).toBeLessThanOrEqual(TEXT);
@@ -364,7 +352,7 @@ for (const size of WINDOWS) {
       page,
     }) => {
       const { close } = await begin(page, size);
-      await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+      await openLine(page, 7);
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
@@ -376,7 +364,8 @@ for (const size of WINDOWS) {
       await still(page);
       const after = await geometry(page);
       sameLines(before, after, [1, 2, 3, 4, 5, 6, 7]);
-      expect(after.observations).toEqual(before.observations);
+      expect(after.head).toEqual(before.head);
+      expect(after.foot).toEqual(before.foot);
       // Down to the end of the file and beyond: the line of the cursor never goes under the state line.
       for (let index = 0; index < 30; index++) await page.keyboard.press('Enter');
       await page.keyboard.type('fim');
@@ -405,7 +394,7 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
       await expect(page.locator('.editor-text')).toBeVisible();
-      await page.locator('.edit-close').dblclick();
+      await page.locator('.editor-status .editor-status-close').dblclick();
       await expect(page.locator('.editor-text')).toHaveCount(0);
       // Neither A nor B was set: the Path tool did not open.
       await expect(page.getByPlaceholder('Destino: caminho do arquivo')).toHaveCount(0);
@@ -415,7 +404,9 @@ for (const size of WINDOWS) {
 
     test(`saving, nothing new, a refusal and undo move nothing ${W}`, async ({ page }) => {
       const { root, close } = await begin(page, size);
-      await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+      const count = page.locator('.inspector .observations-open');
+      const counted = (await count.textContent())!;
+      await openLine(page, 7);
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
@@ -423,13 +414,15 @@ for (const size of WINDOWS) {
       const same = async (label: string, base = before) => {
         await still(page);
         const now = await geometry(page);
-        expect(now.observations, label).toEqual(base.observations);
-        expect(now.band, label).toEqual(base.band);
+        expect(now.head, label).toEqual(base.head);
+        expect(now.foot, label).toEqual(base.foot);
         expect(now.status, label).toEqual(base.status);
-        expect(
-          now.actions.map((each) => each.box),
-          label,
-        ).toEqual(base.actions.map((each) => each.box));
+        // The count, first, says what the save resolved: it grows to the left of where it ends.
+        const fixed = (shot: Geometry) =>
+          shot.actions.map(({ box }, index) =>
+            index === 0 ? { right: box.x + box.width, y: box.y, height: box.height } : box,
+          );
+        expect(fixed(now), label).toEqual(fixed(base));
         expect(now.scroll, label).toBe(base.scroll);
         sameLines(base, now);
         return now;
@@ -443,35 +436,33 @@ for (const size of WINDOWS) {
         await route.continue();
       });
       await page.keyboard.press('Control+s');
-      await expect(page.locator('.editor-status')).toHaveText('Gravando…');
+      await expect(page.locator('.editor-status .editor-status-text')).toHaveText('Gravando…');
       await same('saving');
       release();
-      // The observation stays in its line, marked resolved; the region keeps its height. The state line
-      // says it too only while that line is out of view.
-      await expect(page.locator('.file-observation-resolved')).toHaveText('resolvida');
-      const rowInView =
-        !!before.row &&
-        before.row.y >= before.area.y - 0.5 &&
-        before.row.y + before.row.height <= before.area.y + before.area.height + 0.5;
+      // With the list closed, the state line says the observation is resolved; the list keeps it on its
+      // line, marked resolved, and then the state line no longer says it.
+      // In the narrow panel the resolved observation waits in the state line's “…”.
       await expect(page.locator('.editor-status')).toContainText(
-        rowInView ? 'Gravado · +1 −1' : 'Gravado · +1 −1 · L7 resolvida',
+        W === 1536 ? 'Gravado · +1 −1 · L7 resolvida' : 'Gravado · +1 −1',
       );
-      if (rowInView) await expect(page.locator('.editor-status')).not.toContainText('resolvida');
       await page.unroute('**/api/edit/save');
       const saved = await same('saved');
-      expect(saved.row).toEqual(before.row);
-      note(`save-outcome ${W}`, {
-        observations: saved.observations,
-        row: saved.row,
-        scroll: saved.scroll,
-      });
+      note(`save-outcome ${W}`, { foot: saved.foot, scroll: saved.scroll });
+      const list = await openObservations(page);
+      await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
+      await expect(page.locator('.editor-status')).toContainText('Gravado · +1 −1');
+      await expect(page.locator('.editor-status')).not.toContainText('resolvida');
+      await count.click();
+      await expect(list).toBeHidden();
+      await same('the list opened and closed', saved);
+      await page.locator('.editor-text').focus();
       await page.keyboard.press('Control+s');
       await expect(page.locator('.editor-status')).toContainText('Nada novo a gravar');
       await same('nothing new');
       // Undo (nothing typed since the save: no question).
       await page.locator('.editor-status').getByRole('button', { name: 'Desfazer' }).click();
       await expect(page.locator('.editor-status')).toContainText('Gravação desfeita');
-      await expect(page.locator('.file-observation-resolved')).toHaveCount(0);
+      await expect(count).toHaveText(counted);
       await same('undo');
       await page.keyboard.type(' ');
       await page.route('**/api/edit/save', (route) =>
@@ -486,8 +477,8 @@ for (const size of WINDOWS) {
       await same('refusal');
       await page.unroute('**/api/edit/save');
       await page.keyboard.press('Backspace');
-      // A save that creates an observation: the region keeps its height; "1 nova" in the state
-      // line, "atualizar lista" in the summary.
+      // A save that creates an observation: "1 nova" in the state line, "atualizar lista" at the top of
+      // the list.
       // Typing at the end of the file brings the end into view (a gesture): measured from there.
       await editorText(page, 'AGENTS.md').press('Control+End');
       await page.keyboard.type('[Outro](outro-ausente.md)\n');
@@ -495,13 +486,14 @@ for (const size of WINDOWS) {
       const typed = await geometry(page);
       await page.keyboard.press('Control+s');
       await expect(page.locator('.editor-status')).toContainText('1 nova');
-      const added = await same('new observation', typed);
-      await expect(page.locator('.observations-refresh')).toHaveText('atualizar lista');
-      note(`observations-after-save ${W}`, added.observations);
-      // "atualizar lista" is a gesture in the region: now it may change (the new one comes in).
-      await page.locator('.observations-refresh').click();
-      await expect(page.locator('.file-observations')).toContainText('outro-ausente.md');
-      await expect(page.locator('.observations-refresh')).toHaveCount(0);
+      await same('new observation', typed);
+      await openObservations(page);
+      await expect(list.locator('.observations-refresh')).toHaveText('atualizar lista');
+      await expect(list).not.toContainText('outro-ausente.md');
+      // "atualizar lista" is a gesture in the list: now it changes (the new one comes in).
+      await list.locator('.observations-refresh').click();
+      await expect(list).toContainText('outro-ausente.md');
+      await expect(list.locator('.observations-refresh')).toHaveCount(0);
       void root;
       await close();
     });
@@ -538,7 +530,6 @@ for (const size of WINDOWS) {
         expect(fit.cut, label).toBe(0);
         expect(fit.ellipsis, label).toBe(false);
         expect(fit.used, label).toBeLessThanOrEqual(fit.room + 0.5);
-        if (W === 749) expect(fit.used, label).toBeLessThanOrEqual(304);
         expect(fit.box.height, label).toBe(28);
         widths[label] = Math.round(fit.used);
         // The actions of the sentence are in view, not in the "…" menu.
@@ -566,7 +557,9 @@ for (const size of WINDOWS) {
           await route.continue();
         });
         await save();
-        await expect(page.locator('.editor-status')).toHaveText(pt ? 'Gravando…' : 'Saving…');
+        await expect(page.locator('.editor-status .editor-status-text')).toHaveText(
+          pt ? 'Gravando…' : 'Saving…',
+        );
         await whole(`${language} saving`, []);
         release();
         await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
@@ -654,7 +647,7 @@ for (const size of WINDOWS) {
         // A save that goes through, then the conflict: another program changes the file.
         await page.keyboard.press('Control+s');
         await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
-        const path = await page.locator('.inspector .copy-path code').textContent();
+        const path = await page.locator('.inspector .inspector-head h2').getAttribute('title');
         writeFileSync(path!, `${readFileSync(path!, 'utf8')}de outro programa\n`);
         await save();
         const dialog = page.getByRole('dialog');
@@ -674,10 +667,22 @@ for (const size of WINDOWS) {
           await new Promise((resolve) => setTimeout(resolve, 1200));
           await route.continue();
         });
+        const slow = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
         await save();
         await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
+        // In the narrow panel "rescanning" waits in the "…": the end of the reading is its answer,
+        // measured once the screen is drawn.
+        await slow;
         await expect(page.locator('.editor-status')).not.toContainText(
           pt ? 'relendo' : 'rescanning the',
+        );
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              ),
+            ),
         );
         await save();
         // The stale scan is said by the notice under the bar, not in the state line.
@@ -692,9 +697,7 @@ for (const size of WINDOWS) {
       await close();
     });
 
-    test(`the observation named in the state line brings the list into view ${W}`, async ({
-      page,
-    }) => {
+    test(`the observation named in the state line opens the list ${W}`, async ({ page }) => {
       // Long enough to scroll in the large window too.
       const more = Array.from({ length: 40 }, (_, index) => `Mais uma linha ${index + 1}.`).join(
         '\n',
@@ -702,31 +705,42 @@ for (const size of WINDOWS) {
       const root = compositionProject({ 'AGENTS.md': `${COMPOSITION_AGENTS}${more}\n` });
       const { close } = await begin(page, size, { root });
       // The observation chosen by its line number (entering by Editar names none).
-      await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+      await openLine(page, 7);
+      const list = page.locator('.inspector .observations-popover');
+      await expect(list).toBeHidden();
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
-      // Out of view: scrolled down.
+      // Scrolled away from its line, it is still named.
       await page
         .locator('.inspector-scroll')
         .evaluate((area) => (area.scrollTop = area.scrollHeight));
       await still(page);
-      const named = page.locator('.editor-status').getByRole('button', { name: /L7 ausente\.md/ });
+      const named = page.locator('.editor-status').getByRole('button', { name: /^L7\b/ });
       await expect(named).toBeVisible();
+      const scrolled = (await geometry(page)).scroll;
       await named.click();
-      await still(page);
+      // The list opens over the text, with its line, and the text does not scroll.
+      await expect(list).toBeVisible();
+      await expect(list.locator('[data-observation-key]', { hasText: 'ausente.md' })).toBeVisible();
       const geo = await geometry(page);
-      expect(geo.row!.y).toBeGreaterThanOrEqual(geo.area.y - 0.5);
-      expect(geo.row!.y + geo.row!.height).toBeLessThanOrEqual(geo.area.y + geo.area.height + 0.5);
-      // In view, it is no longer named.
+      expect(geo.scroll).toBe(scrolled);
+      expect(geo.row!.y).toBeGreaterThanOrEqual(geo.observations!.y - 0.5);
+      expect(geo.row!.y + geo.row!.height).toBeLessThanOrEqual(
+        geo.observations!.y + geo.observations!.height + 0.5,
+      );
+      // With the list open it is no longer named; closed, it is again.
       await expect(named).toHaveCount(0);
-      note(`observation-row ${W}`, { row: geo.row, area: geo.area });
+      await page.locator('.inspector .observations-open').click();
+      await expect(list).toBeHidden();
+      await expect(named).toBeVisible();
+      note(`observation-row ${W}`, { row: geo.row, list: geo.observations });
       await close();
     });
 
     test(`the conflict is a dialog in the window ${W}`, async ({ page }) => {
       const { root, close } = await begin(page, size);
-      await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+      await openLine(page, 7);
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await page.keyboard.type('hostil.md');
@@ -827,12 +841,14 @@ for (const size of WINDOWS) {
           if (filled && rect.height > 0 && radius >= rect.height / 2 && element.textContent)
             found.push(`pill: ${element.className}`);
         }
-        const targets = [...document.querySelectorAll<HTMLElement>('.editor-status button')].map(
-          (button) => ({
-            height: button.getBoundingClientRect().height,
-            underline: getComputedStyle(button).textDecorationLine,
-          }),
-        );
+        const targets = [
+          ...document.querySelectorAll<HTMLElement>(
+            '.editor-status button:not(.editor-status-more)',
+          ),
+        ].map((button) => ({
+          height: button.getBoundingClientRect().height,
+          underline: getComputedStyle(button).textDecorationLine,
+        }));
         return { found, targets };
       });
       expect(shapes.found).toEqual([]);

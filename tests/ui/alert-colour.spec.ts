@@ -19,6 +19,7 @@ import {
   showMap,
   partialStatus,
   summaryRow,
+  openObservations,
   toneColor,
   writeTree,
 } from './helpers';
@@ -166,24 +167,20 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     await noAlertIcon([structure, page.locator('.explorer'), page.locator('.status-bar'), summary]);
     await closeSummary(page);
 
-    // Inspector: the counts by tone in their colours; the title of a group does not repeat its tone.
+    // Inspector: the counts by tone in their colours, on the name line; the title of a group, in the
+    // list they open, does not repeat its tone.
     await selectFile(page, join(root, 'AGENTS.md'));
-    const block = page.locator('.inspector .file-observations');
-    await expect(block.locator('.observations-count')).toHaveText([
-      '1 problema',
-      '1 aviso',
-      '1 informativo',
-    ]);
+    const count = page.locator('.inspector .observations-open');
+    await expect(count.locator('> span')).toHaveText(['1 problema', '1 aviso', '1 informativo']);
     for (const tone of ['problem', 'warning', 'info'] as const)
-      expect(await colorOf(block.locator(`.observations-count.tone-${tone}`))).toBe(
-        await toneColor(page, tone),
-      );
+      expect(await colorOf(count.locator(`.tone-${tone}`))).toBe(await toneColor(page, tone));
+    const block = await openObservations(page);
     await expect(block.locator('.observation-group-head')).toHaveCount(3);
     for (const head of await block.locator('.observation-group-head').all())
       await expect(head).not.toContainText(/problema|aviso|informativo/);
     // Problem and warning have the same weight and differ only in hue, as they did under the same
     // triangle: the words of the counts are what sets them apart without the colour.
-    await noAlertIcon([block, page.locator('.inspector-identity')]);
+    await noAlertIcon([block, page.locator('.inspector-head')]);
     // Without the icon, the title of a group stays on one axis with its lines' targets.
     const left = async (locator: Locator) => (await locator.boundingBox())!.x;
     const first = block.locator('.observation-group').first();
@@ -275,13 +272,13 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
   try {
     await enterProject(page, 'tons');
     await selectFile(page, join(root, 'so-info.md'));
-    const block = page.locator('.inspector .file-observations');
-    await expect(block.locator('.observations-count')).toHaveText(['2 informativos']);
-    await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
+    const count = page.locator('.inspector .observations-open');
+    await expect(count.locator('> span')).toHaveText(['2 informativos']);
+    await expect(count.locator('.tone-problem, .tone-warning')).toHaveCount(0);
     for (const tone of ['problem', 'warning'] as const)
-      expect(await colorOf(block.locator('.observations-count'))).not.toBe(
-        await toneColor(page, tone),
-      );
+      expect(await colorOf(count.locator('> span'))).not.toBe(await toneColor(page, tone));
+    const block = await openObservations(page);
+    await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
     // Not alerts: the chevron of each group and the kinds of file in the tree keep their icons.
     const heads = block.locator('.observation-group-head');
     await expect(heads.locator('svg')).toHaveCount(await heads.count());
@@ -302,9 +299,13 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
       .getByRole('button', { name: /^Estrutura de / })
       .click();
 
-    // A file not read by its size has no line of its own under its name: its observation says it.
+    // A file not read by its size: the name line has no read note of it (only the preview's limit);
+    // its observation says it.
     await selectFile(page, join(root, 'grande.md'));
-    await expect(page.locator('.inspector .analysis-note')).toHaveCount(0);
+    await expect(page.locator('.inspector .inspector-meta .inspector-read')).toHaveText(
+      'prévia limitada a 1 MiB',
+    );
+    await expect(page.locator('.inspector .inspector-meta .tone-warning')).toHaveCount(0);
   } finally {
     await close();
   }

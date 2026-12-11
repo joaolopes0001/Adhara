@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { observationCodes } from '../../src/observations';
 import { auditRow, auditRows, auditTab, openAllAuditFiles, openAuditDetail } from './audit-list';
-import { openOnly, selectFile, writeTree } from './helpers';
+import { openObservations, openOnly, selectFile, writeTree } from './helpers';
 
 // A manifest with "linkedRelationships": true and its links disagree both ways: a relationship whose source has
 // no link (on the manifest line) and a link between two objects without a relationship (on the link line). The
@@ -92,13 +92,15 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await relation.locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('agent-architecture.json');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', String(relationLine));
-  // The evidence is written in the selected file: its band keeps only its way out.
-  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
-    'Limpar destaque',
+  // The line at the foot of the text names the observation, with its way out.
+  const foot = page.locator('.inspector .inspector-band');
+  await expect(foot.locator('.editor-status-text .editor-motive')).toContainText(
+    'Manifesto diverge dos links',
   );
+  await expect(foot.getByRole('button', { name: 'Limpar destaque' })).toBeVisible();
   // The inspector of the manifest has the same observation, under the same title; the meaning, said in
   // the Audit, is in the tooltip of the title.
-  const block = page.locator('.inspector .file-observations');
+  const block = await openObservations(page);
   await expect(block.locator('.observation-group-head strong')).toHaveText(
     'Manifesto diverge dos links',
   );
@@ -108,9 +110,7 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await link.locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('c.md');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '5');
-  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
-    'Limpar destaque',
-  );
+  await expect(foot.getByRole('button', { name: 'Limpar destaque' })).toBeVisible();
 
   // Marked as expected: out of the tab count, into "Esperadas"; the other one stays.
   // The detail of the link is still the open one (one occurrence at a time).
@@ -132,9 +132,9 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await expect(auditTab(page, 'Avisos')).toHaveText('Avisos 1');
   await expect(expected.locator('summary')).toContainText('Esperadas (1)');
   await selectFile(page, join(root, 'c/c.md'));
-  await expect(
-    page.locator('.inspector .file-observations .observation-group.expected'),
-  ).toHaveCount(1);
+  await expect((await openObservations(page)).locator('.observation-group.expected')).toHaveCount(
+    1,
+  );
   expect(errors).toEqual([]);
   await close();
 });

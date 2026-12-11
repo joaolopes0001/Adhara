@@ -214,7 +214,7 @@ export async function selectFile(page: Page, path: string) {
     path.split('/').at(-1)!,
   );
   await result.click();
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(path);
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute('title', path);
   await page.getByLabel('Limpar busca').click();
 }
 
@@ -264,11 +264,34 @@ export async function showFileMap(page: Page) {
 }
 
 /**
- * "Definir como A" or "B", from the "…" next to Editar in the inspector: the line of the file's actions
- * keeps one button, and the two live in that menu.
+ * The observations of the selected file, in the box that their count opens over the text. Opens it when it
+ * is closed (a menu of the top bar or a click elsewhere closes it) and returns it.
  */
+export async function openObservations(page: Page) {
+  const count = page.locator('.inspector .observations-open');
+  if ((await count.getAttribute('aria-expanded')) !== 'true') await count.click();
+  const list = page.locator('.inspector .observations-popover');
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/**
+ * What the "…" of the inspector says of the selected file, after its actions: the facts its name line
+ * leaves out (the class and lines that do not fit, the read note, the conventions, the declared name).
+ */
+export async function fileFacts(page: Page) {
+  await page.locator('.inspector .inspector-more').click();
+  const menu = page.locator('#inspector-file-menu');
+  await expect(menu).toBeVisible();
+  const facts = (await menu.locator('.menu-info').allInnerTexts()).map((text) => text.trim());
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  return facts;
+}
+
+/** "Definir como A" or "B", from the "…" on the name line of the inspector. */
 export async function setAs(page: Page, which: 'A' | 'B') {
-  await page.locator('.inspector .endpoint-more').click();
+  await page.locator('.inspector .inspector-more').click();
   await page.getByRole('menuitem', { name: `Definir como ${which}`, exact: true }).click();
 }
 /** Writes each file (path relative to `root`, then text), creating the folders on the way. */

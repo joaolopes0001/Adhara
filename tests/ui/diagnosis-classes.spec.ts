@@ -22,6 +22,7 @@ import {
   openOnly,
   readable,
   scanCounts,
+  openObservations,
   toneColor,
   writeTree,
 } from './helpers';
@@ -298,7 +299,10 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
     .locator('.diagnosis-candidates')
     .getByRole('button', { name: 'docs/checklist.md' })
     .click();
-  await expect(page.locator('.copy-path code')).toHaveText(join(loja, 'docs/checklist.md'));
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    join(loja, 'docs/checklist.md'),
+  );
   expect(errors).toEqual([]);
   await close();
 });
@@ -367,26 +371,25 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
     await runMoreAction(page, `Ativar tema ${next}`);
   }
 
-  // Clicking the marker opens the file with its observations in the inspector: a summary by tone, one
-  // group per type (problems first, the first one open), the type explained once, one line per occurrence.
+  // Clicking the marker opens the file with its observations in the inspector: the count by tone on its
+  // name line, and the list over the text, one group per type (problems first, the first one open), the
+  // type explained once, one line per occurrence.
   await row('AGENTS.md').locator('.observation-marker').click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  const block = page.locator('.inspector .file-observations');
-  await expect(block.locator('.observations-count')).toHaveText(['2 problemas', '1 informativo']);
+  const count = page.locator('.inspector .observations-open');
+  await expect(count.locator('> span')).toHaveText(['2 problemas', '1 informativo']);
   // The words of each tone in its colour, no icon.
+  await expect(count.locator(ALERT_ICONS)).toHaveCount(0);
+  expect(await colorOf(count.locator('.tone-problem'))).toBe(await toneColor(page, 'problem'));
+  expect(await colorOf(count.locator('.tone-info'))).toBe(await toneColor(page, 'info'));
+  const block = await openObservations(page);
   await expect(block.locator(ALERT_ICONS)).toHaveCount(0);
-  expect(await colorOf(block.locator('.observations-count.tone-problem'))).toBe(
-    await toneColor(page, 'problem'),
-  );
-  expect(await colorOf(block.locator('.observations-count.tone-info'))).toBe(
-    await toneColor(page, 'info'),
-  );
   const heads = block.locator('.observation-group-head');
   await expect(heads.locator('strong')).toHaveText([
     'Referência ausente',
     'Nome citado sem arquivo',
   ]);
-  // The count only from two up; the tone is in the counts above, not in the title of a group.
+  // The count only from two up; the tone is in the counts, not in the title of a group.
   await expect(heads.locator('.observation-group-count')).toHaveText(['· 2']);
   await expect(heads).toHaveText([/^Referência ausente\s*· 2$/, /^Nome citado sem arquivo$/]);
   await expect(heads.first()).toHaveAttribute('aria-expanded', 'true');
@@ -411,21 +414,29 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
   await expect(mention.locator('.diagnosis-searched')).toContainText(
     'Procurou em config/segredos.yaml',
   );
-  // The line number highlights the line of the observation in the file below.
+  // The line number closes the list and highlights the line of the observation in the file, which the
+  // line at the foot of the text names, with its way out.
   await mention.getByRole('button', { name: 'Ir para a linha 6' }).click();
+  await expect(block).toBeHidden();
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '6');
-  // A reference with a relation opens its own evidence at that line: in the selected file, its band keeps
-  // only its way out.
-  await expect(page.locator('.source-context:not(.observation-context)')).toHaveText(
-    'Limpar destaque',
+  const foot = page.locator('.inspector .inspector-band');
+  await expect(foot.locator('.editor-status-text .editor-motive')).toHaveText(
+    /L6.*config\/segredos\.yaml.*Referência ausente/,
   );
+  await expect(foot.getByRole('button', { name: 'Limpar destaque' })).toBeVisible();
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],
   ]) {
+    // The menu of the theme closes the list: open again, with the facts of the mention.
+    const list = await openObservations(page);
+    const facts = list.locator('.file-observation', { hasText: 'config/segredos.yaml' });
+    if (!(await facts.locator('.diagnosis').count()))
+      await facts.locator('.file-observation-open').click();
+    await expect(facts.locator('.diagnosis-citation')).toBeVisible();
     for (const selector of [
-      '.observations-count.tone-problem',
-      '.observations-count.tone-info',
+      '.inspector .observations-open > .tone-problem',
+      '.inspector .observations-open > .tone-info',
       '.observation-group-head strong',
       '.file-observation-line',
       '.file-observation-target',
@@ -442,12 +453,16 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
       .screenshot({ path: test.info().outputPath(`inspector-diagnosis-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  // Hidden under its summary until shown again; the summary stays.
-  await block.getByRole('button', { name: 'Ocultar observações do arquivo' }).click();
-  await expect(block.locator('.observation-group')).toHaveCount(0);
-  await expect(block.locator('.observations-count')).toHaveCount(2);
-  await block.getByRole('button', { name: 'Mostrar observações do arquivo' }).click();
-  await expect(block.locator('.observation-group')).toHaveCount(2);
+  // The count opens and closes the list; Esc closes it with the focus back on the count.
+  await count.click();
+  await expect(block).toBeVisible();
+  await count.click();
+  await expect(block).toBeHidden();
+  await count.click();
+  await block.locator('.observation-group-head').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(block).toBeHidden();
+  await expect(count).toBeFocused();
 
   // Relations: a missing destination says whether it does not exist or is a name without a file.
   await page.getByRole('button', { name: 'Relações', exact: true }).click();

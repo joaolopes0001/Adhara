@@ -60,7 +60,10 @@ test('navigation review: folders with their own entry keep the selection in the 
   }
   await choose(page, join(root, 'AGENTS.md'));
   await expect(page.locator('.scope-pane')).toHaveCount(1);
-  await expect(page.locator('.copy-path code')).toHaveText(join(root, 'AGENTS.md'));
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    join(root, 'AGENTS.md'),
+  );
 });
 
 test('navigation review: closing Caminho after a trace gives the view back, and reopening it the trace', async ({

@@ -9,6 +9,7 @@ import {
   enterProject,
   expectSummaryRow,
   openOnly,
+  openObservations,
   selectFile,
   partialStatus,
   summaryTool,
@@ -26,9 +27,10 @@ function write(root: string, tree: Record<string, string>) {
 const fixture = (name: string, tree: Record<string, string>) =>
   write(join(mkdtempSync(join(tmpdir(), 'aae-observation-facts-')), name), tree);
 
-const block = (page: Page) => page.locator('.inspector .file-observations');
-/** Opens every group of the inspector block. */
+const block = (page: Page) => page.locator('.inspector .observations-popover');
+/** Opens the list of the file's observations, and every group in it. */
 async function openGroups(page: Page) {
+  await openObservations(page);
   const closed = block(page).locator('.observation-group-head[aria-expanded="false"]');
   for (let left = await closed.count(); left > 0; left = await closed.count())
     await closed.first().click();
@@ -130,7 +132,10 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
     has: page.locator('.structure-open', { hasText: /^orfa\.md$/ }),
   });
   await fileLine.locator('.structure-count').first().click();
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(join(partial, 'orfa.md'));
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    join(partial, 'orfa.md'),
+  );
   await close();
 
   // Control: a complete reading has no caveat anywhere, and no "Leitura parcial" in the bar.
@@ -211,6 +216,7 @@ test('observation facts: where the reader looked, never a search it did not make
   // Twenty missing destinations: "Mostrar mais" goes past the second page to the last line, and the
   // focus stays in the list when the button leaves.
   await selectFile(page, join(root, 'docs/vinte.md'));
+  await openObservations(page);
   const rows = block(page).locator('.file-observation-row');
   await expect(rows).toHaveCount(8);
   const more = block(page).getByRole('button', { name: /^Mostrar mais/ });

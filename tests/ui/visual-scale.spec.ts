@@ -140,14 +140,14 @@ test('the interface is drawn in the bundled Inter, with two weights, and file te
     return { families: [...families].sort(), weights: [...weights].sort() };
   });
   expect(census.weights).toEqual(['400', '600']);
-  expect(census.families).toEqual(['Inter Variable', 'ui-monospace']);
+  expect(census.families).toEqual(['Inter Variable', 'JetBrains Mono Variable']);
   // What is written in a file is in the monospace: the text of the File tab.
   expect(
     await page
       .locator('.inspector .source-code code')
       .first()
       .evaluate((node) => getComputedStyle(node).fontFamily),
-  ).toMatch(/^ui-monospace/);
+  ).toMatch(/^"?JetBrains Mono Variable/);
   await close();
 });
 

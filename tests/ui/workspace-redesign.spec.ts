@@ -102,7 +102,10 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
   await expect(inspector.locator('.highlight-line')).toContainText('"source": "AGENTS.md"');
   await expect(inspector.locator('.source-code')).toContainText('"target": "alpha/context.md"');
   await selectFile(page, join(root, 'beta/context.md'));
-  await expect(inspector.locator('.copy-path code')).toHaveText(join(root, 'beta/context.md'));
+  await expect(inspector.locator('.inspector-head h2')).toHaveAttribute(
+    'title',
+    join(root, 'beta/context.md'),
+  );
   await expect(inspector.locator('.source-path')).toHaveCount(0);
   await expect(inspector.locator('.source-code')).toContainText('Texto exclusivo da seleção Beta.');
   await expect(inspector.locator('.highlight-line')).toHaveCount(0);
@@ -196,7 +199,8 @@ test('workspace redesign: a delayed file read never replaces the newer right-han
   );
   release();
   await staleResponse;
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
     join(root, 'beta/context.md'),
   );
   await expect(page.locator('.inspector .source-code')).not.toContainText(

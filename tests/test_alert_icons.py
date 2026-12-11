@@ -34,7 +34,7 @@ INFO_EXCEPTIONS = {}
 CHECK_EXCEPTIONS = {
     'src/Dialogs.tsx': (1, 'the icon of the "Create and open" button of the creation dialog'),
     'src/Diagnosis.tsx': (1, 'a copy button, which shows it copied'),
-    'src/App.tsx': (2, 'a copy button, which shows it copied, and the icon of the "Save note" button'),
+    'src/App.tsx': (1, 'the icon of the "Save note" button'),
 }
 # Characters that would mark a tone or a state as text.
 ALERT_CHARACTERS = '⚠ⓘ❗❌⛔✓✔✅'

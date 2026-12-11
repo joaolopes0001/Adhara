@@ -219,6 +219,46 @@ html[data-theme] .dock-menu button.menu-info:hover {
 html[data-theme] .dock-menu button.menu-info:focus-visible {
   background: var(--scope-soft);
 }
+/* The facts after the actions of a menu, under a rule; an item with a second line (a path, cut at its
+   start so that its end stays). The "…" of a file in the inspector is wider, for its path and facts. */
+html .dock-menu .menu-rule {
+  flex: none;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+html .dock-menu .menu-two-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
+  line-height: 1.35;
+  text-align: left;
+}
+html .dock-menu .menu-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+html .dock-menu .menu-detail > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html .dock-menu#inspector-file-menu {
+  width: min(320px, calc(100vw - 16px));
+}
+html .dock-menu#inspector-file-menu .menu-info {
+  white-space: normal;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  text-align: left;
+}
 /* A menu fact in a tone: no icon, the label in its colour. */
 html .dock-menu .menu-icon-slot {
   flex: none;
@@ -283,7 +323,6 @@ html .inspector > .inspector-close {
   padding: 0;
   z-index: 2;
 }
-html .inspector-identity,
 html .inspector .directory-overview {
   padding-right: 40px;
 }

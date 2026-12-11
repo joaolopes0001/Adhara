@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -15,6 +15,10 @@ export type MenuAction = {
   title?: string;
   /** The language of the label when it is not the interface's. */
   lang?: string;
+  /** A second line under the label, muted and cut at its start (a path). */
+  detail?: string;
+  /** A rule above the item: the facts after the actions. */
+  separator?: boolean;
   onSelect: () => void;
 };
 /**
@@ -148,26 +152,55 @@ export function MenuButton({
           onKeyDown={move}
         >
           {actions.map(
-            ({ label, icon: Icon, tone, shortcut, disabled, info, title, lang, onSelect }) => (
-              <button
-                key={label}
-                role="menuitem"
-                tabIndex={-1}
-                className={info ? 'menu-info' : undefined}
-                aria-disabled={disabled || info || undefined}
-                title={title}
-                onClick={() => {
-                  if (disabled || info) return;
-                  close(true);
-                  onSelect();
-                }}
-              >
-                {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="menu-icon-slot" />}
-                <span lang={lang} className={tone ? `tone-${tone}` : undefined}>
-                  {label}
-                </span>
-                {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
-              </button>
+            ({
+              label,
+              icon: Icon,
+              tone,
+              shortcut,
+              disabled,
+              info,
+              title,
+              lang,
+              detail,
+              separator,
+              onSelect,
+            }) => (
+              <Fragment key={label}>
+                {separator && <hr className="menu-rule" />}
+                <button
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={info ? 'menu-info' : undefined}
+                  aria-disabled={disabled || info || undefined}
+                  title={title}
+                  onClick={() => {
+                    if (disabled || info) return;
+                    close(true);
+                    onSelect();
+                  }}
+                >
+                  {Icon ? (
+                    <Icon size={14} aria-hidden="true" />
+                  ) : (
+                    <span className="menu-icon-slot" />
+                  )}
+                  {detail ? (
+                    <span className="menu-two-lines">
+                      <span lang={lang} className={tone ? `tone-${tone}` : undefined}>
+                        {label}
+                      </span>
+                      <span className="menu-detail">
+                        <bdi>{detail}</bdi>
+                      </span>
+                    </span>
+                  ) : (
+                    <span lang={lang} className={tone ? `tone-${tone}` : undefined}>
+                      {label}
+                    </span>
+                  )}
+                  {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
+                </button>
+              </Fragment>
             ),
           )}
         </div>

@@ -4,12 +4,13 @@ import type { Locator } from '@playwright/test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openOnly, selectFile, writeTree } from './helpers';
+import { openObservations, openOnly, selectFile, writeTree } from './helpers';
 
-// Observations of a file in the inspector: a summary by tone, one group per type with its meaning once,
-// one line per occurrence, eight at a time, the facts of an occurrence on click; the candidates of an
-// ambiguity counted by the reader's total; the address a line address or a `./` mention really names;
-// the header with the path in one line; and none of the generic advice.
+// Observations of a file in the inspector: the count by tone on the name line, and the list it opens over
+// the text, one group per type with its meaning once, one line per occurrence, eight at a time, the facts
+// of an occurrence on click; the candidates of an ambiguity counted by the reader's total; the address a
+// line address or a `./` mention really names; the name line with the path in its tooltip; and none of
+// the generic advice.
 const many = Array.from({ length: 11 }, (_, index) => `[f${index}](falta-${index}.md)`).join('\n');
 const tree: Record<string, string> = {
   'AGENTS.md':
@@ -64,15 +65,17 @@ test('inspector observations: eight per group with "Mostrar mais", the total in 
   const root = fixture();
   const close = await openOnly(page, [root]);
   await page.goto('/');
-  const block = page.locator('.inspector .file-observations');
+  const count = page.locator('.inspector .observations-open');
+  const block = page.locator('.inspector .observations-popover');
 
-  // (d) A file without observations has no block.
+  // (d) A file without observations has no count.
   await selectFile(page, join(root, 'docs/limpo.md'));
-  await expect(block).toHaveCount(0);
+  await expect(count).toHaveCount(0);
 
   // (a) Eleven missing destinations: the group counts 11, shows 8 in line order, then the rest.
   await selectFile(page, join(root, 'docs/muitas.md'));
-  await expect(block.locator('.observations-count')).toHaveText(['11 problemas']);
+  await expect(count).toHaveText('11 problemas');
+  await openObservations(page);
   const missing = group(block, 'Referência ausente');
   await expect(missing.locator('.observation-group-count')).toHaveText('· 11');
   // The meaning of the type in the tooltip of the title; on the screen, it is said in the Audit.
@@ -102,10 +105,7 @@ test('inspector observations: eight per group with "Mostrar mais", the total in 
   await last.getByRole('button', { name: 'Marcar como esperada', exact: true }).click();
   await expect(missing.locator('.observation-group-count')).toHaveText('· 10');
   await expect(missing.locator('.file-observation', { hasText: 'falta-10.md' })).toHaveCount(0);
-  await expect(block.locator('.observations-count')).toHaveText([
-    '10 problemas',
-    '1 marcada como esperada',
-  ]);
+  await expect(count).toHaveText('10 problemas');
   await expect(block.locator('.observation-group.expected .expected-note')).toContainText(
     'Gerado na execução',
   );
@@ -144,10 +144,12 @@ test('inspector observations: candidates counted by the total, line addresses an
   const root = fixture();
   const close = await openOnly(page, [root]);
   await page.goto('/');
-  const block = page.locator('.inspector .file-observations');
+  const count = page.locator('.inspector .observations-open');
+  const block = page.locator('.inspector .observations-popover');
 
   // (b) 25 files named alvo.md: the reader lists 20 and counts 25; the screen says 25 and "20 de 25".
   await selectFile(page, join(root, 'docs/nomes.md'));
+  await openObservations(page);
   const names = group(block, 'Nome com vários arquivos possíveis');
   await expect(names.locator('.observation-group-count')).toHaveText('· 2');
   await names.locator('.observation-group-head').click();
@@ -181,6 +183,7 @@ test('inspector observations: candidates counted by the total, line addresses an
 
   // (c) A line address is not part of the path: `dup.md:41` and `nome-ausente.md:41`.
   await selectFile(page, join(root, 'docs/linhas.md'));
+  await openObservations(page);
   // Problems first and open; the two informative groups start collapsed.
   await expect(block.locator('.observation-group-head strong')).toHaveText([
     'Referência ausente',
@@ -212,30 +215,41 @@ test('inspector observations: candidates counted by the total, line addresses an
     'Procurou em docs/nada.md (a partir da pasta deste arquivo) e em nada.md (a partir do projeto aberto).',
   );
 
-  // (d) Only informative observations: the group starts collapsed, no icon, nothing in a tone's colour.
+  // (d) Only informative observations: muted, no icon; the group starts collapsed, nothing in a tone's
+  // colour.
   await selectFile(page, join(root, 'docs/so-info.md'));
-  await expect(block.locator('.observations-count')).toHaveText(['1 informativo']);
-  await expect(block.locator('.observations-count svg')).toHaveCount(0);
+  await expect(count).toHaveText('1 informativo');
+  await expect(count.locator('svg')).toHaveCount(0);
+  await expect(count.locator('.tone-problem, .tone-warning')).toHaveCount(0);
+  await openObservations(page);
   await expect(block.locator('.observation-group-head')).toHaveAttribute('aria-expanded', 'false');
   await expect(block.locator('.file-observation')).toHaveCount(0);
   await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
   await expect(block.locator('.observation-group-head svg')).toHaveCount(1);
+  await count.click();
+  await expect(block).toBeHidden();
 
-  // Header: the path in one line, cut at the start; the whole path, alone, in the tooltip and the copy.
-  const copy = page.locator('.inspector .copy-path');
-  await expect(copy).toHaveAttribute('title', join(root, 'docs/so-info.md'));
-  const box = await copy.boundingBox();
-  expect(box!.height).toBeLessThan(24);
+  // The name line: one line of 36 px; the whole path, alone, in the tooltip of the name and in the
+  // "…", under Copiar caminho.
+  const head = page.locator('.inspector .inspector-head');
+  const name = head.locator('h2');
+  await expect(name).toHaveAttribute('title', join(root, 'docs/so-info.md'));
+  expect((await head.boundingBox())!.height).toBe(36);
+  await head.locator('.inspector-more').click();
+  await expect(page.getByRole('menuitem', { name: /^Copiar caminho/ })).toContainText(
+    join(root, 'docs/so-info.md'),
+  );
+  await page.keyboard.press('Escape');
   await expect(page.locator('.inspector .file-details')).toHaveCount(0);
   await expect(page.locator('.inspector .source-path')).toHaveCount(0);
   // A plain file has no type word next to its name; its icon and the File tab say it.
-  await expect(page.locator('.inspector-name .type-label')).toHaveCount(0);
-  await expect(page.locator('.inspector-name h2')).not.toHaveAttribute('title', /.*/);
-  // A file left out by its size: its observation says so, not a line next to its name.
+  await expect(head.locator('.type-label')).toHaveCount(0);
+  // A file left out by its size: its observation says so, not the name line; the preview says it is cut.
   await selectFile(page, join(root, 'docs/grande.md'));
-  await expect(page.locator('.inspector .analysis-note')).toHaveCount(0);
+  await expect(head.locator('.inspector-read.tone-warning')).toHaveCount(0);
+  await expect(head.locator('.inspector-meta')).toContainText('prévia limitada a 1 MiB');
+  await openObservations(page);
   await expect(block.locator('.observation-group-head strong')).toHaveText(['Limite de leitura']);
-  await expect(page.locator('.inspector .preview-note')).toHaveText('prévia limitada a 1 MiB');
   for (const [name, text] of Object.entries(tree))
     expect(readFileSync(join(root, name), 'utf8')).toBe(text);
   expect(errors).toEqual([]);

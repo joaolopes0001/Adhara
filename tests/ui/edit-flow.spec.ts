@@ -3,15 +3,18 @@ import type { Page } from '@playwright/test';
 import { lstatSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditRow, showAudit } from './audit-list';
-import { readable, scanDone, selectFile, summaryTool } from './helpers';
+import { openObservations, readable, scanDone, selectFile, summaryTool } from './helpers';
 import { runMoreAction } from './more-menu';
 import {
+  closeEditor,
   editProject,
   editorText,
   enableEditing,
   openForEditing,
+  openLine,
   pickFile,
   outcome,
+  outcomeText,
   permissionDialog,
   selection,
   startEditing,
@@ -117,14 +120,19 @@ test('edit: the permission once per project, the editor at the observation, a di
     expect(readFileSync(guide, 'utf8')).toBe(
       '# Guia\n\nPrimeiro passo.\n\nLeia [o anexo](certo.md) depois.\n\nFim.\n',
     );
-    // The reading after the save: the observation corrected went away, the editor stayed; in the
-    // inspector its line stays, marked resolved, and while it is in view the state line does not say it too.
-    await expect(page.locator('.inspector .file-observation-resolved')).toHaveText('resolvida');
-    await expect(outcome(page)).toHaveText(/^Gravado · \+1 −1/);
-    await expect(outcome(page)).not.toContainText('L5 resolvida');
+    // The reading after the save: the observation corrected went away, the editor stayed. With the list
+    // closed the state line says it; the list keeps its line, marked resolved, and while the list is open
+    // the state line does not say it too.
+    await expect(outcomeText(page)).toContainText('Gravado · +1 −1 · L5 resolvida');
+    const list = await openObservations(page);
+    await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
+    await expect(outcomeText(page)).toContainText('Gravado · +1 −1');
+    await expect(outcomeText(page)).not.toContainText('L5 resolvida');
     // A state is said by its words: no check mark before "Gravado" nor before "resolvida".
     await expect(outcome(page).locator('svg.lucide-check')).toHaveCount(0);
-    await expect(page.locator('.inspector .file-observation-resolved svg')).toHaveCount(0);
+    await expect(list.locator('.file-observation-resolved svg')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
     await expect(auditRow(page, 'anexo-ausente.md')).toHaveCount(0);
     await expect(text).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: projeto');
@@ -149,8 +157,11 @@ test('edit: the permission once per project, the editor at the observation, a di
     expect(readFileSync(guide, 'utf8')).toBe(files['docs/guia.md']);
     // No redo: the strip offers no undo of the undo.
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
-    // The observation is back: its line in the inspector is no longer marked resolved.
-    await expect(page.locator('.inspector .file-observation-resolved')).toHaveCount(0);
+    // The observation is back: its line in the list is no longer marked resolved.
+    await expect((await openObservations(page)).locator('.file-observation-resolved')).toHaveCount(
+      0,
+    );
+    await page.keyboard.press('Escape');
 
     // Closing the editor goes back to the read-only text, with the text on disk.
     await page.getByRole('button', { name: 'Fechar editor', exact: true }).click();
@@ -218,8 +229,10 @@ test('edit limits: Markdown up to the size the server gives opens and saves; one
     // A symbolic link is not followed: its type says it, with no state next to it and no sentence in the
     // place of the text.
     await selectFile(page, join(root, 'atalho.md'));
-    await expect(page.locator('.inspector-name .type-label')).toHaveText('Link simbólico');
-    await expect(page.locator('.inspector-name .file-status')).toHaveCount(0);
+    await expect(page.locator('.inspector .inspector-meta .type-label')).toHaveText(
+      'Link simbólico',
+    );
+    await expect(page.locator('.inspector .inspector-meta .file-status')).toHaveCount(0);
     await expect(page.locator('.inspector .panel-empty')).toHaveCount(0);
     // Exactly the limit is editable; one byte less opens, changes a character and saves at the same size.
     await selectFile(page, join(root, 'exato.md'));
@@ -441,9 +454,13 @@ for (const size of [
           '.status-bar .status-cursor',
           '.inspector .editor-status .editor-status-text',
           '.inspector .editor-status .text-button',
-          '.file-editor .editor-text',
+          // The text is drawn by the layer behind the field, whose own letters are transparent.
+          '.file-editor .editor-code',
           '.status-editing span',
-          '.inspector .edit-close',
+          // In the narrow window, the conflict leaves Fechar editor in the "…" of the line.
+          narrow
+            ? '.inspector .editor-status .editor-status-more'
+            : '.inspector .editor-status .editor-status-close',
         ])
           expect(
             await readable(page.locator(selector).first()),
@@ -471,17 +488,17 @@ for (const size of [
       await versions.waitFor({ state: 'detached' });
       await outcome(page).getByRole('button', { name: 'Resolver…' }).click();
       await versions.getByRole('button', { name: 'Descartar meu texto' }).click();
-      await page.getByRole('button', { name: 'Fechar editor', exact: true }).click();
+      await closeEditor(page);
       expect((await inspector.boundingBox())!.width).toBe(before);
       // Focus is visible on the editor's buttons (keyboard).
       await page.locator('.inspector .edit-button').focus();
       await page.keyboard.press('Enter');
       await expect(text).toBeFocused();
       // Back to the file's actions by keyboard: the focus is drawn on them.
-      await page.locator('.inspector .edit-close').focus();
+      await page.locator('.inspector .editor-status .editor-status-close').focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
-      const focused = page.locator('.inspector .endpoint-actions button:focus-visible');
+      const focused = page.locator('.inspector .editor-status button:focus-visible');
       await expect(focused).toHaveCount(1);
       expect(await focused.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe(
         'none',
@@ -624,7 +641,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     expect(await selection(page, 'guia.md')).toEqual({ text: '', start: 0, end: 0 });
     // Saving the text as it is writes nothing: "Nada novo a gravar", no undo, nothing counted as unsaved.
     await text.press('Control+s');
-    await expect(outcome(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: projeto',
     );
@@ -638,16 +655,14 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
       await new Promise((done) => setTimeout(done, 800));
       await route.continue();
     });
-    // Gravar, in the place of Editar, Fechar editor and Ver mudanças are the line of the file's actions.
-    const save = page.locator('.inspector .endpoint-actions .edit-save');
-    await expect(page.locator('.inspector .endpoint-actions button')).toHaveText([
-      'Gravar',
-      'Fechar editor',
-      'Ver mudanças',
-    ]);
+    // Gravar, in the place of Editar; Ver mudanças and Fechar editor in the state line.
+    const save = page.locator('.inspector .inspector-edit .edit-save');
+    await expect(page.locator('.inspector .inspector-edit button')).toHaveText(['Gravar']);
+    for (const name of ['Ver mudanças', 'Fechar editor'])
+      await expect(outcome(page).getByRole('button', { name, exact: true })).toBeVisible();
     await save.dblclick();
     // "Gravando…" in the state line; Gravar keeps its name, unavailable.
-    await expect(outcome(page)).toHaveText('Gravando…');
+    await expect(outcomeText(page)).toHaveText('Gravando…');
     await expect(save).toHaveText('Gravar');
     await expect(save).toHaveAttribute('aria-disabled', 'true');
     await text.press('Control+s');
@@ -676,12 +691,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
 
     // The line number of the file's observation, with the editor open: the cursor goes to that line, with
     // only the destination selected.
-    await expect(page.locator('.inspector .file-observations')).toBeVisible();
-    await page
-      .locator('.inspector .file-observations')
-      .getByRole('button', { name: 'Ir para a linha 5' })
-      .first()
-      .click();
+    await openLine(page, 5);
     await expect
       .poll(() => selection(page, 'guia.md').then((value) => value.text))
       .toBe('anexo-ausente.md');

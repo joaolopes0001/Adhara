@@ -397,7 +397,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.locator('.highlight-line')).toContainText(
     '[Nova dependência](honeypot/irrelevante.md)',
   );
-  await expect(page.locator('.highlight-line span')).toHaveText('4');
+  await expect(page.locator('.highlight-line > span')).toHaveText('4');
 
   // Rereading again keeps the delta (fixed reference); with the tool open no extra notice is needed.
   const current = await page.locator('.changes-times > span').nth(1).textContent();

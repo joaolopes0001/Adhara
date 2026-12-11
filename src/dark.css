@@ -30,7 +30,7 @@ html[data-theme='dark'] :is(.trace-bar, .status-bar, .source-path, .blueprint-bo
   background: #071328;
 }
 /* Fields take the plate of the plain button (brand.css). */
-html[data-theme='dark'] :is(button, input, select, textarea, .search-box, .copy-path, .primitive) {
+html[data-theme='dark'] :is(button, input, select, textarea, .search-box, .primitive) {
   background: var(--button-plate);
   color: var(--button-text);
   border-color: var(--button-border);

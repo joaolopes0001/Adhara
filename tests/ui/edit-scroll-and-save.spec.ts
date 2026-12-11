@@ -2,12 +2,21 @@
 // lines in view with the changes shown, the count with "nothing new", a save asked during a save, nothing
 // under the state line and leaving a short file, no observation named without one chosen, the band of the
 // evidence in one form, the copy of an empty line, the plain look of a button that appeared under the
-// pointer, and a discard in the conflict that can be undone.
+// pointer, the number of the line under the pointer, and a discard in the conflict that can be undone.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COMPOSITION_AGENTS, begin, compositionProject, editProject, still } from './edit-helpers';
+import {
+  COMPOSITION_AGENTS,
+  begin,
+  closeEditor,
+  compositionProject,
+  editProject,
+  openLine,
+  still,
+  toggleMarks,
+} from './edit-helpers';
 
 const WINDOWS = [
   { width: 1536, height: 960 },
@@ -91,7 +100,7 @@ for (const size of WINDOWS) {
       await still(page);
       const before = await firstLine(page);
       expect(before!.line).toBe(line);
-      await page.locator('.edit-close').click();
+      await page.locator('.editor-status .editor-status-close').click();
       await expect(page.locator('.editor-text')).toHaveCount(0);
       await still(page);
       const after = await firstLine(page);
@@ -101,13 +110,62 @@ for (const size of WINDOWS) {
     await close();
   });
 
+  test(`at the end of a long file, entering by the line of an observation and leaving, with the line or without it, move nothing ${W}`, async ({
+    page,
+  }) => {
+    // The text scrolled to its end: an area 28 px taller for an instant, while the band of the line
+    // gave its place to the state line, would have pulled the text down.
+    const lines = Array.from({ length: 70 }, (_, index) => `Linha ${index + 1}.`);
+    lines[67] = 'Leia [o anexo](sumido.md) depois.';
+    const root = editProject({ 'longo.md': `${lines.join('\n')}\n` }, 'fim');
+    const { close } = await begin(page, size, { root, file: 'longo.md' });
+    const top = (line: number) =>
+      page.evaluate((wanted) => {
+        const element = document.querySelector('.editor-text')
+          ? [...document.querySelectorAll('.editor-gutter > span')].find(
+              (span) => span.textContent === String(wanted),
+            )
+          : document.querySelector(`.inspector .source-code > [data-line="${wanted}"]`);
+        return element ? element.getBoundingClientRect().top : null;
+      }, line);
+    const at = async (line: number) => {
+      await still(page);
+      return top(line);
+    };
+    await openLine(page, 68);
+    const read = await at(68);
+    expect(read).not.toBeNull();
+    await page.locator('.inspector .edit-button').click();
+    await expect(page.locator('.editor-text')).toBeVisible();
+    expect(Math.abs((await at(68))! - read!)).toBeLessThanOrEqual(1);
+    // Leaving with the line still highlighted: the band takes the state line's place.
+    await closeEditor(page);
+    await expect(page.locator('.editor-text')).toHaveCount(0);
+    expect(Math.abs((await at(68))! - read!)).toBeLessThanOrEqual(1);
+    // Leaving with no line: the foot line goes with the editor.
+    await page
+      .locator('.inspector .editor-foot')
+      .getByRole('button', { name: 'Limpar destaque' })
+      .click();
+    await page.locator('.inspector .edit-button').click();
+    await expect(page.locator('.editor-text')).toBeVisible();
+    await page
+      .locator('.inspector-scroll')
+      .evaluate((area) => (area.scrollTop = area.scrollHeight));
+    const edited = await at(70);
+    await closeEditor(page);
+    await expect(page.locator('.editor-text')).toHaveCount(0);
+    expect(Math.abs((await at(70))! - edited!)).toBeLessThanOrEqual(1);
+    await close();
+  });
+
   test(`nothing under the state line when entering by a line, and leaving a short file moves nothing ${W}`, async ({
     page,
   }) => {
     const { close } = await begin(page, size);
     // The line opened sits in the last pixels of the read-only view: the state line that comes with the
     // editor would cover it.
-    await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+    await openLine(page, 7);
     await still(page);
     await page.evaluate(() => {
       const area = document.querySelector<HTMLElement>('.inspector-scroll')!;
@@ -136,7 +194,7 @@ for (const size of WINDOWS) {
     await page.keyboard.type('hostil.md');
     await still(page);
     expect((await seven()).scroll).toBe(entered.scroll);
-    await page.locator('.edit-close').click();
+    await page.locator('.editor-status .editor-status-close').click();
     await close();
     // A short file: the field reached the state line; leaving keeps the text where it was.
     const root = editProject({ 'curto.md': '# s\n\nline 3\nline 4\nline 5\n' }, 'curto');
@@ -145,7 +203,7 @@ for (const size of WINDOWS) {
     await expect(page.locator('.editor-text')).toBeVisible();
     await still(page);
     const before = await firstLine(page);
-    await page.locator('.edit-close').click();
+    await page.locator('.editor-status .editor-status-close').click();
     await expect(page.locator('.editor-text')).toHaveCount(0);
     await still(page);
     const after = await firstLine(page);
@@ -176,7 +234,14 @@ for (const size of WINDOWS) {
     });
     await page.keyboard.type('hostil.md');
     await page.keyboard.press('Control+s');
-    await expect(sentence(page)).toHaveText('Gravado · +1 −1 · 1 resolvida');
+    if (W === 1536) await expect(sentence(page)).toHaveText('Gravado · +1 −1 · 1 resolvida');
+    else {
+      // The small window has no room for it beside Desfazer and Fechar editor: it waits in the "…".
+      await expect(sentence(page)).toHaveText('Gravado · +1 −1');
+      await status(page).locator('.editor-status-more').click();
+      await expect(page.locator('.dock-menu')).toContainText('1 resolvida');
+      await page.keyboard.press('Escape');
+    }
     await close();
   });
 
@@ -184,14 +249,14 @@ for (const size of WINDOWS) {
     page,
   }) => {
     const { close } = await begin(page, size);
-    await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+    await openLine(page, 7);
     await page.locator('.inspector .edit-button').click();
     await expect(page.locator('.editor-text')).toBeVisible();
     await page.keyboard.type('hostil.md');
     // Back to the top: the observations fill the small window, the change is out of view.
     await page.locator('.inspector-scroll').evaluate((area) => (area.scrollTop = 0));
     await still(page);
-    await page.locator('.inspector .edit-marks').click();
+    await toggleMarks(page);
     await still(page);
     const room = await page.evaluate(() => {
       const area = document.querySelector('.inspector-scroll')!.getBoundingClientRect();
@@ -212,13 +277,13 @@ test('with the changes in view, "nothing new to save" keeps the count of their s
   page,
 }) => {
   const { close } = await begin(page, WINDOWS[0]);
-  await page.getByRole('button', { name: 'Ir para a linha 7' }).click();
+  await openLine(page, 7);
   await page.locator('.inspector .edit-button').click();
   await expect(page.locator('.editor-text')).toBeVisible();
   await page.keyboard.type('hostil.md');
   await page.keyboard.press('Control+s');
   await expect(sentence(page)).toContainText('Gravado · +1 −1');
-  await page.locator('.inspector .edit-marks').click();
+  await toggleMarks(page);
   await page.keyboard.press('Control+s');
   await expect(sentence(page)).toHaveText('Nada novo a gravar · +1 −1');
   await expect(page.locator('.marks-row .marks-sign')).toHaveText(['−', '+']);
@@ -267,30 +332,30 @@ test('a Ctrl+S during a save is kept, once: the text typed meanwhile is saved af
   await close();
 });
 
-test('the band of the evidence keeps its form and language when a save takes its relation away', async ({
+test('the foot line speaks the language of the window, and keeps its height when a save takes the relation of its line away', async ({
   page,
 }) => {
   for (const language of ['pt', 'en'] as const) {
     if (language === 'en') await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
     const { close } = await begin(page, WINDOWS[0]);
-    // The list of observations speaks the language of the window too.
-    await page
-      .getByRole('button', { name: language === 'pt' ? 'Ir para a linha 7' : 'Go to line 7' })
-      .click();
-    // The evidence is written in the selected file: the band keeps only its way out, in the language.
-    const band = page.locator('.inspector-scroll > .source-context');
-    const clear = language === 'pt' ? 'Limpar destaque' : 'Clear highlight';
-    await expect(band).toHaveText(clear);
-    const height = (await band.boundingBox())!.height;
+    const pt = language === 'pt';
+    await openLine(page, 7);
+    const foot = page.locator('.inspector > .editor-foot');
+    const clear = pt ? 'Limpar destaque' : 'Clear highlight';
+    await expect(foot.locator('.editor-status').getByRole('button', { name: clear })).toBeVisible();
+    await expect(foot.locator('.editor-status .editor-status-text')).toContainText(
+      pt ? 'Referência ausente' : 'Broken reference',
+    );
+    const height = (await foot.boundingBox())!.height;
     await page.locator('.inspector .edit-button').click();
     await expect(page.locator('.editor-text')).toBeVisible();
     await page.keyboard.type('hostil.md');
     await page.keyboard.press('Control+s');
-    // The same form, in the same language, at the same height; "resolvida" is said by the list.
-    await expect(page.locator('.inspector-scroll > .held-band')).toHaveCount(1);
-    await expect(band).toHaveText(clear);
-    await expect(band.getByRole('button')).toHaveText(clear);
-    expect((await band.boundingBox())!.height).toBe(height);
+    // The same line, in the same language, at the same height.
+    await expect(foot.locator('.editor-status')).toContainText(
+      pt ? 'Gravado · +1 −1 · L7 resolvida' : 'Saved · +1 −1 · L7 resolved',
+    );
+    expect((await foot.boundingBox())!.height).toBe(height);
     await close();
   }
 });
@@ -305,7 +370,7 @@ test('copying from the text with its changes gives empty lines as empty lines', 
   await expect(page.locator('.editor-text')).toBeVisible();
   await page.locator('.editor-text').press('Control+End');
   await page.keyboard.type('Três.\n');
-  await page.locator('.inspector .edit-marks').click();
+  await toggleMarks(page);
   await still(page);
   await page.evaluate(() => {
     const rows = [...document.querySelectorAll('.marks-row')].sort(
@@ -323,32 +388,81 @@ test('copying from the text with its changes gives empty lines as empty lines', 
   await close();
 });
 
-test('a button that appears under the pointer when the editor closes does not look hovered until the pointer moves', async ({
+test('Gravar, which appears under the pointer that clicked Editar, does not look hovered until the pointer moves', async ({
   page,
 }) => {
   const { close } = await begin(page, WINDOWS[0]);
-  await page.locator('.inspector .edit-button').click();
-  await expect(page.locator('.editor-text')).toBeVisible();
-  const box = (await page.locator('.edit-close').boundingBox())!;
-  await page.mouse.move(box.x + 10, box.y + 10);
-  await page.mouse.down();
-  await page.mouse.up();
-  await expect(page.locator('.editor-text')).toHaveCount(0);
-  const more = page.locator('.inspector-identity .endpoint-actions > .endpoint-more');
   const look = () =>
-    more.evaluate((node) => {
+    page.locator('.inspector .inspector-edit > .edit-save').evaluate((node) => {
       const css = getComputedStyle(node);
       return { frame: css.borderTopColor, plate: css.backgroundColor };
     });
-  const none = 'rgba(0, 0, 0, 0)';
-  // The "…" of Definir como A/B, under the pointer, without the frame of a hover.
-  await expect(more).toBeVisible();
-  expect(await more.evaluate((node) => node.matches(':hover'))).toBe(true);
-  expect(await look()).toEqual({ frame: none, plate: none });
-  // Once the pointer moves, the hover: a frame, never a plate.
-  await page.mouse.move(box.x + 20, box.y + 12);
-  await expect.poll(async () => (await look()).frame).not.toBe(none);
-  expect((await look()).plate).toBe(none);
+  const box = (await page.locator('.inspector .edit-button').boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator('.editor-text')).toBeVisible();
+  const save = page.locator('.inspector .inspector-edit > .edit-save');
+  await expect(save).toBeVisible();
+  expect(await save.evaluate((node) => node.matches(':hover'))).toBe(true);
+  const fresh = await look();
+  // Once the pointer moves, the hover; away from it, the resting look, which is the one it had.
+  await page.mouse.move(box.x + 14, box.y + 12);
+  await expect.poll(async () => (await look()).plate).not.toBe(fresh.plate);
+  await page.mouse.move(box.x + 10, box.y + 200);
+  await expect.poll(look).toEqual(fresh);
+  await close();
+});
+
+test('while editing, the number of the line under the pointer lights up, also when the text scrolls under it', async ({
+  page,
+}) => {
+  const lines = Array.from({ length: 120 }, (_, index) => `Linha ${index + 1}.`);
+  const root = editProject({ 'longo.md': `${lines.join('\n')}\n` });
+  const { close } = await begin(page, WINDOWS[0], { root, file: 'longo.md' });
+  await page.locator('.inspector .edit-button').click();
+  const text = page.locator('.editor-text');
+  await expect(text).toBeVisible();
+  await still(page);
+  const gutter = page.locator('.inspector .editor-gutter');
+  const number = (line: number) =>
+    gutter.locator('> span').getByText(String(line), { exact: true });
+  const pointed = () => gutter.locator('> span.is-pointed').allTextContents();
+  const colour = (line: number) => number(line).evaluate((span) => getComputedStyle(span).color);
+  const lit = await page
+    .locator('.inspector .editor-code')
+    .evaluate((layer) => getComputedStyle(layer).color);
+  const unlit = await colour(9);
+  expect(unlit).not.toBe(lit);
+  const field = (await text.boundingBox())!;
+  const middle = async (line: number) => {
+    const box = (await number(line).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  // Over the text of line 9, then of line 10: only that number is lit, in the colour of the text.
+  await page.mouse.move(field.x + 200, await middle(9));
+  await expect.poll(pointed).toEqual(['9']);
+  expect(await colour(9)).toBe(lit);
+  await page.mouse.move(field.x + 200, await middle(10));
+  await expect.poll(pointed).toEqual(['10']);
+  expect(await colour(9)).toBe(unlit);
+  // Over the number itself, too.
+  await page.mouse.move(field.x + 10, await middle(12));
+  await expect.poll(pointed).toEqual(['12']);
+  // The text scrolls under a still pointer: the lit number is the one under it.
+  const y = await middle(12);
+  await page.mouse.wheel(0, 200);
+  await expect
+    .poll(async () => {
+      const [line] = await pointed();
+      if (!line || line === '12') return false;
+      const box = (await number(Number(line)).boundingBox())!;
+      return box.y <= y && y < box.y + box.height;
+    })
+    .toBe(true);
+  // Away from the text, none.
+  await page.mouse.move(field.x + 200, field.y - 40);
+  await expect.poll(pointed).toEqual([]);
   await close();
 });
 
@@ -392,7 +506,7 @@ test('a discard in the conflict dialog is one click and can be undone, until the
   await page.keyboard.press('Control+s');
   await dialog.getByRole('button', { name: 'Descartar meu texto' }).click();
   await expect(sentence(page)).toHaveText('Seu texto foi descartado');
-  await page.locator('.edit-close').click();
+  await page.locator('.editor-status .editor-status-close').click();
   await page.locator('.inspector .edit-button').click();
   await expect(page.locator('.editor-text')).toBeVisible();
   await expect(sentence(page)).not.toContainText('descartado');

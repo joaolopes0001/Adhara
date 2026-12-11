@@ -10,6 +10,7 @@ import {
   enterProject,
   closeSummary,
   inBothThemes,
+  openObservations,
   openSummary,
   ownServerEnv,
   selectFile,
@@ -260,7 +261,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(treeRow(solto)).toBeVisible();
     await expect(treeRow(solto).locator('.observation-marker')).toHaveCount(0);
     await selectFile(page, solto);
-    const block = page.locator('.inspector .file-observations');
+    const block = await openObservations(page);
     const group = block.locator('.observation-group', {
       has: page.locator('strong', { hasText: 'Sem caminho por referência explícita' }),
     });
@@ -284,7 +285,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     // No v1 pattern says "not for the agent": no link to a declaration in the form.
     await expect(block.locator('.expected-scope-link')).toHaveCount(0);
     await page.keyboard.press('Enter');
-    await expect(block.locator('.observations-count')).toHaveText(['1 marcada como esperada']);
+    // Only the marked one is left: the count says so, muted.
+    await expect(page.locator('.inspector .observations-open')).toHaveText('1 esperada');
     await expect(group).toHaveCount(0);
     // The marked group opens on the occurrence just marked, with the undo.
     const markedGroup = block.locator('.observation-group.expected');

@@ -539,7 +539,9 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
     await page.locator('.inspector-tabs').getByRole('button', { name: tab }).click();
     await noPortuguese(page, `Inspector › ${tab}`);
   }
-  await page.locator('.inspector .copy-path').click();
+  await page.locator('.inspector .inspector-more').click();
+  await noPortuguese(page, 'The menu of the file');
+  await page.getByRole('menuitem', { name: /^Copy path/ }).click();
   await expect(page.locator('.error-banner')).toContainText('Could not copy the path.');
   await noPortuguese(page, 'A failed copy in the strip');
   await page.getByRole('button', { name: 'Dismiss error' }).click();

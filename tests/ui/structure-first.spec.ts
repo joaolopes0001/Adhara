@@ -93,7 +93,7 @@ test('structure first: opening a project selects no file and lists the folder un
   await expect(pane).toBeVisible();
   // No file is pre-selected; the view shows the structure of the root.
   await expect(location(page)).toHaveText('loja');
-  await expect(page.locator('.inspector .inspector-identity')).toHaveCount(0);
+  await expect(page.locator('.inspector .inspector-head')).toHaveCount(0);
   await expect(page.locator('.tree-item.selected')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Estrutura de loja', exact: true }),

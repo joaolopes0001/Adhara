@@ -237,7 +237,7 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   await openLongFile(page);
   const separator = page.getByRole('separator', { name: 'Largura do inspetor' });
   const before = await widths(page);
-  expect(before.inspector).toBe(380);
+  expect(before.inspector).toBe(580);
   // The room: the window less the explorer, the dividers and the centre's 320 px.
   const max = 1512 - before.explorer - 320 - 2;
   await expect(separator).toHaveAttribute('aria-valuemax', String(max));
@@ -271,10 +271,10 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   await page.keyboard.press('End');
   await expect.poll(async () => (await widths(page)).inspector).toBe(1512 - 320 - 2);
   expect((await widths(page)).center).toBeGreaterThanOrEqual(320);
-  // The editor and its bar fit a wide inspector: the bar of actions never leaves it.
-  const actions = await page.locator('.inspector-identity .endpoint-actions').evaluate((bar) => ({
-    right: bar.getBoundingClientRect().right,
-    inspector: bar.closest('.inspector')!.getBoundingClientRect().right,
+  // The editor and its name line fit a wide inspector: the line of actions never leaves it.
+  const actions = await page.locator('.inspector .inspector-head').evaluate((line) => ({
+    right: line.querySelector('.inspector-close')!.getBoundingClientRect().right,
+    inspector: line.closest('.inspector')!.getBoundingClientRect().right,
   }));
   expect(actions.right).toBeLessThanOrEqual(actions.inspector);
 });

@@ -93,21 +93,22 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await auditRow(page, 'checklist.md').locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('SKILL.md');
   // The path is said once, in the header; the text below is this file's.
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(skill);
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute('title', skill);
   await expect(page.locator('.source-path')).toHaveCount(0);
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
-  // The line and its target are in the list above and in the highlight: the band of the file's own line
-  // keeps only its way out.
-  const observation = page.locator('.observation-context');
-  await expect(observation).toHaveText('Limpar destaque');
-  await expect(page.locator('.source-context')).toHaveCount(1);
-  await expect(page.locator('.source-context')).not.toContainText('notas.md');
+  // The line at the foot of the text names the observation opened, not the other one of the same line,
+  // with its way out.
+  const foot = page.locator('.inspector .inspector-band');
+  const named = foot.locator('.editor-status-text .editor-motive');
+  await expect(named).toContainText('checklist.md');
+  await expect(named).not.toContainText('notas.md');
+  await expect(foot.getByRole('button', { name: 'Limpar destaque' })).toBeVisible();
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    for (const selector of ['.observation-context'])
+    for (const selector of ['.inspector .inspector-band .editor-status-text .editor-motive'])
       expect(
         await readable(page.locator(selector).first()),
         `${selector} (${theme})`,
@@ -117,21 +118,19 @@ test('observations: each reference of a line opens its own evidence, and the foo
   }
 
   await auditRow(page, 'notas.md').locator('.file-observation-line').click();
-  // The evidence is written in the selected file: its band has no sentence either.
-  await expect(page.locator('.source-context')).toHaveText('Limpar destaque');
-  await expect(observation).toHaveCount(0);
+  await expect(named).toContainText('notas.md');
+  await expect(named).not.toContainText('checklist.md');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
   await page.getByRole('button', { name: 'Evidências', exact: true }).click();
   await expect(page.locator('.evidence-item')).toHaveCount(1);
   await expect(page.locator('.evidence-item')).toContainText('[notas](notas.md)');
 
-  // Back to the ambiguous one: its context again, not the missing reference of the same line.
+  // Back to the ambiguous one: its name again, not the missing reference of the same line.
   await auditRow(page, 'checklist.md').locator('.file-observation-line').click();
-  await expect(observation).toHaveText('Limpar destaque');
-  await expect(page.locator('.source-context')).toHaveCount(1);
-  await observation.getByRole('button', { name: 'Limpar destaque' }).click();
+  await expect(named).toContainText('checklist.md');
+  await foot.getByRole('button', { name: 'Limpar destaque' }).click();
   await expect(page.locator('.highlight-line')).toHaveCount(0);
-  await expect(observation).toHaveCount(0);
+  await expect(foot).toHaveCount(0);
 
   // A missing destination cited on several lines: the chosen observation opens its own line.
   await showAudit(page, 'Problemas', 'broken');

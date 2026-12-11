@@ -8,7 +8,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode, Ref } from 'react';
-import { Copy, FileText, RefreshCw, Save, Scale, Undo2 } from 'lucide-react';
+import { Copy, Eraser, FileDiff, FileText, RefreshCw, Save, Scale, Undo2, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { editDisable, editEnable, editLimits, editRead, editSave, loadModel } from './api';
 import {
@@ -31,11 +31,13 @@ import {
 import type { Diff, Known, MarkRow, ObservationChange } from './editing';
 import { splitExpected } from './expected';
 import { useI18n } from './i18n';
-import { issueInfo, projectPath } from './observations';
+import { issueInfo, lineTones, projectPath } from './observations';
 import type { Tone } from './observations';
 import type { EditText, FileNode, Issue, Model } from './types';
 import { Modal } from './Dialogs';
-import { codeLanguage, codeSpans, jsonError, jsonLine } from './codeText';
+import { codeLanguage, jsonError, syntaxNodes } from './codeText';
+import { Highlighter, syntaxLanguage } from './syntax';
+import type { SyntaxSpan } from './syntax';
 import type { JsonError } from './codeText';
 import { codeKey } from './codeKeys';
 import './editor.css';
@@ -969,9 +971,10 @@ const sizeText = (bytes: number) =>
   bytes % 1024 === 0 ? `${bytes / 1024} KiB` : `${bytes.toLocaleString()} bytes`;
 
 /**
- * The editing actions in the line of the file's actions. A button that appears under the pointer ignores
- * the second click of a double click. Edit is unavailable, with the reason, when the window already knows
- * the file is not editable; what only the server knows comes once clicked.
+ * Edit, or Save in its place while the file is edited, on the name line of the inspector; Close editor
+ * and Show changes are in the state line. Save appears under the pointer and ignores the second click of
+ * a double click. Edit is unavailable, with the reason, when the window already knows the file is not
+ * editable; what only the server knows comes once clicked.
  */
 export function EditButton({
   editing,
@@ -995,62 +998,23 @@ export function EditButton({
     open ? editing.store.get(open) : undefined,
   );
   const repeated = useNewborn(!!(open && draft));
-  // While a save or an undo runs with the changes in view, the button stays as it was.
-  const comparison =
-    draft &&
-    (comparisonOf(draft) ?? (draft.busy && draft.marks ? { kind: 'busy' as const } : undefined));
   const limits = editLimits();
   if (!limits) return null;
-  if (open && draft) {
-    const working = !!draft.busy;
+  if (open && draft)
     return (
-      <>
-        <button
-          className="primary edit-save"
-          aria-disabled={working || undefined}
-          title={t('Save the file (Ctrl+S)')}
-          onClick={(event) => {
-            if (repeated(event)) return;
-            onTab();
-            editing.save(open);
-          }}
-        >
-          {t('Save')}
-        </button>
-        <button
-          className="edit-close"
-          onClick={(event) => {
-            if (repeated(event)) return;
-            editing.close(open);
-          }}
-        >
-          {t('Close editor')}
-        </button>
-        <button
-          className="edit-marks"
-          aria-pressed={!!draft.marks}
-          aria-disabled={!comparison || undefined}
-          title={
-            draft.conflict
-              ? t('Resolve the conflict first')
-              : !comparison
-                ? t('Nothing changed yet: type or save first')
-                : draft.marks
-                  ? t('Back to the text to edit (Esc)')
-                  : comparison.kind === 'draft'
-                    ? t('Show in the text what saving will change')
-                    : t('Show in the text what the last save changed')
-          }
-          onClick={(event) => {
-            if (repeated(event) || !comparison) return;
-            editing.toggleMarks(open);
-          }}
-        >
-          {t('Show changes')}
-        </button>
-      </>
+      <button
+        className="primary edit-save"
+        aria-disabled={!!draft.busy || undefined}
+        title={t('Save the file (Ctrl+S)')}
+        onClick={(event) => {
+          if (repeated(event)) return;
+          onTab();
+          editing.save(open);
+        }}
+      >
+        {t('Save')}
+      </button>
     );
-  }
   const why = notEditable(node, limits);
   const reason = !why
     ? ''
@@ -1093,6 +1057,8 @@ export type MenuItem = {
   /** None for a fact to read (a text part of the state line that did not fit). */
   icon?: LucideIcon;
   info?: boolean;
+  /** Unavailable, with the reason in `title`. */
+  disabled?: boolean;
   title?: string;
   onSelect: () => void;
 };
@@ -1113,6 +1079,9 @@ export function EditorSlot({
   foot,
   observations,
   opened,
+  listOpen,
+  onMotive,
+  band,
   menu,
   children,
 }: {
@@ -1127,6 +1096,9 @@ export function EditorSlot({
   /** The active observations of the file now, and the one opened at the highlighted line, if any. */
   observations: Issue[];
   opened?: Issue;
+  listOpen: boolean;
+  onMotive: (key: string) => void;
+  band?: FootBand;
   menu: MenuRender;
   children: ReactNode;
 }) {
@@ -1144,6 +1116,9 @@ export function EditorSlot({
         foot={foot}
         observations={observations}
         opened={opened}
+        listOpen={listOpen}
+        onMotive={onMotive}
+        band={band}
         menu={menu}
       />
     );
@@ -1705,11 +1680,16 @@ type Piece = {
   menu: MenuItem;
 };
 /**
+ * What the foot line says of the highlighted line while the editor is open: the evidence it shows, when
+ * nothing else is said (the observation is the motive's), and the way out of the highlight.
+ */
+export type FootBand = { what?: string; out: string; onOut: () => void };
+/**
  * The observation the editing started from, opened at its line. Entering by Edit chooses none: after a
  * save, the state line then counts the observations resolved and new instead of naming one.
  */
 type Motive = { key: string; line?: number; target?: string; title: string; tone: Tone };
-function motiveOf(opened?: Issue): Motive | undefined {
+export function motiveOf(opened?: Issue): Motive | undefined {
   if (!opened) return undefined;
   const info = issueInfo(opened);
   return {
@@ -1722,9 +1702,114 @@ function motiveOf(opened?: Issue): Motive | undefined {
 }
 
 /**
+ * An observation as the foot line names it, the same while the file is read and edited: "L9 target ·
+ * Broken reference". A click opens the list of the file's observations at its facts.
+ */
+export function ObservationName({
+  motive,
+  short = false,
+  onOpen,
+}: {
+  motive: Motive;
+  /** Without the destination, where the line has no room for it ("L9 · Broken reference"). */
+  short?: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useI18n();
+  const target = short ? undefined : motive.target;
+  return (
+    <button className="editor-motive" title={t('Go to the observation')} onClick={onOpen}>
+      {motive.line ? <span className="editor-motive-line">L{motive.line}</span> : null}
+      {/* A space between the parts for the name read aloud; the gap draws it. */}
+      {motive.line && target !== undefined ? ' ' : null}
+      {target !== undefined && <code>{target}</code>}
+      <span className="editor-motive-title">
+        {motive.line || target !== undefined ? ' · ' : ''}
+        <span className={`tone-${motive.tone}`}>{motive.title}</span>
+      </span>
+    </button>
+  );
+}
+/** From this priority up, a part stays and the name of the observation leaves out its destination first. */
+const SHORTEN_AT = 9;
+
+/**
+ * The foot line while the file is read and a line is highlighted: the observation opened at it (as the
+ * state line of the editor names it, without its destination where the line has no room for it), else
+ * the evidence it shows, else the line; its way out on the right.
+ */
+export function ReadBand({
+  motive,
+  what,
+  line,
+  out,
+  onOpen,
+  onOut,
+}: {
+  motive?: Motive;
+  what?: string;
+  line: number;
+  out: string;
+  onOpen: () => void;
+  onOut: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const copy = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  const fit = useCallback(() => {
+    const element = box.current;
+    const full = copy.current;
+    const actions = element?.querySelector('.editor-status-actions');
+    if (!element || !full || !actions) return;
+    const style = getComputedStyle(element);
+    const room =
+      element.getBoundingClientRect().width -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight) -
+      parseFloat(style.columnGap) -
+      actions.getBoundingClientRect().width;
+    setShort(full.getBoundingClientRect().width > room);
+  }, []);
+  useLayoutEffect(fit, [fit, motive?.key, out]);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fit]);
+  return (
+    <div className="editor-status inspector-band" ref={box}>
+      <span className="editor-status-text">
+        {motive ? (
+          <ObservationName motive={motive} short={short} onOpen={onOpen} />
+        ) : what ? (
+          <span className="inspector-band-what">{what}</span>
+        ) : (
+          <span className="editor-motive-line">L{line}</span>
+        )}
+      </span>
+      <span className="editor-status-actions">
+        <button className="text-button" onClick={onOut}>
+          {out}
+        </button>
+      </span>
+      {motive?.target !== undefined && (
+        <span className="editor-status-measure" aria-hidden="true" inert>
+          <span ref={copy} className="editor-status-lead">
+            <ObservationName motive={motive} onOpen={() => {}} />
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
  * The state line of the editor, held at the foot of the inspector while the editor is open, and never
- * cut: one short sentence on the left, its actions on the right. What does not fit leaves whole for a
- * "…" menu at the end; the long sentences are in the tooltips.
+ * cut: one short sentence on the left, its actions on the right (the way out of a highlight, Show changes
+ * and Close editor last). What does not fit leaves whole for a "…" menu at the end, Show changes first
+ * and Close editor last; the long sentences are in the tooltips.
  */
 const EditorStatus = memo(function EditorStatus({
   editing,
@@ -1733,6 +1818,7 @@ const EditorStatus = memo(function EditorStatus({
   motiveShown,
   motiveInView,
   onMotive,
+  band,
   menu,
   changes,
   syntax,
@@ -1743,9 +1829,10 @@ const EditorStatus = memo(function EditorStatus({
   motive: Motive | undefined;
   /** The observation takes the sentence: its line in the list is out of view, and nothing else is said. */
   motiveShown: boolean;
-  /** The line of the observation in the list is in view, where it says itself that a save resolved it. */
+  /** The list of the file's observations is open, where its line says itself that a save resolved it. */
   motiveInView: boolean;
   onMotive: () => void;
+  band?: FootBand;
   menu: MenuRender;
   /** The changes the text shows, whose count the sentence says. */
   changes?: Diff;
@@ -1761,6 +1848,8 @@ const EditorStatus = memo(function EditorStatus({
   // The tone belongs to a part of the line, not to its lead (a save that worked, with a caveat).
   let partTone = false;
   let lead: ReactNode = null;
+  // The same sentence, shorter, for a narrow line (the name of the observation without its destination).
+  let shortLead: ReactNode = null;
   let leadTitle = '';
   const pieces: Piece[] = [];
   const text = (
@@ -1788,17 +1877,26 @@ const EditorStatus = memo(function EditorStatus({
     icon: LucideIcon,
     run: () => void,
     title?: string,
+    state: { pressed?: boolean; unavailable?: boolean } = {},
   ) =>
     pieces.push({
       key,
       kind: 'action',
       priority,
       node: (
-        <button className="text-button" title={title} onClick={run}>
+        <button
+          className={`text-button editor-status-${key}`}
+          title={title}
+          aria-pressed={state.pressed}
+          aria-disabled={state.unavailable || undefined}
+          onClick={() => {
+            if (!state.unavailable) run();
+          }}
+        >
           {label}
         </button>
       ),
-      menu: { label, icon, title, onSelect: run },
+      menu: { label, icon, title, disabled: state.unavailable, onSelect: run },
     });
   const copyAction = (priority: number) =>
     action(
@@ -1845,18 +1943,9 @@ const EditorStatus = memo(function EditorStatus({
     if (changes.replaced)
       text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
   } else if (motiveShown && motive) {
-    lead = (
-      <button className="editor-motive" title={t('Go to the observation')} onClick={onMotive}>
-        {motive.line ? <span className="editor-motive-line">L{motive.line}</span> : null}
-        {/* A space between the parts for the name read aloud; the gap draws it. */}
-        {motive.line && motive.target !== undefined ? ' ' : null}
-        {motive.target !== undefined && <code>{motive.target}</code>}
-        <span className="editor-motive-title">
-          {motive.line || motive.target !== undefined ? ' · ' : ''}
-          <span className={`tone-${motive.tone}`}>{motive.title}</span>
-        </span>
-      </button>
-    );
+    lead = <ObservationName motive={motive} onOpen={onMotive} />;
+    if (motive.target !== undefined)
+      shortLead = <ObservationName motive={motive} short onOpen={onMotive} />;
     saveActions();
   } else if (draft.nothing || !outcome) {
     // Save with nothing new: said in place of the last outcome, whose undo stays.
@@ -2076,6 +2165,37 @@ const EditorStatus = memo(function EditorStatus({
   // With the changes in view, the count is always that of their signs, whatever the sentence.
   if (changes && !pieces.some((piece) => piece.key === 'count'))
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
+  // The evidence of the highlighted line is the sentence when nothing else is said; its way out stays.
+  if (band) {
+    if (band.what && lead === null && !pieces.some((piece) => piece.kind === 'text'))
+      lead = band.what;
+    else if (band.what) text('band', 1, band.what);
+    action('band-out', 4.5, band.out, Eraser, band.onOut);
+  }
+  // While a save or an undo runs with the changes in view, Show changes stays as it was.
+  const comparison =
+    comparisonOf(draft) ?? (draft.busy && draft.marks ? { kind: 'busy' as const } : undefined);
+  // With typed text, or on, it stays longer than the destination in the name of the observation, which the
+  // highlighted line already marks; after a save, what the save resolved stays longer; unavailable, it is
+  // the first to leave.
+  action(
+    'marks',
+    draft.marks || comparison?.kind === 'draft' ? 9.2 : comparison ? 6.5 : 3.5,
+    t('Show changes'),
+    FileDiff,
+    () => editing.toggleMarks(draft.path),
+    draft.conflict
+      ? t('Resolve the conflict first')
+      : !comparison
+        ? t('Nothing changed yet: type or save first')
+        : draft.marks
+          ? t('Back to the text to edit (Esc)')
+          : comparison.kind === 'draft'
+            ? t('Show in the text what saving will change')
+            : t('Show in the text what the last save changed'),
+    { pressed: !!draft.marks, unavailable: !comparison },
+  );
+  action('close', 9.6, t('Close editor'), X, () => editing.close(draft.path));
   const detail =
     !motiveShown && outcome && (outcome.kind === 'message' || outcome.kind === 'not-granted')
       ? outcome.refused.server
@@ -2083,15 +2203,21 @@ const EditorStatus = memo(function EditorStatus({
   const title = [leadTitle, detail && detail !== leadTitle ? detail : '']
     .filter(Boolean)
     .join('\n');
-  const head = (
+  const sentence = (words: ReactNode) => (
     <>
-      {tone && !partTone ? <span className={`editor-status-tone tone-${tone}`}>{lead}</span> : lead}
+      {tone && !partTone ? (
+        <span className={`editor-status-tone tone-${tone}`}>{words}</span>
+      ) : (
+        words
+      )}
     </>
   );
   // What fits: measured on copies of every part in a hidden box, so that the line itself never overflows.
   const line = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [shortened, setShortened] = useState(false);
+  const head = sentence(shortened && shortLead ? shortLead : lead);
   const signature = pieces.map((piece) => `${piece.key}:${piece.priority}`).join(' ');
   const fit = useCallback(() => {
     const box = line.current;
@@ -2118,6 +2244,7 @@ const EditorStatus = memo(function EditorStatus({
       copies.querySelector<HTMLElement>(`[data-key="${key}"]`)?.getBoundingClientRect().width ?? 0;
     const order = [...pieces].sort((a, b) => a.priority - b.priority);
     const out: string[] = [];
+    let short = false;
     // The sentence and its parts on the left, the actions (and the "…" menu) on the right.
     const used = () => {
       const kept = pieces.filter((piece) => !out.includes(piece.key));
@@ -2127,7 +2254,7 @@ const EditorStatus = memo(function EditorStatus({
         .map((piece) => width(piece.key));
       if (out.length) actions.push(width('more'));
       return (
-        width('lead') +
+        width(short ? 'short' : 'lead') +
         texts.reduce((sum, piece) => sum + textGap + width(piece.key), 0) +
         (actions.length
           ? lineGap +
@@ -2136,12 +2263,19 @@ const EditorStatus = memo(function EditorStatus({
           : 0)
       );
     };
+    const canShorten = !!copies.querySelector('[data-key="short"]');
     for (const piece of order) {
       if (used() <= room) break;
+      if (canShorten && !short && piece.priority >= SHORTEN_AT) {
+        short = true;
+        if (used() <= room) break;
+      }
       out.push(piece.key);
     }
+    if (canShorten && used() > room) short = true;
     const next = out.sort().join(' ');
     setHidden((previous) => (previous.slice().sort().join(' ') === next ? previous : out));
+    setShortened(short);
     // The parts depend on the draft and the language; their keys and priorities say when to measure again.
   }, [signature, lead, copied]);
   useLayoutEffect(fit);
@@ -2180,8 +2314,13 @@ const EditorStatus = memo(function EditorStatus({
       {/* Out of the line, so that neither its text nor its width counts as the line's. */}
       <span className="editor-status-measure" aria-hidden="true" inert ref={measure}>
         <span data-key="lead" className="editor-status-lead">
-          {head}
+          {sentence(lead)}
         </span>
+        {shortLead && (
+          <span data-key="short" className="editor-status-lead">
+            {sentence(shortLead)}
+          </span>
+        )}
         {pieces.map((piece) => (
           <span key={piece.key} data-key={piece.key}>
             {piece.kind === 'text' &&
@@ -2207,6 +2346,11 @@ type EditorProps = {
   foot: HTMLElement | null;
   observations: Issue[];
   opened?: Issue;
+  /** The list of the file's observations is open. */
+  listOpen: boolean;
+  /** Opens the list at the observation with this key. */
+  onMotive: (key: string) => void;
+  band?: FootBand;
   menu: MenuRender;
 };
 /** The editor of the draft of `path`, while that draft exists (a discarded one leaves at once). */
@@ -2219,6 +2363,15 @@ function FileEditor(props: EditorProps) {
  * the view drawn. Signs and numbers are left out of the copy and of what is read aloud, which says the
  * change instead; a removed line is left out of the copy too.
  */
+/** A piece of a line of the changes, starting at `at`, in the colours of its syntax when it has them. */
+function painted(piece: string, spans: readonly SyntaxSpan[] | undefined, at: number) {
+  if (!spans) return piece;
+  return syntaxNodes(
+    piece,
+    spans.map((span) => ({ ...span, from: span.from - at, to: span.to - at })),
+  );
+}
+
 function MarksView({
   ref,
   rows,
@@ -2227,6 +2380,7 @@ function MarksView({
   to,
   block,
   name,
+  spans,
 }: {
   ref: Ref<HTMLDivElement>;
   rows: MarkRow[];
@@ -2235,6 +2389,8 @@ function MarksView({
   to: number;
   block: (count: number) => string;
   name: string;
+  /** The syntax of each line of the text compared, when it has one. */
+  spans?: readonly (readonly SyntaxSpan[])[];
 }) {
   const { t } = useI18n();
   return (
@@ -2260,6 +2416,9 @@ function MarksView({
           );
         const sign = row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : '';
         const text = row.text;
+        // A line of the file keeps the colours of its syntax; a removed one, which is not in it, stays
+        // in the secondary colour.
+        const lineSpans = row.kind === 'removed' ? undefined : spans?.[row.line - 1];
         return (
           <div
             key={index}
@@ -2283,13 +2442,17 @@ function MarksView({
               )}
               {row.changed ? (
                 <>
-                  {text.slice(0, row.changed[0])}
-                  <u>{text.slice(row.changed[0], row.changed[1])}</u>
-                  {text.slice(row.changed[1])}
+                  {painted(text.slice(0, row.changed[0]), lineSpans, 0)}
+                  <u>
+                    {painted(text.slice(row.changed[0], row.changed[1]), lineSpans, row.changed[0])}
+                  </u>
+                  {painted(text.slice(row.changed[1]), lineSpans, row.changed[1])}
                 </>
+              ) : text ? (
+                painted(text, lineSpans, 0)
               ) : (
                 // An empty line as a text editor copies it: a line break, never a space.
-                text || <br />
+                <br />
               )}
             </code>
           </div>
@@ -2313,6 +2476,9 @@ function DraftEditor({
   foot,
   observations,
   opened,
+  listOpen,
+  onMotive,
+  band,
   menu,
   draft,
 }: EditorProps & { draft: Draft }) {
@@ -2350,14 +2516,30 @@ function DraftEditor({
   const active = !!motive && observations.some((item) => observationKey(item) === motive.key);
   // The sentence of an outcome yields to the observation once the user types over it.
   const [typedOver, setTypedOver] = useState<Outcome | undefined>();
-  const [motiveInView, setMotiveInView] = useState(true);
-  // The numbers of the lines: where each line is, the lines in view (with a few around them) and the
-  // line of the cursor.
+  // The number of a line with an observation takes its tone while the lines are those the reading
+  // numbered: as many as in the text it read.
+  const tones = useMemo(() => lineTones(observations), [observations]);
+  const lineCount = useMemo(() => draft.text.split('\n').length, [draft.text]);
+  const baseCount = useMemo(() => draft.baseText.split('\n').length, [draft.baseText]);
+  const toned = lineCount === baseCount ? tones : undefined;
+  // The numbers of the lines: where each line is, the lines in view (with a few around them), the line
+  // of the cursor and the line under the pointer.
   const map = useRef(new LineMap());
   const text = useRef(draft.text);
   text.current = draft.text;
   const [numbered, setNumbered] = useState({ from: 0, to: 0, version: 0 });
   const [cursorLine, setCursorLine] = useState(-1);
+  const pointerY = useRef<number>(undefined);
+  const [pointedLine, setPointedLine] = useState(-1);
+  /** The line under the pointer, again after it moves and after the text moves under it (a scroll). */
+  const point = useCallback(() => {
+    const element = area.current;
+    const y = pointerY.current;
+    if (!element || y === undefined) return setPointedLine(-1);
+    const at = y - element.getBoundingClientRect().top - TEXT_TOP;
+    const end = map.current.tops[map.current.tops.length - 1];
+    setPointedLine(at < 0 || at >= end ? -1 : map.current.lineAt(at));
+  }, []);
   // A JSON file: its text drawn in a layer behind the field, and where it stops being JSON. The check
   // follows the server's rule: only a file that was strict JSON on disk must stay so.
   const code = codeLanguage(draft.name) === 'json';
@@ -2376,8 +2558,18 @@ function DraftEditor({
     return () => clearTimeout(timer);
   }, [code, unchecked, draft.text]);
   const keys = useRef({ escaped: false });
-  const codeOn = useRef(code);
-  codeOn.current = code;
+  // A Markdown or JSON file: its text drawn in a layer behind the field, by its syntax roles. The
+  // highlighter keeps its parse between keys, so a key reparses only what it touched.
+  const language = syntaxLanguage(draft.name);
+  const highlighter = useRef<Highlighter | undefined>(undefined);
+  const spans = useMemo(() => {
+    if (!language) return undefined;
+    if (highlighter.current?.language !== language) highlighter.current = new Highlighter(language);
+    return highlighter.current.lines(draft.text);
+  }, [language, draft.text]);
+  const painted = !!spans;
+  const codeOn = useRef(painted);
+  codeOn.current = painted;
   const [coded, setCoded] = useState({ from: 0, to: 0 });
   // The text with its changes, drawn in rows (only those around the view).
   const marks = !!draft.marks;
@@ -2392,6 +2584,12 @@ function DraftEditor({
     [marks, comparison?.before, comparison?.after],
   );
   const rows = useMemo(() => (diff ? markRows(diff) : undefined), [diff]);
+  // The syntax of the text compared: the draft's, or that of the text the last save or undo left.
+  const comparedSpans = useMemo(() => {
+    if (!language || !rows || !comparison) return undefined;
+    if (comparison.after === draft.text) return spans;
+    return new Highlighter(language).lines(comparison.after);
+  }, [language, rows, comparison?.after, draft.text, spans]);
   // The height of each row: a line of the text as the map measured it; a removed line (or the block)
   // measured the same way. Read while drawing, from the textarea that stays behind.
   const blockText = (count: number) =>
@@ -2469,7 +2667,8 @@ function DraftEditor({
         : { from, to, version: previous.version + 1 },
     );
     if (codeOn.current)
-      // The text of a JSON file, as the rows of the changes: three views, drawn again near their edge.
+      // The text of a Markdown or JSON file, as the rows of the changes: three views, drawn again near
+      // their edge.
       setCoded((previous) =>
         !changed && previous.from <= from && previous.to >= to
           ? previous
@@ -2479,7 +2678,8 @@ function DraftEditor({
             },
       );
     setCursorLine(map.current.lineOf(selection.current.start));
-  }, []);
+    point();
+  }, [point]);
   // After each change of the text (a key, an undo) and each switch, before the screen is drawn.
   useLayoutEffect(view, [draft.text, marks, layout, view]);
   useEffect(() => {
@@ -2682,60 +2882,17 @@ function DraftEditor({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [path]);
-  // Whether the line of the observation in the list is in view, above the state line.
-  const motiveRow = useCallback(() => {
-    const element = area.current;
-    const place = element && areaOf(element);
-    if (!place || !motive) return undefined;
-    const rows = [
-      ...place.area.querySelectorAll<HTMLElement>('.file-observations [data-observation-key]'),
-    ];
-    return { place, row: rows.find((row) => row.dataset.observationKey === motive.key) };
-  }, [motive]);
-  useLayoutEffect(() => {
-    const element = area.current;
-    const place = element && areaOf(element);
-    if (!place) return;
-    const check = () => {
-      const found = motiveRow();
-      const rect = found?.row?.querySelector('.file-observation-row')?.getBoundingClientRect();
-      setMotiveInView(
-        !!rect &&
-          !!found &&
-          rect.top >= found.place.top - 0.5 &&
-          rect.bottom <= found.place.bottom + 0.5,
-      );
-    };
-    check();
-    place.area.addEventListener('scroll', check, { passive: true });
-    const observer = new ResizeObserver(check);
-    observer.observe(place.area);
-    return () => {
-      place.area.removeEventListener('scroll', check);
-      observer.disconnect();
-    };
-  }, [motiveRow, observations]);
-  /** A click on the observation named in the state line: the area slides to the list of observations. */
-  const toMotiveNow = () => {
-    const found = motiveRow();
-    if (!found) return;
-    const { place } = found;
-    const list = place.area.querySelector<HTMLElement>('.file-observations');
-    const target = found.row ?? list;
-    if (!target) return;
-    const room = place.bottom - place.top;
-    const listTop = (list ?? target).getBoundingClientRect().top - place.top + place.area.scrollTop;
-    const rowBottom = target.getBoundingClientRect().bottom - place.top + place.area.scrollTop;
-    slide(place.area, Math.max(0, rowBottom - listTop > room ? rowBottom - room : listTop));
-  };
-  // The same function for every drawing: the state line is drawn again only when what it says changes
-  // (scrolling draws the numbers, not the line).
-  const motiveNow = useRef(toMotiveNow);
-  motiveNow.current = toMotiveNow;
-  const toMotive = useCallback(() => motiveNow.current(), []);
+  // The state line names the observation while the list, where its line says it, is closed.
+  const motiveInView = listOpen;
+  const motiveKey = motive?.key;
+  const toMotive = useCallback(() => {
+    if (motiveKey) onMotive(motiveKey);
+  }, [motiveKey, onMotive]);
   const outcome = draft.outcome;
+  // Named while its line is highlighted: Clear highlight takes the name away with the highlight.
   const motiveShown =
     active &&
+    line > 0 &&
     !motiveInView &&
     !draft.busy &&
     !draft.conflict &&
@@ -2748,8 +2905,8 @@ function DraftEditor({
       aria-label={t('Editor of {name}', { name: draft.name })}
     >
       <div
-        className={`editor-lines${code && !marks ? ' is-coded' : ''}`}
-        style={{ '--line-digits': String(draft.text.split('\n').length).length } as CSSProperties}
+        className={`editor-lines${painted && !marks ? ' is-coded' : ''}${language === 'markdown' ? ' is-prose' : ''}`}
+        style={{ '--line-digits': String(lineCount).length } as CSSProperties}
       >
         {/* The numbers of the lines in view, at the top of each line as the map measured it (a line
             that wraps has its number on its first visual line). */}
@@ -2763,9 +2920,13 @@ function DraftEditor({
                   className={
                     invalid?.line === index + 1
                       ? 'is-error'
-                      : index === cursorLine
-                        ? 'is-current'
-                        : undefined
+                      : toned?.has(index + 1)
+                        ? `tone-${toned.get(index + 1)}`
+                        : index === cursorLine
+                          ? 'is-current'
+                          : index === pointedLine
+                            ? 'is-pointed'
+                            : undefined
                   }
                   style={{ top: map.current.tops[index] }}
                 >
@@ -2775,20 +2936,19 @@ function DraftEditor({
             })}
           </div>
         )}
-        {/* The text of a JSON file, in the same letter and wrapping as the field, whose own letters are
-            transparent: the field draws only the caret and the selection. Only the lines around the view. */}
-        {code && !marks && (
+        {/* The text of a Markdown or JSON file, in the same letter and wrapping as the field, whose own
+            letters are transparent: the field draws only the caret and the selection. Only the lines around
+            the view; the roles change colour, weight and style, never the width of a letter. */}
+        {spans && !marks && (
           <div className="editor-code" aria-hidden="true">
             {Array.from({ length: Math.max(0, coded.to - coded.from) }, (_, offset) => {
               const index = coded.from + offset;
               const line = map.current.lines[index] ?? '';
               return (
                 <div key={index} style={{ top: map.current.tops[index] }}>
-                  {codeSpans(
-                    line,
-                    jsonLine(line),
-                    invalid?.line === index + 1 ? invalid.column - 1 : undefined,
-                  )}
+                  {syntaxNodes(line, spans[index] ?? [], {
+                    error: invalid?.line === index + 1 ? invalid.column - 1 : undefined,
+                  })}
                 </div>
               );
             })}
@@ -2803,11 +2963,12 @@ function DraftEditor({
             to={shownRows.to}
             block={blockText}
             name={draft.name}
+            spans={comparedSpans}
           />
         )}
         <textarea
           ref={area}
-          className={`editor-text${marks ? ' is-behind' : code ? ' is-coded' : ''}`}
+          className={`editor-text${marks ? ' is-behind' : painted ? ' is-coded' : ''}`}
           aria-hidden={marks || undefined}
           tabIndex={marks ? -1 : undefined}
           readOnly={marks}
@@ -2816,11 +2977,17 @@ function DraftEditor({
           value={draft.text}
           onChange={(event) => {
             shownText.current = event.target.value;
-            // The next edit also ends the offer to give back a discarded text.
+            // The next edit also ends the offer to give back a discarded text, and the refusal of a
+            // text that was not JSON, which spoke of the text before it (where the new one stops being
+            // JSON, if it does, the check after the pause says).
             editing.store.update(path, (current) => ({
               text: event.target.value,
               nothing: false,
-              ...(current.outcome?.kind === 'discarded' ? { outcome: undefined } : {}),
+              ...(current.outcome?.kind === 'discarded' ||
+              (current.outcome?.kind === 'message' &&
+                current.outcome.refused.code === 'invalid-json')
+                ? { outcome: undefined }
+                : {}),
             }));
             setTypedOver(draft.outcome);
             track();
@@ -2832,6 +2999,14 @@ function DraftEditor({
           onSelect={track}
           onKeyUp={track}
           onClick={track}
+          onMouseMove={(event) => {
+            pointerY.current = event.clientY;
+            point();
+          }}
+          onMouseLeave={() => {
+            pointerY.current = undefined;
+            point();
+          }}
         />
       </div>
       {/* At the foot of the inspector, out of the area that scrolls: focusing one of its actions never
@@ -2845,6 +3020,7 @@ function DraftEditor({
             motiveShown={motiveShown}
             motiveInView={motiveInView}
             onMotive={toMotive}
+            band={band}
             menu={menu}
             changes={marks ? diff : undefined}
             syntax={invalid}

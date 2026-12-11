@@ -16,7 +16,8 @@ export const defaults: Layout = {
   inspector: false,
   bottom: false,
   explorerWidth: 246,
-  inspectorWidth: 380,
+  // About 66 characters of prose in the text of a file.
+  inspectorWidth: 580,
   bottomHeight: null,
 };
 /** Default tool panel height: at most 45% of the window, so the map keeps room. */

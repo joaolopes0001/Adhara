@@ -312,7 +312,10 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   ]);
   await ambiguity.getByRole('button', { name: 'policies/criterios.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('criterios.md');
-  await expect(page.locator('.copy-path code')).toHaveText(join(root, 'policies/criterios.md'));
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    join(root, 'policies/criterios.md'),
+  );
 
   // The declaration is counted per pattern, including the one without effect.
   await showAudit(page, 'Avisos', 'scope-unused-pattern');

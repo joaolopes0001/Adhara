@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openOnly, sessionHeaders, writeTree } from './helpers';
+import { openObservations, openOnly, sessionHeaders, writeTree } from './helpers';
 
 /** A project of synthetic files in a temporary directory of the run; returns its root. */
 export function editProject(files: Record<string, string>, name = 'projeto') {
@@ -28,6 +28,9 @@ export const editorText = (page: Page, name: string) =>
   page.getByRole('textbox', { name: `Texto de ${name}`, exact: true });
 /** The state line of the editor, at the foot of the inspector: what the last save did. */
 export const outcome = (page: Page) => page.locator('.inspector .editor-status').first();
+/** Its sentence, without the actions at its end (Show changes, Close editor…). */
+export const outcomeText = (page: Page) =>
+  page.locator('.inspector .editor-status .editor-status-text').first();
 
 /** The dialog that asks for the permission of editing in `project`. */
 export const permissionDialog = (page: Page, project = 'projeto') =>
@@ -83,7 +86,7 @@ export async function pickFile(page: Page, path: string) {
     path.split('/').at(-1)!,
   );
   await result.click();
-  await expect(page.locator('.inspector .copy-path code')).toHaveText(path);
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute('title', path);
   const clear = page.getByLabel(/^(Limpar busca|Clear search)$/);
   await still(page);
   if (await clear.isVisible()) await clear.click();
@@ -168,4 +171,33 @@ export async function still(page: Page) {
       return same;
     })
     .toBe(true);
+}
+
+/**
+ * Highlights line `line` of the selected file as its observation does: the line number in the list of the
+ * file's observations, which the count on the name line opens and the choice closes.
+ */
+/** Ver mudanças: its button in the state line, or its item in the line's "…" when it has no room. */
+export async function toggleMarks(page: Page) {
+  const button = page.locator('.inspector .editor-status .editor-status-marks');
+  if (await button.isVisible()) return button.click();
+  await page.locator('.inspector .editor-status .editor-status-more').click();
+  await page.getByRole('menuitem', { name: /^(Ver mudanças|Show changes)$/ }).click();
+}
+
+/** Fechar editor, on the state line or, when the line has no room for it, in its "…". */
+export async function closeEditor(page: Page) {
+  const button = page.locator('.inspector .editor-status .editor-status-close');
+  if (await button.isVisible()) return button.click();
+  await page.locator('.inspector .editor-status .editor-status-more').click();
+  await page.getByRole('menuitem', { name: /^(Fechar editor|Close editor)$/ }).click();
+}
+
+export async function openLine(page: Page, line: number) {
+  const list = await openObservations(page);
+  await list
+    .getByRole('button', { name: new RegExp(`^(Ir para a linha|Go to line) ${line}$`) })
+    .first()
+    .click();
+  await expect(list).toBeHidden();
 }

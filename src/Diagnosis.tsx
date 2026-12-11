@@ -500,7 +500,9 @@ const EXPECTED = '\nexpected';
  * order (`L7  missing.md`): the line number goes to the line in the text, the rest opens the facts of that
  * occurrence, one at a time. Eight per group, then "Show more". Only the first group opens by itself, and
  * never an informative one; observations marked as expected come last, collapsed. `openId` is the open
- * occurrence. Render it with `key` = the item, so a new selection starts from the defaults.
+ * occurrence. Render it with `key` = the item, so a new selection starts from the defaults. Without
+ * `onHidden` (the list of a file, which its count in the inspector opens and hides) there is no summary:
+ * only "refresh list", when there is one.
  */
 export function FileObservations({
   items,
@@ -522,7 +524,7 @@ export function FileObservations({
   items: Issue[];
   marked: Issue[];
   hidden: boolean;
-  onHidden: (hidden: boolean) => void;
+  onHidden?: (hidden: boolean) => void;
   openId: string;
   onOpen: (id: string) => void;
   diagnoseItem: (item: Issue) => DiagnosisData;
@@ -590,13 +592,14 @@ export function FileObservations({
     });
   return (
     <section className="file-observations" aria-label={t('File observations')} ref={root}>
-      <div className="observations-summary">
-        {tones.map(([tone, n]) => (
-          <span key={tone} className={`observations-count tone-${tone}`}>
-            {countTone(tone, n)}
-          </span>
-        ))}
-        {!!marked.length && (
+      <div className={`observations-summary${onHidden ? '' : ' is-bare'}`}>
+        {onHidden &&
+          tones.map(([tone, n]) => (
+            <span key={tone} className={`observations-count tone-${tone}`}>
+              {countTone(tone, n)}
+            </span>
+          ))}
+        {onHidden && !!marked.length && (
           <span className="observations-count expected">
             {plural(marked.length, '{count} marked as expected', '{count} marked as expected')}
           </span>
@@ -614,14 +617,16 @@ export function FileObservations({
             {t('refresh list')}
           </button>
         )}
-        <button
-          className="observations-toggle"
-          aria-expanded={!hidden}
-          aria-label={hidden ? t('Show file observations') : t('Hide file observations')}
-          onClick={() => onHidden(!hidden)}
-        >
-          {hidden ? t('show') : t('hide')}
-        </button>
+        {onHidden && (
+          <button
+            className="observations-toggle"
+            aria-expanded={!hidden}
+            aria-label={hidden ? t('Show file observations') : t('Hide file observations')}
+            onClick={() => onHidden(!hidden)}
+          >
+            {hidden ? t('show') : t('hide')}
+          </button>
+        )}
       </div>
       {!hidden &&
         groups.map((group) => {

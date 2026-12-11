@@ -57,7 +57,10 @@ test('Paleta da marca, temas persistentes e evidência estrutural da auditoria',
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);
   await showAudit(page, 'Todas', 'broken');
   await auditRow(page, 'missing.md').locator('.file-observation-line').click();
-  await expect(page.locator('.inspector .copy-path code')).toContainText('agent-architecture.json');
+  await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+    'title',
+    /agent-architecture\.json$/,
+  );
   await expect(page.locator('.highlight-line')).toContainText('missing.md');
   for (const theme of ['claro', 'escuro']) {
     await runMoreAction(page, `Ativar tema ${theme}`);
