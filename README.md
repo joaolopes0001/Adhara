@@ -1,7 +1,7 @@
 # Adhara
 
-[![CI](https://github.com/joaolopes0001/Adhara/actions/workflows/ci.yml/badge.svg)](https://github.com/joaolopes0001/Adhara/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/joaolopes0001/Adhara)](https://github.com/joaolopes0001/Adhara/releases)
+[![CI](https://github.com/Jota-Peg/Adhara/actions/workflows/ci.yml/badge.svg)](https://github.com/Jota-Peg/Adhara/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Jota-Peg/Adhara)](https://github.com/Jota-Peg/Adhara/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
@@ -143,7 +143,7 @@ Requirements:
 - Chromium or Google Chrome, to open the app in a window of its own, with its own profile. Without either, the launcher opens an ordinary window of the default browser through `xdg-open`.
 
 ```sh
-git clone https://github.com/joaolopes0001/Adhara.git
+git clone https://github.com/Jota-Peg/Adhara.git
 cd Adhara
 npm ci
 npm run build

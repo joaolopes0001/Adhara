@@ -6,12 +6,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joaolopes0001/Adhara.git"
+    "url": "git+https://github.com/Jota-Peg/Adhara.git"
   },
   "bugs": {
-    "url": "https://github.com/joaolopes0001/Adhara/issues"
+    "url": "https://github.com/Jota-Peg/Adhara/issues"
   },
-  "homepage": "https://github.com/joaolopes0001/Adhara#readme",
+  "homepage": "https://github.com/Jota-Peg/Adhara#readme",
   "os": [
     "linux"
   ],
