@@ -208,10 +208,9 @@ try {
     await mode(/^Map of /);
     await page.locator('.folder-map .file-tile.item-tile.focused').first().click();
     await expect(page.locator('.folder-map')).toHaveCount(0);
-    // The observations open in a box over the text, from their count on the name line.
     await page.locator('.inspector .observations-open').click();
     await expect(page.locator('.inspector .observations-popover')).toContainText('Broken reference');
-    // Its line opens what the observation says: the excerpt, where the target was looked for and the actions.
+    // Expand the observation so the screenshot shows its detail.
     await page.locator('.inspector .observations-popover').getByText('release-notes.md').click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `observation-${theme}.png`) });
