@@ -191,7 +191,10 @@ try {
       await page.keyboard.press('Control+k');
       await page.getByLabel('Search files').fill(query);
       await page.locator('.search-results button', { hasText: name }).first().click();
-      await expect(page.locator('.inspector .copy-path code')).toHaveText(join(root, relative));
+      await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute(
+        'title',
+        new RegExp(`(^|/)${relative.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+      );
       await page.getByLabel('Clear search').click();
       await page.waitForTimeout(800);
     };
@@ -205,7 +208,11 @@ try {
     await mode(/^Map of /);
     await page.locator('.folder-map .file-tile.item-tile.focused').first().click();
     await expect(page.locator('.folder-map')).toHaveCount(0);
-    await expect(page.locator('.inspector')).toContainText('Broken reference');
+    // The observations open in a box over the text, from their count on the name line.
+    await page.locator('.inspector .observations-open').click();
+    await expect(page.locator('.inspector .observations-popover')).toContainText('Broken reference');
+    // Its line opens what the observation says: the excerpt, where the target was looked for and the actions.
+    await page.locator('.inspector .observations-popover').getByText('release-notes.md').click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `observation-${theme}.png`) });
 

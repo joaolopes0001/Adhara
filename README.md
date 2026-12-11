@@ -6,7 +6,7 @@
 
 Adhara is a local Linux app that reads a project's agent context files (`AGENTS.md`, `CLAUDE.md`, memory, skills, subagents and the documents they point to) and maps how they reference each other. Every relation it shows comes from an explicit reference written in a file, with the file, line and excerpt as evidence. It never executes what it reads. It audits broken and ambiguous references, shows what changed on disk since a saved scan, and ships a CLI (`aae`) that writes JSON for scripts, CI and coding agents.
 
-![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md and the publish skill that cite it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open in the inspector](docs/images/map-observation.png)
+![Map of a file in the dark theme: a launch plan (launch.md), the AGENTS.md and the publish skill that cite it, the style guide it points to and a missing reference highlighted, with the “Broken reference” observation open over the file's text: the line that cites it and where the target was looked for](docs/images/map-observation.png)
 
 <sub>The map of one file, the observation for a missing reference and the line it comes from, in a small synthetic example agent.</sub>
 
